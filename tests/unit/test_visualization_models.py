@@ -12,7 +12,7 @@ def test_build_empty_cohort_chart() -> None:
     assert chart.chart_type == "heatmap"
     assert chart.title == "Test Cohort Chart"
     assert chart.reproducibility is not None
-    assert chart.reproducibility.execution_mode == "DECIMAL_FAST_PATH"
+    assert chart.reproducibility.execution_mode == "FAST"
 
 
 def test_build_swr_curve_chart() -> None:

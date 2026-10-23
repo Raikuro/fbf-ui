@@ -30,6 +30,7 @@ from typing import Any
 
 from fbf.core import (
     BuiltStudy,
+    ExecutionBackend,
     ExecutionOptions,
     ResearchExecutionResult,
     build_study_plan,
@@ -258,7 +259,10 @@ class ExecutionService:
 
         # --- Execute (timed) ---
         try:
-            options = ExecutionOptions(progress_callback=progress_callback)
+            options = ExecutionOptions(
+                backend=ExecutionBackend.FAST,
+                progress_callback=progress_callback,
+            )
             exec_start = time.perf_counter()
             result = execute_study_plan(built_study, options=options)
             execution_duration = time.perf_counter() - exec_start

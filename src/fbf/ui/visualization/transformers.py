@@ -38,7 +38,7 @@ class ResultVisualizationTransformer:
             y_axis_label="Horizon (Years)",
             labels=[],
             datasets=[],
-            reproducibility=self._make_envelope("DECIMAL_FAST_PATH"),
+            reproducibility=self._make_envelope("FAST"),
         )
 
     def build_cohort_heatmap(
