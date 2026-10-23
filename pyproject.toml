@@ -22,7 +22,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "fbf-core>=0.1.0,<0.2.0",
+    "fbf-core>=0.2.0,<0.3.0",
     "pyyaml>=6.0",
     "fastapi>=0.110.0",
     "uvicorn>=0.28.0",
