@@ -27,7 +27,7 @@ parent/
 - **Canonical Configuration Editing**: Seamless YAML loading, validation, and structured configuration DTO mapping via `fbf-core`.
 - **Visualization Catalog**: Decoupled view-model transformation pipeline for historical cohort heatmaps, SWR sensitivity, capital preservation distributions, glidepath comparisons, and strategy analysis.
 - **Persistence Integration**: Seamless browsing and historical analysis of SQLite study databases created by `fbf-core` or `fbf-cli`.
-- **Reproducibility Tracking**: Automated tracking of configuration hashes, dataset versions, engine versions, and execution parameters.
+- **Reproducibility Tracking**: Automated tracking of configuration hashes, dataset directory references, engine versions, and execution parameters.
 
 ---
 

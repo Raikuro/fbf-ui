@@ -15,13 +15,37 @@ class PathForbiddenError(Exception):
     """Raised when a requested path is outside the allowed workspace root."""
 
 
+class DataDirRequiredError(ValueError):
+    """Raised when an operational dataset directory is missing or empty."""
+
+
+class DataDirNotFoundError(FileNotFoundError):
+    """Raised when an operational dataset directory does not exist."""
+
+
+class DataDirNotDirectoryError(NotADirectoryError):
+    """Raised when an operational dataset path is not a directory."""
+
+
 class StudyConfigDTO(BaseModel):
     """Decoupled DTO representing canonical StudyConfiguration for the UI API."""
 
     name: str = Field(default="Unnamed Study")
     description: str = Field(default="")
     version: str = Field(default="")
-    dataset_identifier: str = Field(default="")
+    data_dir: str | None = Field(
+        default=None,
+        description=(
+            "Operational dataset directory. Constrained to the workspace root. "
+            "Excluded from generated study YAML."
+        ),
+    )
+    dataset_identifier: str | None = Field(
+        default=None,
+        description=(
+            "Deprecated legacy dataset label. Display-only; never used to resolve data."
+        ),
+    )
     allocation_policy_type: str = Field(default="")
     allocation_policy_values: list[float] = Field(default_factory=list)
     withdrawal_policy_type: str = Field(default="")
@@ -51,7 +75,8 @@ class StudyPlanPreviewDTO(BaseModel):
     study_name: str
     description: str
     version: str
-    dataset_identifier: str
+    data_dir: str
+    dataset_identifier: str | None
     allocation_policy_type: str
     allocation_values: list[float]
     withdrawal_policy_type: str
@@ -68,7 +93,10 @@ class StudyPlanPreviewDTO(BaseModel):
     initial_wealth: str
 
 
-def study_configuration_to_dto(config: StudyConfiguration) -> StudyConfigDTO:
+def study_configuration_to_dto(
+    config: StudyConfiguration,
+    dataset_identifier: str | None = None,
+) -> StudyConfigDTO:
     """Convert canonical fbf-core StudyConfiguration into StudyConfigDTO."""
     targets = (
         [float(v) for v in config.final_value_target_values]
@@ -79,7 +107,7 @@ def study_configuration_to_dto(config: StudyConfiguration) -> StudyConfigDTO:
         name=config.name,
         description=config.description,
         version=config.version,
-        dataset_identifier=config.dataset_identifier,
+        dataset_identifier=dataset_identifier,
         allocation_policy_type=config.allocation_policy_type,
         allocation_policy_values=[float(v) for v in config.allocation_policy_values],
         withdrawal_policy_type=config.withdrawal_policy_type,
@@ -117,7 +145,9 @@ class StudyService:
             raise ValueError("Expected YAML mapping at document root.")
 
         config = StudyConfiguration.from_yaml(raw_data)
-        return study_configuration_to_dto(config)
+        return study_configuration_to_dto(
+            config, dataset_identifier=_extract_legacy_dataset_identifier(raw_data)
+        )
 
     def resolve_permitted_path(self, target_path: str | Path) -> Path:
         """Resolve target path and verify it stays within allowed workspace root."""
@@ -147,17 +177,40 @@ class StudyService:
 
         raw_data = load_yaml(resolved)
         config = StudyConfiguration.from_yaml(raw_data)
-        return study_configuration_to_dto(config)
+        return study_configuration_to_dto(
+            config, dataset_identifier=_extract_legacy_dataset_identifier(raw_data)
+        )
+
+    def resolve_data_dir(self, data_dir: str | None) -> Path:
+        """Resolve and validate the operational dataset directory.
+
+        Dataset directories are server filesystem references. They use the same
+        workspace boundary as study YAML paths, must exist, and must be directories.
+        """
+        if data_dir is None or not data_dir.strip():
+            raise DataDirRequiredError("Dataset directory is required.")
+
+        resolved = self.resolve_permitted_path(data_dir)
+        if not resolved.exists():
+            raise DataDirNotFoundError(
+                f"Dataset directory not found: {resolved}"
+            )
+        if not resolved.is_dir():
+            raise DataDirNotDirectoryError(
+                f"Dataset path is not a directory: {resolved}"
+            )
+        return resolved
 
     def validate_configuration(
         self, raw_config: dict[str, Any], data_dir: str | None = None
     ) -> ValidationResultDTO:
         """Validate raw dictionary config by attempting to build a study plan."""
         try:
+            resolved_data_dir = self.resolve_data_dir(data_dir)
             config = StudyConfiguration.from_yaml(raw_config)
             initial_wealth = Money(Decimal("1000000.00"), Currency.EUR)
             built_study = build_study_plan(
-                config, data_dir=data_dir, initial_wealth=initial_wealth
+                config, data_dir=str(resolved_data_dir), initial_wealth=initial_wealth
             )
             return ValidationResultDTO(
                 is_valid=True,
@@ -178,9 +231,6 @@ class StudyService:
                 "name": config_dto.name,
                 "description": config_dto.description,
                 "version": config_dto.version,
-            },
-            "dataset": {
-                "identifier": config_dto.dataset_identifier,
             },
             "allocation_policy": {
                 "type": config_dto.allocation_policy_type,
@@ -205,16 +255,23 @@ class StudyService:
     ) -> ValidationResultDTO:
         """Validate StudyConfigDTO fields using Core validation."""
         canonical = self.config_dto_to_canonical_dict(config_dto)
-        return self.validate_configuration(canonical, data_dir)
+        effective_data_dir = data_dir if data_dir is not None else config_dto.data_dir
+        return self.validate_configuration(canonical, effective_data_dir)
 
     def preview_study_plan(
         self, config_dto: StudyConfigDTO, data_dir: str | None = None
     ) -> StudyPlanPreviewDTO:
         """Build study plan and return detailed preview information."""
+        effective_data_dir = data_dir if data_dir is not None else config_dto.data_dir
+        resolved_data_dir = self.resolve_data_dir(effective_data_dir)
         canonical = self.config_dto_to_canonical_dict(config_dto)
         config = StudyConfiguration.from_yaml(canonical)
         initial_wealth = Money(Decimal("1000000.00"), Currency.EUR)
-        built_study = build_study_plan(config, data_dir=data_dir, initial_wealth=initial_wealth)
+        built_study = build_study_plan(
+            config,
+            data_dir=str(resolved_data_dir),
+            initial_wealth=initial_wealth,
+        )
 
         parameter_axes = [
             ParameterAxisDTO(
@@ -242,6 +299,7 @@ class StudyService:
             study_name=built_study.experiment_definition.name,
             description=built_study.experiment_definition.description,
             version=config_dto.version,
+            data_dir=str(resolved_data_dir),
             dataset_identifier=config_dto.dataset_identifier,
             allocation_policy_type=config_dto.allocation_policy_type,
             allocation_values=config_dto.allocation_policy_values,
@@ -258,3 +316,13 @@ class StudyService:
             experiment_horizon_months=built_study.experiment_definition.horizon_months,
             initial_wealth=str(built_study.experiment_definition.initial_wealth.amount),
         )
+
+
+
+def _extract_legacy_dataset_identifier(raw_data: dict[str, Any]) -> str | None:
+    """Return a legacy ``dataset.identifier`` label for display, if present."""
+    dataset_block = raw_data.get("dataset")
+    if not isinstance(dataset_block, dict):
+        return None
+    identifier = dataset_block.get("identifier")
+    return identifier if isinstance(identifier, str) and identifier else None

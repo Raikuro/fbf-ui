@@ -29,7 +29,7 @@ We select **FastAPI** + **Uvicorn** + **Pydantic v2** as the application backend
 `fbf-ui` is part of the FBF ecosystem, which includes `fbf-core` (simulation engine) and `fbf-cli` (command line interface).
 
 ### Decision
-`fbf-ui` depends directly on `fbf-core>=0.1.0,<0.2.0` (Tier 1 facade & Tier 2 modules). `fbf-ui` maintains zero dependency on `fbf-cli` and never invokes CLI subprocesses. `fbf-cli` and `fbf-ui` are parallel peer delivery mechanisms over `fbf-core`.
+`fbf-ui` depends directly on `fbf-core>=0.2.0,<0.3.0` (Tier 1 facade & Tier 2 modules). `fbf-ui` maintains zero dependency on `fbf-cli` and never invokes CLI subprocesses. `fbf-cli` and `fbf-ui` are parallel peer delivery mechanisms over `fbf-core`.
 
 ### Rationale
 Clean architecture requires clear dependency direction. Web UI and CLI are presentation/delivery mechanisms. Neither should depend on the other.
@@ -44,7 +44,7 @@ Users need to load YAML study configurations and open SQLite study databases, op
 ### Decision
 `fbf-ui` explicitly categorizes 5 storage modes:
 1. **Uploaded Configuration**: EPHEMERAL upload via HTTP multipart form (`POST /api/v1/study/upload`).
-2. **Server Filesystem Reference**: Direct server path access (`POST /api/v1/study/parse-path`) constrained by a workspace security boundary. Server path references MUST resolve within a designated workspace root directory (`StudyService.workspace_root`). Arbitrary machine paths and path traversal attempts (`../`) escaping the workspace root are rejected with HTTP 403 Forbidden.
+2. **Server Filesystem Reference**: Direct server path access (`POST /api/v1/study/parse-path`) constrained by a workspace security boundary. Server path references MUST resolve within a designated workspace root directory (`StudyService.workspace_root`). Arbitrary machine paths and path traversal attempts (`../`) escaping the workspace root are rejected with HTTP 403 Forbidden. Operational dataset directories (`data_dir`) are server filesystem references and use the same workspace root. They must exist and be directories; missing/empty, non-existent, non-directory, and out-of-root values are rejected.
 3. **Browser Local FS Reference**: HTML5 File API access.
 4. **Persisted Configuration**: Inline configuration stored within SQLite experiment records.
 5. **SQLite Database Reference**: Path to local `.db`/`.sqlite` file managed via `fbf.core.persistence`.
@@ -91,3 +91,21 @@ Client Renderer (Chart.js/Plotly.js)
 ```
 
 Financial calculations MUST NOT be implemented inside JS chart code or presentation view templates.
+
+
+---
+
+## ADR 006: Dataset Directory Contract
+
+### Context
+`fbf-core` 0.2 removed dataset identity (`Dataset.version` / `Dataset.identifier`) and resolves canonical data exclusively from a filesystem directory. Historical SQLite records may still contain a legacy `dataset_identifier`, but it no longer identifies resolvable data.
+
+### Decision
+1. `data_dir` is the only operational dataset input. It flows through validation, preview, plan construction, execution, and persistence for each job.
+2. `dataset_identifier` is nullable legacy display metadata. Existing non-null values remain visible; new records display “Not recorded”.
+3. Study YAML describes the study, not its data location. Legacy `dataset:` blocks are accepted but ignored; generated YAML omits them.
+4. Dataset directories are constrained to `StudyService.workspace_root`, the existing server-path boundary. No separate dataset-root configuration is introduced.
+5. Concurrent execution jobs retain their own `data_dir`; it is passed per job rather than stored as mutable service state.
+
+### Consequences
+The deployment must place permitted datasets under the workspace root or configure the service workspace accordingly. Historical records remain browsable without reintroducing identifier-based resolution.

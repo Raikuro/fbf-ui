@@ -17,6 +17,7 @@ def valid_preview_dto() -> StudyPlanPreviewDTO:
         study_name="Test Study",
         description="A test study",
         version="1.0",
+        data_dir=".",
         dataset_identifier="test_dataset",
         allocation_policy_type="ConstantAllocationPolicy",
         allocation_values=[0.6],
@@ -49,6 +50,7 @@ class TestStudyPlanPreviewAPI:
             "name": "Test Study",
             "description": "A test study",
             "version": "1.0",
+            "data_dir": ".",
             "dataset_identifier": "test_dataset",
             "allocation_policy_type": "ConstantAllocationPolicy",
             "allocation_policy_values": [0.6],
@@ -72,7 +74,7 @@ class TestStudyPlanPreviewAPI:
         """Test that preview endpoint returns 400 when plan building fails."""
         payload = {
             "name": "Test Study",
-            "dataset_identifier": "",
+            "data_dir": ".",
             "allocation_policy_type": "ConstantAllocationPolicy",
             "allocation_policy_values": [0.6],
             "withdrawal_policy_type": "FixedRealWithdrawalPolicy",
@@ -95,6 +97,7 @@ class TestStudyPlanPreviewAPI:
         """Test that preview endpoint returns correct structure."""
         payload = {
             "name": "Test Study",
+            "data_dir": ".",
             "dataset_identifier": "test_dataset",
             "allocation_policy_type": "ConstantAllocationPolicy",
             "allocation_policy_values": [0.6, 0.7],
@@ -108,6 +111,7 @@ class TestStudyPlanPreviewAPI:
                 study_name="Test Study",
                 description="",
                 version="",
+                data_dir=".",
                 dataset_identifier="test_dataset",
                 allocation_policy_type="ConstantAllocationPolicy",
                 allocation_values=[0.6, 0.7],
@@ -144,6 +148,7 @@ class TestStudyPlanPreviewAPI:
         """Test preview endpoint with optional final_value_target_values."""
         payload = {
             "name": "Test Study",
+            "data_dir": ".",
             "dataset_identifier": "test_dataset",
             "allocation_policy_type": "ConstantAllocationPolicy",
             "allocation_policy_values": [0.6],
@@ -158,6 +163,7 @@ class TestStudyPlanPreviewAPI:
                 study_name="Test Study",
                 description="",
                 version="",
+                data_dir=".",
                 dataset_identifier="test_dataset",
                 allocation_policy_type="ConstantAllocationPolicy",
                 allocation_values=[0.6],
@@ -197,3 +203,19 @@ class TestStudyPlanPreviewAPI:
         response = client.post("/api/v1/study/preview", json="not a dict")
 
         assert response.status_code == 422
+
+
+def test_preview_requires_data_dir(client: Any) -> None:
+    """POST /api/v1/study/preview rejects a missing data directory."""
+    payload = {
+        "name": "Test Study",
+        "allocation_policy_type": "ConstantAllocationPolicy",
+        "allocation_policy_values": [0.6],
+        "withdrawal_policy_type": "FixedRealWithdrawalPolicy",
+        "withdrawal_policy_values": [0.04],
+        "horizon_years": [30],
+    }
+    response = client.post("/api/v1/study/preview", json=payload)
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["error"]["code"] == "DATA_DIR_REQUIRED"

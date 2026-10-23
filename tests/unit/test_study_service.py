@@ -9,7 +9,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from fbf.ui.orchestration.study_service import (
+    DataDirNotDirectoryError,
+    DataDirNotFoundError,
+    DataDirRequiredError,
     ParameterAxisDTO,
+    PathForbiddenError,
     StudyConfigDTO,
     StudyPlanPreviewDTO,
     StudyService,
@@ -44,6 +48,7 @@ class TestStudyServiceConfigEditing:
         """Test converting a minimal StudyConfigDTO to canonical dict."""
         config_dto = StudyConfigDTO(
             name="Test Study",
+            data_dir=".",
             dataset_identifier="test_dataset",
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[0.6],
@@ -55,7 +60,7 @@ class TestStudyServiceConfigEditing:
         canonical = service.config_dto_to_canonical_dict(config_dto)
 
         assert canonical["metadata"]["name"] == "Test Study"
-        assert canonical["dataset"]["identifier"] == "test_dataset"
+        assert "dataset" not in canonical
         assert canonical["allocation_policy"]["type"] == "ConstantAllocationPolicy"
         assert canonical["allocation_policy"]["equity_allocation"] == [0.6]
         assert canonical["withdrawal_policy"]["type"] == "FixedRealWithdrawalPolicy"
@@ -69,6 +74,7 @@ class TestStudyServiceConfigEditing:
         """Test converting StudyConfigDTO with optional final_value_target_values."""
         config_dto = StudyConfigDTO(
             name="Test Study",
+            data_dir=".",
             dataset_identifier="test_dataset",
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[0.6],
@@ -90,6 +96,7 @@ class TestStudyServiceConfigEditing:
             name="Test Study",
             description="A valid test study",
             version="1.0",
+            data_dir=".",
             dataset_identifier="test_dataset",
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[0.6],
@@ -110,13 +117,13 @@ class TestStudyServiceConfigEditing:
             assert result.unit_count == 10
             assert len(result.errors) == 0
 
-    def test_validate_config_dto_invalid_missing_dataset(
+    def test_validate_config_dto_invalid_missing_data_dir(
         self, service: StudyService
     ) -> None:
-        """Test validating StudyConfigDTO with invalid dataset identifier."""
+        """Test validating StudyConfigDTO without an operational data directory."""
         config_dto = StudyConfigDTO(
             name="Test Study",
-            dataset_identifier="",  # Empty dataset identifier should cause validation error
+            dataset_identifier="legacy-label",
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[0.6],
             withdrawal_policy_type="FixedRealWithdrawalPolicy",
@@ -135,6 +142,7 @@ class TestStudyServiceConfigEditing:
         """Test validating StudyConfigDTO with invalid policy type."""
         config_dto = StudyConfigDTO(
             name="Test Study",
+            data_dir=".",
             dataset_identifier="test_dataset",
             allocation_policy_type="INVALID_TYPE",  # Invalid policy type
             allocation_policy_values=[0.6],
@@ -154,6 +162,7 @@ class TestStudyServiceConfigEditing:
         """Test validating StudyConfigDTO with invalid allocation values."""
         config_dto = StudyConfigDTO(
             name="Test Study",
+            data_dir=".",
             dataset_identifier="test_dataset",
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[-0.1],  # Negative allocation rate
@@ -173,6 +182,7 @@ class TestStudyServiceConfigEditing:
         """Test validating StudyConfigDTO with invalid withdrawal values."""
         config_dto = StudyConfigDTO(
             name="Test Study",
+            data_dir=".",
             dataset_identifier="test_dataset",
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[0.6],
@@ -192,6 +202,7 @@ class TestStudyServiceConfigEditing:
         """Test validating StudyConfigDTO with invalid horizon years."""
         config_dto = StudyConfigDTO(
             name="Test Study",
+            data_dir=".",
             dataset_identifier="test_dataset",
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[0.6],
@@ -211,7 +222,8 @@ class TestStudyServiceConfigEditing:
         """Test validating StudyConfigDTO with multiple array values."""
         config_dto = StudyConfigDTO(
             name="Test Study",
-            dataset_identifier="test_dataset",  # Use test_dataset to avoid dataset loading issues
+            data_dir=".",
+            dataset_identifier="test_dataset",  # Legacy label retained for wire compatibility.
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[0.5, 0.6, 0.7, 0.8, 0.9],
             withdrawal_policy_type="FixedRealWithdrawalPolicy",
@@ -237,6 +249,7 @@ class TestStudyServiceConfigEditing:
         """Test validating StudyConfigDTO with optional final_value_target_values."""
         config_dto = StudyConfigDTO(
             name="Test Study",
+            data_dir=".",
             dataset_identifier="test_dataset",
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[0.6],
@@ -266,6 +279,7 @@ class TestStudyServiceConfigEditing:
             name="Test Study",
             description="Test description",
             version="1.0",
+            data_dir=".",
             dataset_identifier="test_dataset",
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[0.6, 0.7],
@@ -279,7 +293,7 @@ class TestStudyServiceConfigEditing:
 
         assert canonical["metadata"]["name"] == original_dto.name
         assert canonical["metadata"]["description"] == original_dto.description
-        assert canonical["dataset"]["identifier"] == original_dto.dataset_identifier
+        assert "dataset" not in canonical
         assert canonical["allocation_policy"]["type"] == original_dto.allocation_policy_type
         alloc_values = canonical["allocation_policy"]["equity_allocation"]
         assert alloc_values == original_dto.allocation_policy_values
@@ -295,6 +309,7 @@ class TestStudyServiceConfigEditing:
         """Test that empty study name is validated by Core (may be allowed)."""
         config_dto = StudyConfigDTO(
             name="",  # Empty name
+            data_dir=".",
             dataset_identifier="test_dataset",
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[0.6],
@@ -356,6 +371,7 @@ class TestStudyPlanPreview:
             name="Preview Test Study",
             description="Testing preview",
             version="1.0",
+            data_dir=".",
             dataset_identifier="test_dataset",
             allocation_policy_type="ConstantAllocationPolicy",
             allocation_policy_values=[0.6],
@@ -369,6 +385,7 @@ class TestStudyPlanPreview:
                 study_name="Preview Test Study",
                 description="Testing preview",
                 version="1.0",
+                data_dir=".",
                 dataset_identifier="test_dataset",
                 allocation_policy_type="ConstantAllocationPolicy",
                 allocation_values=[0.6],
@@ -419,6 +436,7 @@ class TestStudyPlanPreview:
                 study_name="Test",
                 description="Test",
                 version="1.0",
+                data_dir=".",
                 dataset_identifier="test",
                 allocation_policy_type="ConstantAllocationPolicy",
                 allocation_values=[0.6],
@@ -436,6 +454,7 @@ class TestStudyPlanPreview:
             )
             result = mock_preview(StudyConfigDTO(
                 name="Test",
+                data_dir=".",
                 dataset_identifier="test",
                 allocation_policy_type="ConstantAllocationPolicy",
                 allocation_policy_values=[0.6],
@@ -463,3 +482,53 @@ class TestStudyPlanPreview:
             assert hasattr(result, 'experiment_horizon_months')
             assert hasattr(result, 'initial_wealth')
 
+
+class TestDataDirValidation:
+    """Dataset directories use the existing workspace-root boundary."""
+
+    def test_missing_data_dir_is_rejected(self, tmp_path: Any) -> None:
+        service = StudyService(workspace_root=tmp_path)
+        with pytest.raises(DataDirRequiredError):
+            service.resolve_data_dir(None)
+        with pytest.raises(DataDirRequiredError):
+            service.resolve_data_dir("   ")
+
+    def test_existing_directory_resolves(self, tmp_path: Any) -> None:
+        data_dir = tmp_path / "datasets"
+        data_dir.mkdir()
+        service = StudyService(workspace_root=tmp_path)
+        assert service.resolve_data_dir("datasets") == data_dir.resolve()
+
+    def test_missing_directory_is_reported(self, tmp_path: Any) -> None:
+        service = StudyService(workspace_root=tmp_path)
+        with pytest.raises(DataDirNotFoundError):
+            service.resolve_data_dir("missing")
+
+    def test_file_is_not_a_directory(self, tmp_path: Any) -> None:
+        data_file = tmp_path / "dataset.csv"
+        data_file.write_text("date,value\n")
+        service = StudyService(workspace_root=tmp_path)
+        with pytest.raises(DataDirNotDirectoryError):
+            service.resolve_data_dir("dataset.csv")
+
+    def test_outside_workspace_is_forbidden(self, tmp_path: Any) -> None:
+        outside = tmp_path.parent / f"{tmp_path.name}-outside"
+        outside.mkdir()
+        service = StudyService(workspace_root=tmp_path)
+        with pytest.raises(PathForbiddenError):
+            service.resolve_data_dir(str(outside))
+
+    def test_legacy_identifier_is_not_operational(self, tmp_path: Any) -> None:
+        service = StudyService(workspace_root=tmp_path)
+        config = StudyConfigDTO(
+            name="Legacy",
+            dataset_identifier="legacy-label",
+            allocation_policy_type="ConstantAllocationPolicy",
+            allocation_policy_values=[0.6],
+            withdrawal_policy_type="FixedRealWithdrawalPolicy",
+            withdrawal_policy_values=[0.04],
+            horizon_years=[30],
+        )
+        result = service.validate_config_dto(config)
+        assert result.is_valid is False
+        assert any("Dataset directory is required" in e for e in result.errors)

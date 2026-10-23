@@ -15,7 +15,14 @@ from fbf.ui.orchestration.execution_service import (
     ExecutionStateDTO,
     ExecutionStatus,
 )
-from fbf.ui.orchestration.study_service import StudyConfigDTO, StudyService
+from fbf.ui.orchestration.study_service import (
+    DataDirNotDirectoryError,
+    DataDirNotFoundError,
+    DataDirRequiredError,
+    PathForbiddenError,
+    StudyConfigDTO,
+    StudyService,
+)
 
 router = APIRouter(prefix="/run", tags=["run"])
 _service = ExecutionService()
@@ -40,7 +47,8 @@ class ExecuteRequest(BaseModel):
 
     yaml_content: str = Field(description="Raw YAML study configuration content.")
     data_dir: str | None = Field(
-        default=None, description="Optional dataset directory override."
+        default=None,
+        description="Required dataset directory, constrained to the workspace root.",
     )
     initial_wealth: str | None = Field(
         default=None,
@@ -70,11 +78,12 @@ def start_execution(payload: ExecuteRequest) -> ExecutionStateDTO:
         )
 
     wealth = _parse_initial_wealth(payload.initial_wealth)
+    data_dir = _resolve_data_dir(payload.data_dir)
 
     try:
         return _service.submit_job(
             yaml_content=payload.yaml_content,
-            data_dir=payload.data_dir,
+            data_dir=data_dir,
             initial_wealth=wealth,
         )
     except ValueError as err:
@@ -104,14 +113,16 @@ def execute_from_config(payload: StudyConfigDTO) -> ExecutionStateDTO:
     preview, then submits for background execution.  Returns immediately
     with QUEUED status.
     """
+    data_dir = _resolve_data_dir(payload.data_dir)
+
     try:
         canonical = _study_service.config_dto_to_canonical_dict(payload)
         config = StudyConfiguration.from_yaml(canonical)
         default_wealth = Money(Decimal("1000000.00"), Currency.EUR)
         built_study = build_study_plan(
-            config, data_dir=None, initial_wealth=default_wealth,
+            config, data_dir=data_dir, initial_wealth=default_wealth,
         )
-        return _service.submit_built_study(built_study)
+        return _service.submit_built_study(built_study, data_dir=data_dir)
     except Exception as err:
         msg = str(err)
         is_schema = any(k in msg for k in ("policy", "cohorts", "dataset"))
@@ -164,6 +175,28 @@ def cancel_execution(job_id: str) -> ExecutionStateDTO:
         )
 
     return state
+
+
+def _resolve_data_dir(data_dir: str | None) -> str:
+    """Resolve and validate an operational dataset directory for HTTP handlers."""
+    try:
+        return str(_study_service.resolve_data_dir(data_dir))
+    except DataDirRequiredError as err:
+        raise _http_error(
+            status.HTTP_400_BAD_REQUEST, "DATA_DIR_REQUIRED", str(err)
+        ) from None
+    except PathForbiddenError as err:
+        raise _http_error(
+            status.HTTP_403_FORBIDDEN, "DATA_DIR_FORBIDDEN", str(err)
+        ) from None
+    except DataDirNotFoundError as err:
+        raise _http_error(
+            status.HTTP_404_NOT_FOUND, "DATA_DIR_NOT_FOUND", str(err)
+        ) from None
+    except DataDirNotDirectoryError as err:
+        raise _http_error(
+            status.HTTP_400_BAD_REQUEST, "DATA_DIR_NOT_DIRECTORY", str(err)
+        ) from None
 
 
 def _parse_initial_wealth(raw: str | None) -> Money | None:

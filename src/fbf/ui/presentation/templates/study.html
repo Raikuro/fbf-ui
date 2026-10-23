@@ -28,7 +28,7 @@
     <h2 class="card-title">3. Raw YAML Text Input</h2>
     <p style="color: var(--text-muted); margin-bottom: 0.75rem;">Paste raw YAML configuration text directly.</p>
     <form action="/api/v1/study/parse-text" method="post" style="display: flex; flex-direction: column; gap: 0.75rem;">
-        <textarea name="yaml_content" rows="6" placeholder="metadata:&#10;  name: Baseline Study&#10;dataset:&#10;  identifier: sp500_historical&#10;..." style="color: var(--text-main); background: var(--tag-bg); border: 1px solid var(--border-color); padding: 0.5rem; border-radius: 0.25rem; font-family: monospace;"></textarea>
+        <textarea name="yaml_content" rows="6" placeholder="metadata:&#10;  name: Baseline Study&#10;allocation_policy:&#10;  type: ConstantAllocationPolicy&#10;..." style="color: var(--text-main); background: var(--tag-bg); border: 1px solid var(--border-color); padding: 0.5rem; border-radius: 0.25rem; font-family: monospace;"></textarea>
         <div>
             <button type="submit" style="background: var(--accent-blue); color: var(--bg-main); border: none; padding: 0.5rem 1rem; border-radius: 0.25rem; font-weight: 600; cursor: pointer;">Parse Text</button>
         </div>

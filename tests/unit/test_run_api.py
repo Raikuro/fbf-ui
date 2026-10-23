@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Generator
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -91,7 +92,7 @@ def test_execute_valid_yaml(client: TestClient) -> None:
     ):
         response = client.post(
             "/api/v1/run/execute",
-            json={"yaml_content": VALID_STUDY_YAML},
+            json={"yaml_content": VALID_STUDY_YAML, "data_dir": "."},
         )
 
     assert response.status_code == 201
@@ -106,7 +107,7 @@ def test_execute_empty_yaml(client: TestClient) -> None:
     """POST /api/v1/run/execute with empty YAML returns 400."""
     response = client.post(
         "/api/v1/run/execute",
-        json={"yaml_content": "   "},
+        json={"yaml_content": "   ", "data_dir": "."},
     )
     assert response.status_code == 400
     data = response.json()
@@ -117,7 +118,7 @@ def test_execute_malformed_yaml(client: TestClient) -> None:
     """POST /api/v1/run/execute with malformed YAML returns 400."""
     response = client.post(
         "/api/v1/run/execute",
-        json={"yaml_content": MALFORMED_YAML},
+        json={"yaml_content": MALFORMED_YAML, "data_dir": "."},
     )
     assert response.status_code == 400
     data = response.json()
@@ -128,7 +129,7 @@ def test_execute_invalid_schema(client: TestClient) -> None:
     """POST /api/v1/run/execute with missing schema fields returns 400."""
     response = client.post(
         "/api/v1/run/execute",
-        json={"yaml_content": INVALID_SCHEMA_YAML},
+        json={"yaml_content": INVALID_SCHEMA_YAML, "data_dir": "."},
     )
     assert response.status_code == 400
     data = response.json()
@@ -149,7 +150,7 @@ def test_status_found(client: TestClient) -> None:
     ):
         exec_resp = client.post(
             "/api/v1/run/execute",
-            json={"yaml_content": VALID_STUDY_YAML},
+            json={"yaml_content": VALID_STUDY_YAML, "data_dir": "."},
         )
         assert exec_resp.status_code == 201
         job_id = exec_resp.json()["job_id"]
@@ -193,7 +194,7 @@ def test_cancel_found(client: TestClient) -> None:
     ):
         exec_resp = client.post(
             "/api/v1/run/execute",
-            json={"yaml_content": VALID_STUDY_YAML},
+            json={"yaml_content": VALID_STUDY_YAML, "data_dir": "."},
         )
         assert exec_resp.status_code == 201
         job_id = exec_resp.json()["job_id"]
@@ -232,7 +233,7 @@ def test_cancel_terminal_state(client: TestClient) -> None:
     ):
         exec_resp = client.post(
             "/api/v1/run/execute",
-            json={"yaml_content": VALID_STUDY_YAML},
+            json={"yaml_content": VALID_STUDY_YAML, "data_dir": "."},
         )
         job_id = exec_resp.json()["job_id"]
         time.sleep(0.3)
@@ -257,7 +258,7 @@ def test_execute_then_status_flow(client: TestClient) -> None:
     ):
         exec_resp = client.post(
             "/api/v1/run/execute",
-            json={"yaml_content": VALID_STUDY_YAML},
+            json={"yaml_content": VALID_STUDY_YAML, "data_dir": "."},
         )
         assert exec_resp.status_code == 201
         job_id = exec_resp.json()["job_id"]
@@ -282,7 +283,7 @@ VALID_STUDY_CONFIG_DTO = {
     "name": "Test Study",
     "description": "Test",
     "version": "1.0",
-    "dataset_identifier": "sp500_historical",
+    "data_dir": ".",
     "allocation_policy_type": "ConstantAllocationPolicy",
     "allocation_policy_values": [0.60, 0.80],
     "withdrawal_policy_type": "FixedRealWithdrawalPolicy",
@@ -309,6 +310,7 @@ def test_execute_config_valid_dto(client: TestClient) -> None:
             return_value=_mock_result(5),
         ),
     ):
+        mock_study_svc.resolve_data_dir.return_value = Path.cwd()
         mock_study_svc.config_dto_to_canonical_dict.return_value = {"metadata": {}}
         mock_config_cls.from_yaml.return_value = MagicMock()
 
@@ -342,6 +344,7 @@ def test_execute_config_build_failure(client: TestClient) -> None:
             side_effect=failing_build,
         ),
     ):
+        mock_study_svc.resolve_data_dir.return_value = Path.cwd()
         mock_study_svc.config_dto_to_canonical_dict.return_value = {"metadata": {}}
         mock_config_cls.from_yaml.return_value = MagicMock()
 
@@ -373,6 +376,7 @@ def test_execute_config_then_status_flow(client: TestClient) -> None:
             return_value=_mock_result(3),
         ),
     ):
+        mock_study_svc.resolve_data_dir.return_value = Path.cwd()
         mock_study_svc.config_dto_to_canonical_dict.return_value = {"metadata": {}}
         mock_config_cls.from_yaml.return_value = MagicMock()
 
@@ -393,3 +397,80 @@ def test_execute_config_then_status_flow(client: TestClient) -> None:
 
         final = client.get(f"/api/v1/run/status/{job_id}").json()
         assert final["status"] == "COMPLETED"
+
+
+# ------------------------------------------------------------------
+# Dataset directory validation
+# ------------------------------------------------------------------
+
+
+def test_execute_requires_data_dir(client: TestClient) -> None:
+    """POST /api/v1/run/execute rejects a missing operational data directory."""
+    response = client.post("/api/v1/run/execute", json={"yaml_content": VALID_STUDY_YAML})
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["error"]["code"] == "DATA_DIR_REQUIRED"
+
+
+def test_execute_rejects_missing_data_directory(
+    client: TestClient, tmp_path: Path
+) -> None:
+    from fbf.ui.orchestration.study_service import StudyService
+
+    with patch(
+        "fbf.ui.api.run._study_service", StudyService(workspace_root=tmp_path)
+    ):
+        response = client.post(
+            "/api/v1/run/execute",
+            json={"yaml_content": VALID_STUDY_YAML, "data_dir": "missing"},
+        )
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["error"]["code"] == "DATA_DIR_NOT_FOUND"
+
+
+def test_execute_rejects_data_file(client: TestClient, tmp_path: Path) -> None:
+    from fbf.ui.orchestration.study_service import StudyService
+
+    data_file = tmp_path / "dataset.csv"
+    data_file.write_text("date,value\n", encoding="utf-8")
+    with patch(
+        "fbf.ui.api.run._study_service", StudyService(workspace_root=tmp_path)
+    ):
+        response = client.post(
+            "/api/v1/run/execute",
+            json={"yaml_content": VALID_STUDY_YAML, "data_dir": "dataset.csv"},
+        )
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["error"]["code"] == "DATA_DIR_NOT_DIRECTORY"
+
+
+def test_execute_rejects_data_dir_outside_workspace(
+    client: TestClient, tmp_path: Path
+) -> None:
+    from fbf.ui.orchestration.study_service import StudyService
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    with patch(
+        "fbf.ui.api.run._study_service", StudyService(workspace_root=workspace)
+    ):
+        response = client.post(
+            "/api/v1/run/execute",
+            json={"yaml_content": VALID_STUDY_YAML, "data_dir": str(outside)},
+        )
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["error"]["code"] == "DATA_DIR_FORBIDDEN"
+
+
+def test_execute_config_requires_data_dir(client: TestClient) -> None:
+    """POST /api/v1/run/execute-config rejects a missing data directory."""
+    payload = {key: value for key, value in VALID_STUDY_CONFIG_DTO.items() if key != "data_dir"}
+    response = client.post("/api/v1/run/execute-config", json=payload)
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["error"]["code"] == "DATA_DIR_REQUIRED"

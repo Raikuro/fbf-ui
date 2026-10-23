@@ -45,7 +45,7 @@ async function loadExperiments() {
             html += '<tr>';
             html += '<td>' + escapeHtml(exp.name) + '</td>';
             html += '<td>' + escapeHtml(exp.revision) + '</td>';
-            html += '<td>' + escapeHtml(exp.dataset_identifier) + '</td>';
+            html += '<td>' + escapeHtml(exp.dataset_identifier || 'Not recorded') + '</td>';
             html += '<td><span class="status-badge ' + statusClass + '">' + escapeHtml(exp.status || 'pending') + '</span></td>';
             html += '<td>' + (exp.unit_count != null ? exp.unit_count : '-') + '</td>';
             html += '<td>' + createdDate + '</td>';

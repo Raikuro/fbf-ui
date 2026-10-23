@@ -28,7 +28,6 @@ from fbf.core.persistence import (
 )
 from fbf.core.persistence.studies.sqlite.codecs import (
     AllocationPolicyCodec,
-    DefaultDatasetResolver,
     SimulationResultCodec,
     WithdrawalPolicyCodec,
 )
@@ -47,14 +46,21 @@ from fbf.ui.orchestration.persistence_service import PersistenceService
 EQ = AssetClass(id="equity", name="", description="")
 BD = AssetClass(id="bond", name="", description="")
 
-_DATASET_IDENTIFIER = "p9_test_dataset"
+
+class _StaticDatasetLoader:
+    """Test dataset loader returning an in-memory dataset."""
+
+    def __init__(self, dataset: Dataset) -> None:
+        self._dataset = dataset
+
+    def load(self) -> Dataset:
+        return self._dataset
 
 
 def _make_persistence_ctx(dataset: Dataset) -> PersistenceReconstructionContext:
-    """Create a persistence context with the given dataset registered."""
-    resolver = DefaultDatasetResolver(datasets={_DATASET_IDENTIFIER: dataset})
+    """Create a persistence context with the given in-memory dataset."""
     return PersistenceReconstructionContext(
-        dataset_resolver=resolver,
+        dataset_loader=_StaticDatasetLoader(dataset),
         policy_codecs={
             ("allocation", "AllocationPolicy"): AllocationPolicyCodec(),
             ("withdrawal", "WithdrawalPolicy"): WithdrawalPolicyCodec(),
@@ -83,12 +89,7 @@ def _make_small_dataset(n_months: int = 25) -> Dataset:
         pe *= Decimal("1.006")
         pb *= Decimal("1.002")
         d = date(d.year + (d.month // 12), d.month % 12 + 1, 1)
-    return Dataset(
-        snapshots=snapshots,
-        frequency="monthly",
-        version="1.0",
-        identifier=_DATASET_IDENTIFIER,
-    )
+    return Dataset(snapshots=snapshots, frequency="monthly")
 
 
 def _make_built_study() -> BuiltStudy:
@@ -103,7 +104,7 @@ def _make_built_study() -> BuiltStudy:
 
     policy = ConstantAllocationPolicy(Decimal("0.6"))
     withdrawal = FixedRealWithdrawalPolicy(Decimal("0.04"))
-    portfolio = build_initial_portfolio(Money(Decimal("1000000"), Currency.EUR))
+    portfolio = build_initial_portfolio(Money(Decimal("1000000"), Currency.EUR), dataset)
 
     experiment = ExperimentDefinition(
         name="P9 Integration Test",
@@ -216,7 +217,7 @@ def test_p9_execute_persist_discover(tmp_db: Path) -> None:
     assert len(experiments) >= 1
     exp_summary = experiments[0]
     assert exp_summary.name == "P9 Integration Test"
-    assert exp_summary.dataset_identifier is not None
+    assert exp_summary.dataset_identifier is None
 
     # 2. Experiment detail with plans
     detail = persistence_svc.get_experiment_detail(tmp_db, experiment_id)
@@ -269,6 +270,36 @@ def test_p9_execute_persist_discover(tmp_db: Path) -> None:
 # ------------------------------------------------------------------
 # DuplicateStudyError idempotency
 # ------------------------------------------------------------------
+
+
+def test_p9_null_and_legacy_dataset_identifiers_coexist(tmp_db: Path) -> None:
+    """NULL identifiers from new records and legacy non-null values coexist."""
+    import sqlite3
+
+    built = _make_built_study()
+    repo = create_study_repository(str(tmp_db))
+    ctx = _make_persistence_ctx(built.plan.experiment_definition.dataset)
+    identity = ExperimentIdentity(name=built.experiment_definition.name, revision="null-test")
+    experiment_id = repo.save_experiment(identity, built.experiment_definition, ctx)
+
+    service = PersistenceService()
+    summary = service.list_experiments(tmp_db)[0]
+    assert summary.dataset_identifier is None
+    detail = service.get_experiment_detail(tmp_db, experiment_id)
+    assert detail is not None
+    assert detail.dataset_identifier is None
+
+    with sqlite3.connect(str(tmp_db)) as conn:
+        conn.execute(
+            "UPDATE experiments SET dataset_identifier = ? WHERE experiment_id = ?",
+            ("legacy-dataset", experiment_id),
+        )
+
+    legacy = service.list_experiments(tmp_db)[0]
+    assert legacy.dataset_identifier == "legacy-dataset"
+    legacy_detail = service.get_experiment_detail(tmp_db, experiment_id)
+    assert legacy_detail is not None
+    assert legacy_detail.dataset_identifier == "legacy-dataset"
 
 
 def test_p9_duplicate_persistence_raises(tmp_db: Path) -> None:
@@ -332,7 +363,7 @@ def test_p9_execution_service_persists_to_sqlite(tmp_db: Path) -> None:
                 return_value=ctx,
             ),
         ):
-            state = svc.submit_built_study(built)
+            state = svc.submit_built_study(built, data_dir=str(tmp_db.parent))
             event.wait(timeout=10.0)
             time.sleep(0.5)
 

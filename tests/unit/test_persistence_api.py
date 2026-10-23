@@ -58,7 +58,7 @@ def _make_dataset() -> Dataset:
                 running_ath=Decimal("100.00"),
             )
         )
-    return Dataset(snapshots=snapshots, frequency="monthly", version="TEST_v1")
+    return Dataset(snapshots=snapshots, frequency="monthly")
 
 
 _TEST_DATASET = _make_dataset()
@@ -78,8 +78,8 @@ class DummyWithdrawalPolicy(WithdrawalPolicy):
         )
 
 
-class DummyDatasetResolver:
-    def resolve(self, dataset_identifier: str) -> Dataset:
+class DummyDatasetLoader:
+    def load(self) -> Dataset:
         return _TEST_DATASET
 
 
@@ -119,7 +119,7 @@ class DummySimulationResultCodec:
 
 def _make_context() -> PersistenceReconstructionContext:
     return PersistenceReconstructionContext(
-        dataset_resolver=DummyDatasetResolver(),
+        dataset_loader=DummyDatasetLoader(),
         policy_codecs={
             ("allocation", "AllocationPolicy"): DummyAllocationPolicyCodec(),
             ("withdrawal", "WithdrawalPolicy"): DummyWithdrawalPolicyCodec(),
@@ -359,6 +359,7 @@ def test_get_plan_results_found(client: TestClient) -> None:
                 max_drawdown=0.05,
                 success=True,
                 failure_month=None,
+                failure_state=None,
                 months_simulated=120,
                 execution_time_seconds=0.01,
             ),

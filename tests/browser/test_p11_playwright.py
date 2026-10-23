@@ -1,26 +1,27 @@
 """P11 Stage 6: Playwright browser verification tests.
 
-Runs against a live fbf-ui application seeded with ERN-scale data.
+Runs against a live fbf-ui application seeded with deterministic cohort data.
 Verifies the cohort heatmap renders correctly in a real browser.
 """
 
 from __future__ import annotations
 
+import contextlib
+import socket
+import sqlite3
 import time
-from pathlib import Path
+from datetime import date
 
 import pytest
-from playwright.sync_api import sync_playwright, Page, expect
+from p11_seed import RESULT_ID, seed_p11_database
+from playwright.sync_api import Page, expect, sync_playwright
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 
-DB_PATH = Path("/tmp/opencode/p11_test.db")
 APP_HOST = "127.0.0.1"
-APP_PORT = 8765
-APP_URL = f"http://{APP_HOST}:{APP_PORT}"
-RESULT_ID = "f753411d-35eb-422a-a6c9-4b95a1c9c439"
+APP_URL = ""
 
 
 # ---------------------------------------------------------------------------
@@ -28,43 +29,71 @@ RESULT_ID = "f753411d-35eb-422a-a6c9-4b95a1c9c439"
 # ---------------------------------------------------------------------------
 
 
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((APP_HOST, 0))
+        return int(sock.getsockname()[1])
+
+
 @pytest.fixture(scope="module")
-def app_server():
-    """Start the fbf-ui application with the seeded database."""
-    import fbf.ui.config
-    import fbf.ui.api.persistence as persistence_module
+def app_server(tmp_path_factory: pytest.TempPathFactory):
+    """Start fbf-ui against a deterministic, freshly seeded database."""
+    global APP_URL
 
-    fbf.ui.config._DEFAULT_DB_PATH = str(DB_PATH)
-    persistence_module._DEFAULT_DB_PATH = str(DB_PATH)
-
-    from fbf.ui.main import create_app
-    app = create_app()
+    import threading
+    import urllib.request
 
     import uvicorn
+
+    import fbf.ui.api.persistence as persistence_module
+    import fbf.ui.config
+    from fbf.ui.main import create_app
+
+    db_path = tmp_path_factory.mktemp("p11_browser") / "p11_test.db"
+    cohorts = [date(2000 + index, 1, 1) for index in range(5)]
+    equity_allocations = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+    withdrawal_rates = [0.03, 0.04, 0.05, 0.06, 0.07]
+    horizon_years = [30, 40, 50, 60]
+    with sqlite3.connect(db_path) as conn:
+        seed_p11_database(
+            conn,
+            cohorts,
+            equity_allocations,
+            withdrawal_rates,
+            horizon_years,
+            result_id=RESULT_ID,
+        )
+
+    original_config_db = fbf.ui.config._DEFAULT_DB_PATH
+    original_api_db = persistence_module._DEFAULT_DB_PATH
+    fbf.ui.config._DEFAULT_DB_PATH = db_path
+    persistence_module._DEFAULT_DB_PATH = db_path
+
+    port = _free_port()
+    APP_URL = f"http://{APP_HOST}:{port}"
+    app = create_app()
     config = uvicorn.Config(
-        app, host=APP_HOST, port=APP_PORT,
-        log_level="error", access_log=False,
+        app,
+        host=APP_HOST,
+        port=port,
+        log_level="error",
+        access_log=False,
     )
     server = uvicorn.Server(config)
 
-    import threading
-
     def _run_server() -> None:
-        try:
+        with contextlib.suppress(Exception):
             server.run()
-        except Exception:
-            pass
 
     thread = threading.Thread(target=_run_server, daemon=True)
     thread.start()
 
-    import urllib.request
-    for _ in range(30):
+    for _ in range(60):
         try:
-            urllib.request.urlopen(APP_URL, timeout=1)
+            urllib.request.urlopen(f"{APP_URL}/api/v1/health", timeout=1)
             break
         except Exception:
-            time.sleep(0.5)
+            time.sleep(0.25)
     else:
         server.should_exit = True
         thread.join(timeout=5)
@@ -74,6 +103,8 @@ def app_server():
 
     server.should_exit = True
     thread.join(timeout=5)
+    fbf.ui.config._DEFAULT_DB_PATH = original_config_db
+    persistence_module._DEFAULT_DB_PATH = original_api_db
 
 
 @pytest.fixture(scope="module")
@@ -157,7 +188,9 @@ class TestParameterSelector:
         )
         select = page.locator("#p11-param-select")
         option_count = select.locator("option").count()
-        assert option_count == 46, f"Expected 46 options (1 default + 45 params), got {option_count}"
+        assert option_count == 46, (
+            f"Expected 46 options (1 default + 45 params), got {option_count}"
+        )
 
     def test_selector_contains_equity_withdrawal_labels(self, page: Page) -> None:
         page.goto(f"{APP_URL}/results/{RESULT_ID}")
@@ -383,7 +416,9 @@ class TestJavaScriptConsoleErrors:
             and "net::err" not in e.lower()
             and "failed to load resource" not in e.lower()
         ]
-        assert len(unexpected_errors) == 0, f"Unexpected JS errors after parameter changes: {unexpected_errors}"
+        assert len(unexpected_errors) == 0, (
+            f"Unexpected JS errors after parameter changes: {unexpected_errors}"
+        )
 
 
 # ===========================================================================

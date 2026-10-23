@@ -6,6 +6,9 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 
 from fbf.ui.orchestration.study_service import (
+    DataDirNotDirectoryError,
+    DataDirNotFoundError,
+    DataDirRequiredError,
     PathForbiddenError,
     StudyConfigDTO,
     StudyPlanPreviewDTO,
@@ -138,6 +141,22 @@ def preview_study_plan(payload: StudyConfigDTO) -> StudyPlanPreviewDTO:
     """Build and return a detailed study plan preview from StudyConfigDTO."""
     try:
         return _service.preview_study_plan(payload)
+    except DataDirRequiredError as err:
+        raise _http_error(
+            status.HTTP_400_BAD_REQUEST, "DATA_DIR_REQUIRED", str(err)
+        ) from None
+    except PathForbiddenError as err:
+        raise _http_error(
+            status.HTTP_403_FORBIDDEN, "DATA_DIR_FORBIDDEN", str(err)
+        ) from None
+    except DataDirNotFoundError as err:
+        raise _http_error(
+            status.HTTP_404_NOT_FOUND, "DATA_DIR_NOT_FOUND", str(err)
+        ) from None
+    except DataDirNotDirectoryError as err:
+        raise _http_error(
+            status.HTTP_400_BAD_REQUEST, "DATA_DIR_NOT_DIRECTORY", str(err)
+        ) from None
     except Exception as err:
         raise _http_error(
             status.HTTP_400_BAD_REQUEST,

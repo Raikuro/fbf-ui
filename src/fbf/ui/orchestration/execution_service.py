@@ -93,7 +93,6 @@ class ExecutionService:
         self,
         max_workers: int = _DEFAULT_WORKERS,
         db_path: Path | None = None,
-        data_dir: str | None = None,
     ) -> None:
         self._lock = threading.Lock()
         self._jobs: dict[str, ExecutionStateDTO] = {}
@@ -101,7 +100,6 @@ class ExecutionService:
         self._futures: dict[str, Future[ResearchExecutionResult]] = {}
         self._results: dict[str, ResearchExecutionResult] = {}
         self._db_path = db_path or _DEFAULT_DB_PATH
-        self._data_dir = data_dir
         self._executor = ThreadPoolExecutor(
             max_workers=max_workers, thread_name_prefix="fbf-exec"
         )
@@ -130,7 +128,7 @@ class ExecutionService:
     def submit_job(
         self,
         yaml_content: str,
-        data_dir: str | None = None,
+        data_dir: str,
         initial_wealth: Money | None = None,
     ) -> ExecutionStateDTO:
         """Parse YAML, build study plan, and submit for background execution.
@@ -141,17 +139,22 @@ class ExecutionService:
         wealth = initial_wealth or _DEFAULT_INITIAL_WEALTH
         config = _parse_and_build_config(yaml_content)
         built_study = build_study_plan(config, data_dir=data_dir, initial_wealth=wealth)
-        return self._submit_study(built_study)
+        return self._submit_study(built_study, data_dir)
 
-    def submit_built_study(self, built_study: BuiltStudy) -> ExecutionStateDTO:
+    def submit_built_study(
+        self, built_study: BuiltStudy, data_dir: str
+    ) -> ExecutionStateDTO:
         """Submit a pre-built study plan for background execution.
 
         Accepts a ``BuiltStudy`` directly, bypassing YAML parsing and plan
-        construction.  Returns the initial QUEUED state.
+        construction.  ``data_dir`` is retained per job for persistence.
+        Returns the initial QUEUED state.
         """
-        return self._submit_study(built_study)
+        return self._submit_study(built_study, data_dir)
 
-    def _submit_study(self, built_study: BuiltStudy) -> ExecutionStateDTO:
+    def _submit_study(
+        self, built_study: BuiltStudy, data_dir: str
+    ) -> ExecutionStateDTO:
         """Submit a BuiltStudy for background execution (shared implementation)."""
         job_id = uuid.uuid4().hex[:12]
         cancel_event = threading.Event()
@@ -166,7 +169,7 @@ class ExecutionService:
             self._cancel_events[job_id] = cancel_event
 
         future = self._executor.submit(
-            self._run_job, job_id, built_study, cancel_event
+            self._run_job, job_id, built_study, cancel_event, data_dir
         )
         with self._lock:
             self._futures[job_id] = future
@@ -228,6 +231,7 @@ class ExecutionService:
         job_id: str,
         built_study: BuiltStudy,
         cancel_event: threading.Event,
+        data_dir: str,
     ) -> ResearchExecutionResult:
         """Execute a study plan in a background thread.
 
@@ -279,7 +283,9 @@ class ExecutionService:
         # --- Persist to SQLite ---
         persistence_error: str | None = None
         try:
-            self._persist_result(built_study, result, job_id, execution_duration)
+            self._persist_result(
+                built_study, result, job_id, execution_duration, data_dir
+            )
         except DuplicateStudyError:
             logger.warning(
                 "Job %s: experiment already persisted (idempotent skip)", job_id
@@ -333,13 +339,14 @@ class ExecutionService:
         result: ResearchExecutionResult,
         job_id: str,
         execution_duration: float,
+        data_dir: str,
     ) -> None:
         """Persist experiment, plan, and execution result to SQLite.
 
         Uses the existing Core persistence APIs.  Raises on failure so the
         caller can handle persistence errors distinctly from execution errors.
         """
-        ctx = create_persistence_context(data_dir=self._data_dir)
+        ctx = create_persistence_context(data_dir=data_dir)
         repo = create_study_repository(str(self._db_path))
 
         identity = ExperimentIdentity(

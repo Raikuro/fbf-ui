@@ -116,8 +116,9 @@ Financial calculations are performed by Core. The UI visualization layer handles
 The architecture distinguishes 5 file handling modes:
 
 1. **Uploaded Configuration**: User uploads a `.yaml` file via HTTP POST (`POST /api/v1/study/upload`). Parsed directly into an ephemeral `StudyConfigDTO`.
-2. **Server Filesystem Reference**: Server reads an existing local configuration file path (`POST /api/v1/study/parse-path`) when running in local desktop mode.
+2. **Server Filesystem Reference**: Server reads an existing local configuration file path (`POST /api/v1/study/parse-path`) or an operational dataset directory (`data_dir`) when running in local desktop mode.
    * **Workspace Security Boundary**: Server path references MUST resolve within a designated, configurable workspace root (`StudyService.workspace_root`). Arbitrary machine paths (e.g. `/etc/passwd`, `~/.ssh/`) and path traversal attempts (`../`) escaping the permitted root are strictly forbidden and return HTTP 403.
+   * **Dataset Directory**: `data_dir` is the only operational dataset input. It must resolve within the workspace root, exist, and be a directory. `dataset_identifier` is legacy nullable display metadata only and is never used to resolve data.
 3. **Browser Local Filesystem Reference**: Explicit handling of local file references via HTML5 File API / File System Access API where available. Browser paths are never assumed to be transparently accessible to the server process.
 4. **Persisted Configuration**: Study configuration serialized inside an SQLite experiment record.
 5. **SQLite Database Reference**: Path to a local SQLite study database file (`.db` / `.sqlite`) managed by `fbf.core.persistence`.
@@ -131,10 +132,10 @@ Every simulation execution or result view model produced by `fbf-ui` records a c
 ```json
 {
   "reproducibility": {
-    "core_version": "0.1.0",
+    "core_version": "0.2.0",
     "ui_version": "0.1.0",
     "study_configuration_hash": "a1b2c3...",
-    "dataset_identifier": "sp500_historical",
+    "dataset_identifier": null,
     "execution_mode": "DECIMAL_FAST_PATH",
     "persistence_mode": "EPHEMERAL",
     "execution_timestamp": "2026-08-26T15:00:00Z"

@@ -166,3 +166,22 @@ def test_parse_path_directory(client: TestClient) -> None:
     assert response.status_code == 400
     data = response.json()
     assert data["detail"]["error"]["code"] == "IS_DIRECTORY"
+
+
+def test_validate_form_requires_data_dir(client: TestClient) -> None:
+    """POST /api/v1/study/validate-form reports a missing data directory."""
+    payload = {
+        "name": "Test Study",
+        "dataset_identifier": "legacy-label",
+        "allocation_policy_type": "ConstantAllocationPolicy",
+        "allocation_policy_values": [0.6],
+        "withdrawal_policy_type": "FixedRealWithdrawalPolicy",
+        "withdrawal_policy_values": [0.04],
+        "horizon_years": [30],
+    }
+    response = client.post("/api/v1/study/validate-form", json=payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["is_valid"] is False
+    assert any("Dataset directory is required" in error for error in body["errors"])

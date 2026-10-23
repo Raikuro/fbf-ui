@@ -21,7 +21,7 @@ class ExperimentSummaryDTO(BaseModel):
     experiment_id: str
     name: str
     revision: str
-    dataset_identifier: str
+    dataset_identifier: str | None
     horizon_months: int
     initial_wealth: str
     initial_wealth_currency: str
@@ -38,7 +38,7 @@ class ExperimentDetailDTO(BaseModel):
     name: str
     revision: str
     description: str
-    dataset_identifier: str
+    dataset_identifier: str | None
     horizon_months: int
     initial_wealth: str
     initial_wealth_currency: str

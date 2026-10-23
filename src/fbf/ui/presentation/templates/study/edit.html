@@ -36,11 +36,12 @@
                     <div class="error-message" id="version-error"></div>
                 </div>
 
-                <!-- Dataset Identifier Field -->
+                <!-- Dataset Directory Field -->
                 <div class="form-group">
-                    <label for="study-dataset">Dataset Identifier</label>
-                    <input type="text" id="study-dataset" name="dataset_identifier" placeholder="e.g., sp500_historical" required>
-                    <div class="error-message" id="dataset-error"></div>
+                    <label for="study-data-dir">Dataset Directory</label>
+                    <input type="text" id="study-data-dir" name="data_dir" placeholder="e.g., datasets/ern" required>
+                    <div class="error-message" id="data-dir-error"></div>
+                    <small style="color: var(--text-muted);">Operational input, constrained to the workspace root. Not included in exported YAML.</small>
                 </div>
 
                 <!-- Allocation Policy Type Field -->
@@ -295,7 +296,7 @@
             name: currentFormData.name || "Unnamed Study",
             description: currentFormData.description || "",
             version: currentFormData.version || "",
-            dataset_identifier: currentFormData.dataset_identifier || "",
+            data_dir: currentFormData.data_dir || "",
             allocation_policy_type: currentFormData.allocation_policy_type || "",
             allocation_policy_values: currentFormData.allocation_values || [],
             withdrawal_policy_type: currentFormData.withdrawal_policy_type || "",
@@ -420,7 +421,7 @@
         document.getElementById('study-name').value = configDTO.name;
         document.getElementById('study-description').value = configDTO.description;
         document.getElementById('study-version').value = configDTO.version;
-        document.getElementById('study-dataset').value = configDTO.dataset_identifier;
+        document.getElementById('study-data-dir').value = configDTO.data_dir || '';
         document.getElementById('allocation-type').value = configDTO.allocation_policy_type;
         document.getElementById('withdrawal-type').value = configDTO.withdrawal_policy_type;
 
@@ -477,7 +478,7 @@
             name: currentFormData.name || "Unnamed Study",
             description: currentFormData.description || "",
             version: currentFormData.version || "",
-            dataset_identifier: currentFormData.dataset_identifier || "",
+            data_dir: currentFormData.data_dir || "",
             allocation_policy_type: currentFormData.allocation_policy_type || "",
             allocation_policy_values: currentFormData.allocation_values || [],
             withdrawal_policy_type: currentFormData.withdrawal_policy_type || "",
@@ -529,7 +530,7 @@
             name: currentFormData.name || "Unnamed Study",
             description: currentFormData.description || "",
             version: currentFormData.version || "",
-            dataset_identifier: currentFormData.dataset_identifier || "",
+            data_dir: currentFormData.data_dir || "",
             allocation_policy_type: currentFormData.allocation_policy_type || "",
             allocation_policy_values: currentFormData.allocation_values || [],
             withdrawal_policy_type: currentFormData.withdrawal_policy_type || "",
@@ -582,7 +583,8 @@
                         <tr><td>Name</td><td>${escapeHtml(data.study_name)}</td></tr>
                         <tr><td>Description</td><td>${escapeHtml(data.description || '-')}</td></tr>
                         <tr><td>Version</td><td>${escapeHtml(data.version || '-')}</td></tr>
-                        <tr><td>Dataset</td><td>${escapeHtml(data.dataset_identifier)}</td></tr>
+                        <tr><td>Dataset Directory</td><td>${escapeHtml(data.data_dir)}</td></tr>
+                        <tr><td>Legacy Dataset Label</td><td>${escapeHtml(data.dataset_identifier || 'Not recorded')}</td></tr>
                         <tr><td>Initial Wealth</td><td>${data.initial_wealth} EUR</td></tr>
                     </table>
                 </div>
@@ -650,7 +652,7 @@
             name: currentFormData.name || "Unnamed Study",
             description: currentFormData.description || "",
             version: currentFormData.version || "",
-            dataset_identifier: currentFormData.dataset_identifier || "",
+            data_dir: currentFormData.data_dir || "",
             allocation_policy_type: currentFormData.allocation_policy_type || "",
             allocation_policy_values: currentFormData.allocation_values || [],
             withdrawal_policy_type: currentFormData.withdrawal_policy_type || "",
@@ -779,8 +781,6 @@
         yaml += `  name: ${configDTO.name}\n`;
         if (configDTO.description) yaml += `  description: ${configDTO.description}\n`;
         if (configDTO.version) yaml += `  version: ${configDTO.version}\n`;
-        yaml += 'dataset:\n';
-        yaml += `  identifier: ${configDTO.dataset_identifier}\n`;
         yaml += 'allocation_policy:\n';
         yaml += `  type: ${configDTO.allocation_policy_type}\n`;
         yaml += '  equity_allocation:\n';

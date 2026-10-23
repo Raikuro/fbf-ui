@@ -59,7 +59,7 @@ function buildMetadataGrid(exp) {
     const fields = [
         ['Experiment ID', exp.experiment_id],
         ['Description', exp.description || '-'],
-        ['Dataset', exp.dataset_identifier],
+        ['Dataset', exp.dataset_identifier || 'Not recorded'],
         ['Horizon (months)', exp.horizon_months],
         ['Initial Wealth', exp.initial_wealth + ' ' + exp.initial_wealth_currency],
         ['Created', exp.created_at ? exp.created_at.substring(0, 19).replace('T', ' ') : '-'],
