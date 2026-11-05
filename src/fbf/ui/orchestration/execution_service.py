@@ -12,8 +12,8 @@ Lifecycle::
                      └── cancel  → CANCELLING → CANCELLED
 
 Cancellation of a RUNNING job is best-effort: Core execution cannot be
-interrupted.  The worker transitions through CANCELLING, waits for Core
-to return, then discards the result and settles into CANCELLED.
+interrupted.  The worker transitions through CANCELLING, stops after the
+current execution slice, discards the result, and settles into CANCELLED.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
@@ -34,12 +35,14 @@ from fbf.core import (
     ExecutionOptions,
     ResearchExecutionResult,
     build_study_plan,
-    execute_study_plan,
 )
 from fbf.core.domain.model.money import Currency, Money
+from fbf.core.execution import iter_execute_study_plan
 from fbf.core.persistence import (
     DuplicateStudyError,
+    ExecutionAttempt,
     ExperimentIdentity,
+    SQLiteRepository,
     create_persistence_context,
     create_study_repository,
 )
@@ -52,6 +55,19 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_WORKERS = 4
 _DEFAULT_INITIAL_WEALTH = Money(Decimal("1000000.00"), Currency.EUR)
+_PERSISTENCE_FAILURE_MESSAGE = (
+    "Execution completed but persistence failed. "
+    "Result is available for this session only."
+)
+
+
+@dataclass(frozen=True)
+class _PersistenceSession:
+    """Active incremental persistence state for one execution job."""
+
+    ctx: Any
+    repo: SQLiteRepository
+    attempt: ExecutionAttempt
 
 
 class ExecutionStatus(StrEnum):
@@ -238,9 +254,10 @@ class ExecutionService:
 
         Transitions: QUEUED -> RUNNING -> (COMPLETED | FAILED | CANCELLED).
 
-        On success, persists the experiment, plan, and execution result to
-        SQLite via Core persistence APIs.  Persistence failure is reported
-        as COMPLETED with an error message — the execution itself succeeded.
+        The experiment and plan are persisted before execution starts so each
+        completed slice can be appended atomically through Core's incremental
+        writer.  Persistence failure is reported as COMPLETED with an error
+        message — the execution itself succeeded.
         """
         # --- Check cancellation before starting ---
         if cancel_event.is_set():
@@ -257,15 +274,36 @@ class ExecutionService:
         # --- Build progress callback ---
         progress_callback = self._make_progress_callback(job_id)
 
-        # --- Execute (timed) ---
+        # --- Prepare incremental persistence ---
+        persistence: _PersistenceSession | None = None
+        persistence_error: str | None = None
         try:
-            options = ExecutionOptions(
-                backend=ExecutionBackend.FAST,
-                progress_callback=progress_callback,
+            persistence = self._begin_persistence(built_study, job_id, data_dir)
+        except DuplicateStudyError:
+            logger.warning(
+                "Job %s: experiment already persisted (idempotent skip)", job_id
             )
-            exec_start = time.perf_counter()
-            result = execute_study_plan(built_study, options=options)
-            execution_duration = time.perf_counter() - exec_start
+        except Exception:
+            logger.exception("Job %s: persistence setup failed", job_id)
+            persistence_error = _PERSISTENCE_FAILURE_MESSAGE
+
+        # --- Execute and persist slices incrementally ---
+        try:
+            result, duration, persistence_error = self._execute_and_persist(
+                job_id,
+                built_study,
+                cancel_event,
+                progress_callback,
+                persistence,
+                persistence_error,
+            )
+        except _JobCancelledError as exc:
+            self._transition(
+                job_id,
+                ExecutionStatus.CANCELLED,
+                error_message=str(exc),
+            )
+            raise
         except Exception as exc:
             logger.exception("Job %s failed during execution", job_id)
             self._transition(
@@ -274,32 +312,6 @@ class ExecutionService:
                 error_message=str(exc),
             )
             raise
-
-        # --- Check cancellation after Core returns ---
-        if cancel_event.is_set():
-            self._transition(
-                job_id,
-                ExecutionStatus.CANCELLED,
-                error_message="Execution completed but result was discarded due to cancellation.",
-            )
-            raise _JobCancelledError("Result discarded due to cancellation.")
-
-        # --- Persist to SQLite ---
-        persistence_error: str | None = None
-        try:
-            self._persist_result(
-                built_study, result, job_id, execution_duration, data_dir
-            )
-        except DuplicateStudyError:
-            logger.warning(
-                "Job %s: experiment already persisted (idempotent skip)", job_id
-            )
-        except Exception:
-            logger.exception("Job %s: persistence failed", job_id)
-            persistence_error = (
-                "Execution completed but persistence failed. "
-                "Result is available for this session only."
-            )
 
         # --- Store result in memory ---
         with self._lock:
@@ -337,19 +349,13 @@ class ExecutionService:
 
         return callback
 
-    def _persist_result(
+    def _begin_persistence(
         self,
         built_study: BuiltStudy,
-        result: ResearchExecutionResult,
         job_id: str,
-        execution_duration: float,
         data_dir: str,
-    ) -> None:
-        """Persist experiment, plan, and execution result to SQLite.
-
-        Uses the existing Core persistence APIs.  Raises on failure so the
-        caller can handle persistence errors distinctly from execution errors.
-        """
+    ) -> _PersistenceSession:
+        """Persist experiment and plan, then begin an incremental attempt."""
         ctx = create_persistence_context(data_dir=data_dir)
         repo = create_study_repository(str(self._db_path))
 
@@ -362,7 +368,159 @@ class ExecutionService:
             identity, built_study.experiment_definition, ctx
         )
         plan_id = repo.save_plan(built_study.plan, experiment_id, ctx)
-        repo.save_execution_result(plan_id, result, ctx, execution_duration)
+        attempt = repo.begin_execution(
+            plan_id, len(built_study.plan.units), ctx
+        )
+        return _PersistenceSession(ctx=ctx, repo=repo, attempt=attempt)
+
+    def _execute_and_persist(
+        self,
+        job_id: str,
+        built_study: BuiltStudy,
+        cancel_event: threading.Event,
+        progress_callback: Any,
+        persistence: _PersistenceSession | None,
+        persistence_error: str | None,
+    ) -> tuple[ResearchExecutionResult, float, str | None]:
+        """Execute materialized slices and append each to persistence."""
+        options = ExecutionOptions(
+            backend=ExecutionBackend.FAST,
+            progress_callback=progress_callback,
+            materialize_timeline=True,
+        )
+        iterator = iter_execute_study_plan(built_study, options=options)
+        chunks: list[ResearchExecutionResult] = []
+        completed_units = 0
+        execution_duration = 0.0
+
+        try:
+            while True:
+                slice_start = time.perf_counter()
+                try:
+                    chunk = next(iterator)
+                except StopIteration:
+                    break
+                execution_duration += time.perf_counter() - slice_start
+
+                if cancel_event.is_set():
+                    self._fail_persistence(persistence, "cancelled")
+                    raise _JobCancelledError(
+                        "Execution cancelled between slices; result discarded."
+                    )
+
+                if chunk.start_index != completed_units:
+                    self._fail_persistence(
+                        persistence, "non-contiguous execution slices"
+                    )
+                    raise RuntimeError(
+                        "Streamed execution slices are not contiguous"
+                    )
+
+                chunks.append(chunk.result)
+                completed_units += len(chunk.result.plan.units)
+
+                if persistence is not None and persistence_error is None:
+                    try:
+                        attempt = persistence.repo.append_execution_slice(
+                            persistence.attempt.result_id,
+                            persistence.attempt.attempt_id,
+                            chunk.start_index,
+                            chunk.result.results,
+                            persistence.ctx,
+                        )
+                        persistence = replace(persistence, attempt=attempt)
+                    except Exception:
+                        logger.exception(
+                            "Job %s: slice persistence failed", job_id
+                        )
+                        self._fail_persistence(
+                            persistence, "slice persistence failed"
+                        )
+                        persistence = None
+                        persistence_error = _PERSISTENCE_FAILURE_MESSAGE
+
+                del chunk
+        except _JobCancelledError:
+            raise
+        except Exception as exc:
+            self._fail_persistence(persistence, str(exc))
+            raise
+
+        if cancel_event.is_set():
+            self._fail_persistence(persistence, "cancelled")
+            raise _JobCancelledError(
+                "Execution completed but result was discarded due to cancellation."
+            )
+
+        if persistence is not None and persistence_error is None:
+            try:
+                persistence.repo.complete_execution(
+                    persistence.attempt.result_id,
+                    persistence.attempt.attempt_id,
+                    execution_duration,
+                )
+            except Exception:
+                logger.exception("Job %s: persistence completion failed", job_id)
+                self._fail_persistence(persistence, "persistence completion failed")
+                persistence_error = _PERSISTENCE_FAILURE_MESSAGE
+
+        return (
+            self._assemble_result(built_study, chunks),
+            execution_duration,
+            persistence_error,
+        )
+
+    @staticmethod
+    def _assemble_result(
+        built_study: BuiltStudy,
+        chunks: list[ResearchExecutionResult],
+    ) -> ResearchExecutionResult:
+        """Reconstruct the full in-memory result from materialized slices."""
+        if not chunks:
+            raise RuntimeError("Streamed execution produced no result slices")
+        if len(chunks) == 1:
+            return chunks[0]
+
+        base = chunks[0]
+        contexts = tuple(
+            context
+            for chunk in chunks
+            for context in chunk.experiment_result.definition.simulation_contexts
+        )
+        simulation_results = tuple(
+            result for chunk in chunks for result in chunk.results
+        )
+        definition = replace(
+            base.experiment_result.definition,
+            simulation_contexts=contexts,
+        )
+        experiment_result = replace(
+            base.experiment_result,
+            definition=definition,
+            simulation_results=simulation_results,
+        )
+        return replace(
+            base,
+            plan=built_study.plan,
+            experiment_result=experiment_result,
+        )
+
+    @staticmethod
+    def _fail_persistence(
+        persistence: _PersistenceSession | None,
+        error: str,
+    ) -> None:
+        """Mark an active attempt failed so it can be explicitly retried."""
+        if persistence is None:
+            return
+        try:
+            persistence.repo.fail_execution(
+                persistence.attempt.result_id,
+                persistence.attempt.attempt_id,
+                error,
+            )
+        except Exception:
+            logger.exception("Failed to mark execution attempt as failed")
 
     # ------------------------------------------------------------------
     # Internal state transitions

@@ -64,6 +64,23 @@ def _mock_result(total_units: int = 5) -> Any:
     return result
 
 
+def _make_mock_slice(result: Any, start_index: int = 0) -> Any:
+    """Create a mock ExecutionSlice wrapping a result."""
+    chunk = MagicMock()
+    chunk.start_index = start_index
+    chunk.result = result
+    return chunk
+
+
+def _iter_result(total_units: int = 5) -> Any:
+    """Return a side effect yielding one mock execution slice."""
+
+    def _factory(*args: Any, **kwargs: Any) -> Any:
+        return iter([_make_mock_slice(_mock_result(total_units))])
+
+    return _factory
+
+
 @pytest.fixture
 def client() -> Generator[TestClient]:
     """Provide a TestClient with a fresh ExecutionService and no lifespan shutdown."""
@@ -86,8 +103,8 @@ def test_execute_valid_yaml(client: TestClient) -> None:
             return_value=_mock_built_study(5),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
-            return_value=_mock_result(5),
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
+            side_effect=_iter_result(5),
         ),
     ):
         response = client.post(
@@ -144,8 +161,8 @@ def test_status_found(client: TestClient) -> None:
             return_value=_mock_built_study(3),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
-            return_value=_mock_result(3),
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
+            side_effect=_iter_result(3),
         ),
     ):
         exec_resp = client.post(
@@ -180,7 +197,7 @@ def test_cancel_found(client: TestClient) -> None:
     def blocking_execute(*args: Any, **kwargs: Any) -> Any:
         worker_started.set()
         worker_block.wait(timeout=5.0)
-        return _mock_result(1)
+        return iter([_make_mock_slice(_mock_result(1))])
 
     with (
         patch(
@@ -188,7 +205,7 @@ def test_cancel_found(client: TestClient) -> None:
             return_value=_mock_built_study(1),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
             side_effect=blocking_execute,
         ),
     ):
@@ -227,8 +244,8 @@ def test_cancel_terminal_state(client: TestClient) -> None:
             return_value=_mock_built_study(1),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
-            return_value=_mock_result(1),
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
+            side_effect=_iter_result(1),
         ),
     ):
         exec_resp = client.post(
@@ -252,8 +269,8 @@ def test_execute_then_status_flow(client: TestClient) -> None:
             return_value=_mock_built_study(3),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
-            return_value=_mock_result(3),
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
+            side_effect=_iter_result(3),
         ),
     ):
         exec_resp = client.post(
@@ -306,8 +323,8 @@ def test_execute_config_valid_dto(client: TestClient) -> None:
             return_value=_mock_built_study(5),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
-            return_value=_mock_result(5),
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
+            side_effect=_iter_result(5),
         ),
     ):
         mock_study_svc.resolve_data_dir.return_value = Path.cwd()
@@ -372,8 +389,8 @@ def test_execute_config_then_status_flow(client: TestClient) -> None:
             return_value=_mock_built_study(3),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
-            return_value=_mock_result(3),
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
+            side_effect=_iter_result(3),
         ),
     ):
         mock_study_svc.resolve_data_dir.return_value = Path.cwd()

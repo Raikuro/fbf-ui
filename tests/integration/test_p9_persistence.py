@@ -21,7 +21,11 @@ from fbf.core.domain.model.dataset import Dataset
 from fbf.core.domain.model.market_snapshot import MarketSnapshot
 from fbf.core.domain.model.money import Currency, Money
 from fbf.core.domain.policies import ConstantAllocationPolicy, FixedRealWithdrawalPolicy
-from fbf.core.execution import ExecutionOptions, execute_study_plan
+from fbf.core.execution import (
+    ExecutionOptions,
+    execute_study_plan,
+    iter_execute_study_plan,
+)
 from fbf.core.persistence import (
     ExperimentIdentity,
     create_study_repository,
@@ -334,48 +338,77 @@ def test_p9_duplicate_persistence_raises(tmp_db: Path) -> None:
 # ------------------------------------------------------------------
 
 
-def test_p9_execution_service_persists_to_sqlite(tmp_db: Path) -> None:
-    """ExecutionService._run_job persists to real SQLite after execution."""
+def test_p9_execution_service_persists_materialized_trajectory(
+    tmp_db: Path,
+) -> None:
+    """ExecutionService persists non-empty monthly trajectories for UI runs."""
     built = _make_built_study()
     dataset = built.plan.experiment_definition.dataset
 
     svc = ExecutionService(max_workers=1, db_path=tmp_db)
     try:
-        event = __import__("threading").Event()
-
-        original_execute = execute_study_plan
-
-        def timed_execute(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-            event.set()
-            return original_execute(*args, **kwargs)
-
         from unittest.mock import patch
 
         ctx = _make_persistence_ctx(dataset)
 
+        def single_unit_slices(*args: object, **kwargs: object) -> Any:
+            return iter_execute_study_plan(
+                *args, **kwargs, max_units_per_slice=1
+            )
+
         with (
-            patch(
-                "fbf.ui.orchestration.execution_service.execute_study_plan",
-                side_effect=timed_execute,
-            ),
             patch(
                 "fbf.ui.orchestration.execution_service.create_persistence_context",
                 return_value=ctx,
             ),
+            patch(
+                "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
+                side_effect=single_unit_slices,
+            ),
         ):
             state = svc.submit_built_study(built, data_dir=str(tmp_db.parent))
-            event.wait(timeout=10.0)
-            time.sleep(0.5)
 
-        final = svc.get_job_state(state.job_id)
+            deadline = time.monotonic() + 10.0
+            final = svc.get_job_state(state.job_id)
+            while (
+                final is not None
+                and final.status
+                not in {
+                    ExecutionStatus.COMPLETED,
+                    ExecutionStatus.FAILED,
+                    ExecutionStatus.CANCELLED,
+                }
+                and time.monotonic() < deadline
+            ):
+                time.sleep(0.05)
+                final = svc.get_job_state(state.job_id)
+
         assert final is not None
         assert final.status == ExecutionStatus.COMPLETED
         assert final.error_message is None
 
-        # Verify persistence via P8
         persistence_svc = PersistenceService()
         experiments = persistence_svc.list_experiments(tmp_db)
-        assert len(experiments) >= 1
+        assert len(experiments) == 1
         assert experiments[0].name == "P9 Integration Test"
+
+        detail = persistence_svc.get_experiment_detail(
+            tmp_db, experiments[0].experiment_id
+        )
+        assert detail is not None
+        assert len(detail.plans) == 1
+
+        repo = create_study_repository(str(tmp_db))
+        result_id = repo.find_result_by_plan(detail.plans[0].plan_id)
+        assert result_id is not None
+
+        trajectory = persistence_svc.get_result_trajectory(tmp_db, result_id)
+        assert trajectory is not None
+        assert trajectory.total_units == len(built.plan.units)
+        assert trajectory.month_count > 0
+        assert all(
+            len(values) == trajectory.month_count
+            for values in trajectory.series.values()
+        )
     finally:
         svc.shutdown(wait=True)

@@ -14,6 +14,7 @@ import pytest
 from fbf.ui.orchestration.execution_service import (
     ExecutionService,
     ExecutionStatus,
+    _PersistenceSession,
 )
 
 VALID_STUDY_YAML = """
@@ -63,6 +64,23 @@ def _make_mock_result(total_units: int = 10) -> Any:
     return result
 
 
+def _make_mock_slice(result: Any, start_index: int = 0) -> Any:
+    """Create a mock ExecutionSlice wrapping a result."""
+    chunk = MagicMock()
+    chunk.start_index = start_index
+    chunk.result = result
+    return chunk
+
+
+def _iter_result(total_units: int = 10) -> Any:
+    """Return a side effect yielding one mock execution slice."""
+
+    def _factory(*args: Any, **kwargs: Any) -> Any:
+        return iter([_make_mock_slice(_make_mock_result(total_units))])
+
+    return _factory
+
+
 @pytest.fixture
 def service() -> Generator[ExecutionService]:
     """Provide a fresh ExecutionService with controlled threading."""
@@ -95,8 +113,8 @@ def test_initial_submit_creates_queued_job(service: ExecutionService) -> None:
             return_value=_make_mock_built_study(5),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
-            return_value=_make_mock_result(5),
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
+            side_effect=_iter_result(5),
         ),
     ):
         state = service.submit_job(VALID_STUDY_YAML, data_dir=".")
@@ -120,7 +138,7 @@ def test_job_transitions_to_completed(service: ExecutionService) -> None:
     def slow_execute(*args: Any, **kwargs: Any) -> Any:
         event.set()
         time.sleep(0.05)
-        return _make_mock_result(3)
+        return iter([_make_mock_slice(_make_mock_result(3))])
 
     with (
         patch(
@@ -128,7 +146,7 @@ def test_job_transitions_to_completed(service: ExecutionService) -> None:
             return_value=_make_mock_built_study(3),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
             side_effect=slow_execute,
         ),
     ):
@@ -153,7 +171,7 @@ def test_job_transitions_to_failed_on_exception(service: ExecutionService) -> No
             return_value=_make_mock_built_study(3),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
             side_effect=failing_execute,
         ),
     ):
@@ -183,7 +201,7 @@ def test_progress_callback_updates_state(service: ExecutionService) -> None:
             captured_callback.append(options.progress_callback)
         callback_captured.set()
         time.sleep(0.1)
-        return _make_mock_result(10)
+        return iter([_make_mock_slice(_make_mock_result(10))])
 
     with (
         patch(
@@ -191,7 +209,7 @@ def test_progress_callback_updates_state(service: ExecutionService) -> None:
             return_value=_make_mock_built_study(10),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
             side_effect=capturing_execute,
         ),
     ):
@@ -215,6 +233,7 @@ def test_progress_callback_updates_state(service: ExecutionService) -> None:
 # ------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_mock_persistence")
 def test_cancel_running_job_goes_to_cancelling(service: ExecutionService) -> None:
     """Cancelling a RUNNING job transitions to CANCELLING, then CANCELLED."""
     worker_started = threading.Event()
@@ -223,7 +242,7 @@ def test_cancel_running_job_goes_to_cancelling(service: ExecutionService) -> Non
     def blocking_execute(*args: Any, **kwargs: Any) -> Any:
         worker_started.set()
         worker_block.wait(timeout=5.0)
-        return _make_mock_result(1)
+        return iter([_make_mock_slice(_make_mock_result(1))])
 
     with (
         patch(
@@ -231,7 +250,7 @@ def test_cancel_running_job_goes_to_cancelling(service: ExecutionService) -> Non
             return_value=_make_mock_built_study(1),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
             side_effect=blocking_execute,
         ),
     ):
@@ -258,6 +277,7 @@ def test_cancel_running_job_goes_to_cancelling(service: ExecutionService) -> Non
     assert final.status == ExecutionStatus.CANCELLED
 
 
+@pytest.mark.usefixtures("_mock_persistence")
 def test_cancel_running_result_discarded(service: ExecutionService) -> None:
     """After CANCELLING, the worker discards the Core result and reaches CANCELLED."""
     worker_started = threading.Event()
@@ -266,7 +286,7 @@ def test_cancel_running_result_discarded(service: ExecutionService) -> None:
     def blocking_execute(*args: Any, **kwargs: Any) -> Any:
         worker_started.set()
         worker_block.wait(timeout=5.0)
-        return _make_mock_result(1)
+        return iter([_make_mock_slice(_make_mock_result(1))])
 
     with (
         patch(
@@ -274,7 +294,7 @@ def test_cancel_running_result_discarded(service: ExecutionService) -> None:
             return_value=_make_mock_built_study(1),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
             side_effect=blocking_execute,
         ),
     ):
@@ -305,8 +325,8 @@ def test_cancel_completed_job_unchanged(service: ExecutionService) -> None:
             return_value=_make_mock_built_study(1),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
-            return_value=_make_mock_result(1),
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
+            side_effect=_iter_result(1),
         ),
     ):
         state = service.submit_job(VALID_STUDY_YAML, data_dir=".")
@@ -331,6 +351,7 @@ def test_cancel_nonexistent_returns_none(service: ExecutionService) -> None:
 # ------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_mock_persistence")
 def test_never_completed_after_cancel(service: ExecutionService) -> None:
     """After cancellation is requested, the job never reaches COMPLETED."""
     worker_started = threading.Event()
@@ -339,7 +360,7 @@ def test_never_completed_after_cancel(service: ExecutionService) -> None:
     def blocking_execute(*args: Any, **kwargs: Any) -> Any:
         worker_started.set()
         worker_block.wait(timeout=5.0)
-        return _make_mock_result(1)
+        return iter([_make_mock_slice(_make_mock_result(1))])
 
     with (
         patch(
@@ -347,7 +368,7 @@ def test_never_completed_after_cancel(service: ExecutionService) -> None:
             return_value=_make_mock_built_study(1),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
             side_effect=blocking_execute,
         ),
     ):
@@ -378,8 +399,8 @@ def test_concurrent_jobs_run_independently(service: ExecutionService) -> None:
             return_value=_make_mock_built_study(2),
         ),
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
-            return_value=_make_mock_result(2),
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
+            side_effect=_iter_result(2),
         ),
     ):
         state1 = service.submit_job(VALID_STUDY_YAML, data_dir=".")
@@ -412,8 +433,8 @@ def test_shutdown_does_not_raise(service: ExecutionService) -> None:
 def test_submit_built_study_creates_queued_job(service: ExecutionService) -> None:
     """submit_built_study returns a QUEUED job with correct total_units."""
     with patch(
-        "fbf.ui.orchestration.execution_service.execute_study_plan",
-        return_value=_make_mock_result(5),
+        "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
+        side_effect=_iter_result(5),
     ):
         state = service.submit_built_study(_make_mock_built_study(5), data_dir=".")
 
@@ -431,10 +452,10 @@ def test_submit_built_study_reaches_completed(service: ExecutionService) -> None
     def slow_execute(*args: Any, **kwargs: Any) -> Any:
         event.set()
         time.sleep(0.05)
-        return _make_mock_result(3)
+        return iter([_make_mock_slice(_make_mock_result(3))])
 
     with patch(
-        "fbf.ui.orchestration.execution_service.execute_study_plan",
+        "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
         side_effect=slow_execute,
     ):
         state = service.submit_built_study(_make_mock_built_study(3), data_dir=".")
@@ -460,10 +481,10 @@ def test_result_stored_on_completion(service: ExecutionService) -> None:
     def slow_execute(*args: Any, **kwargs: Any) -> Any:
         event.set()
         time.sleep(0.05)
-        return mock_result
+        return iter([_make_mock_slice(mock_result)])
 
     with patch(
-        "fbf.ui.orchestration.execution_service.execute_study_plan",
+        "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
         side_effect=slow_execute,
     ):
         state = service.submit_built_study(_make_mock_built_study(3), data_dir=".")
@@ -481,7 +502,7 @@ def test_result_not_stored_on_failure(service: ExecutionService) -> None:
         raise RuntimeError("Core failed")
 
     with patch(
-        "fbf.ui.orchestration.execution_service.execute_study_plan",
+        "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
         side_effect=failing_execute,
     ):
         state = service.submit_built_study(_make_mock_built_study(1), data_dir=".")
@@ -490,6 +511,7 @@ def test_result_not_stored_on_failure(service: ExecutionService) -> None:
     assert service.get_result(state.job_id) is None
 
 
+@pytest.mark.usefixtures("_mock_persistence")
 def test_result_not_stored_on_cancellation(service: ExecutionService) -> None:
     """get_result returns None when a running job is cancelled."""
     worker_started = threading.Event()
@@ -498,10 +520,10 @@ def test_result_not_stored_on_cancellation(service: ExecutionService) -> None:
     def blocking_execute(*args: Any, **kwargs: Any) -> Any:
         worker_started.set()
         worker_block.wait(timeout=5.0)
-        return _make_mock_result(1)
+        return iter([_make_mock_slice(_make_mock_result(1))])
 
     with patch(
-        "fbf.ui.orchestration.execution_service.execute_study_plan",
+        "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
         side_effect=blocking_execute,
     ):
         state = service.submit_built_study(_make_mock_built_study(1), data_dir=".")
@@ -527,10 +549,9 @@ def test_get_result_nonexistent_returns_none(service: ExecutionService) -> None:
 # ------------------------------------------------------------------
 
 
-def test_persist_result_calls_core_apis(service: ExecutionService) -> None:
-    """_persist_result calls Core persistence APIs with correct arguments."""
+def test_begin_persistence_calls_core_apis(service: ExecutionService) -> None:
+    """_begin_persistence saves experiment and plan before beginning an attempt."""
     built = _make_mock_built_study(3)
-    result = _make_mock_result(3)
     mock_repo = MagicMock()
     mock_repo.save_experiment.return_value = "exp-123"
     mock_repo.save_plan.return_value = "plan-456"
@@ -544,23 +565,26 @@ def test_persist_result_calls_core_apis(service: ExecutionService) -> None:
             return_value=mock_repo,
         ),
     ):
-        service._persist_result(built, result, "job-abc", 1.23, ".")
+        session = service._begin_persistence(built, "job-abc", ".")
 
     mock_ctx.assert_called_once_with(data_dir=".")
     mock_repo.save_experiment.assert_called_once()
     mock_repo.save_plan.assert_called_once_with(
         built.plan, "exp-123", mock_ctx.return_value
     )
-    mock_repo.save_execution_result.assert_called_once_with(
-        "plan-456", result, mock_ctx.return_value, 1.23
+    mock_repo.begin_execution.assert_called_once_with(
+        "plan-456", 3, mock_ctx.return_value
     )
+    assert session.repo is mock_repo
+    assert session.attempt is mock_repo.begin_execution.return_value
 
 
-def test_persist_result_uses_job_id_in_revision(service: ExecutionService) -> None:
-    """_persist_result uses exec-{job_id} as the experiment revision."""
+def test_begin_persistence_uses_job_id_in_revision(
+    service: ExecutionService,
+) -> None:
+    """_begin_persistence uses exec-{job_id} as the experiment revision."""
     built = _make_mock_built_study(1)
     built.experiment_definition.name = "My Study"
-    result = _make_mock_result(1)
     mock_repo = MagicMock()
     mock_repo.save_experiment.return_value = "exp-001"
     mock_repo.save_plan.return_value = "plan-002"
@@ -572,19 +596,18 @@ def test_persist_result_uses_job_id_in_revision(service: ExecutionService) -> No
             return_value=mock_repo,
         ),
     ):
-        service._persist_result(built, result, "xyz789", 0.5, ".")
+        service._begin_persistence(built, "xyz789", ".")
 
     identity_arg = mock_repo.save_experiment.call_args[0][0]
     assert identity_arg.name == "My Study"
     assert identity_arg.revision == "exec-xyz789"
 
 
-def test_persist_result_uses_custom_db_path(tmp_path: Path) -> None:
-    """_persist_result passes the configured db_path to create_study_repository."""
+def test_begin_persistence_uses_custom_db_path(tmp_path: Path) -> None:
+    """_begin_persistence passes the configured db_path to the repository factory."""
     custom_path = tmp_path / "test_p9.db"
     svc = ExecutionService(max_workers=1, db_path=custom_path)
     built = _make_mock_built_study(1)
-    result = _make_mock_result(1)
     mock_repo = MagicMock()
     mock_repo.save_experiment.return_value = "e"
     mock_repo.save_plan.return_value = "p"
@@ -597,18 +620,17 @@ def test_persist_result_uses_custom_db_path(tmp_path: Path) -> None:
                 return_value=mock_repo,
             ) as mock_factory,
         ):
-            svc._persist_result(built, result, "j", 0.1, ".")
+            svc._begin_persistence(built, "j", ".")
 
         mock_factory.assert_called_once_with(str(custom_path))
     finally:
         svc.shutdown(wait=True)
 
 
-def test_persist_result_uses_custom_data_dir() -> None:
-    """_persist_result passes the job data_dir to create_persistence_context."""
+def test_begin_persistence_uses_custom_data_dir() -> None:
+    """_begin_persistence passes the job data_dir to create_persistence_context."""
     svc = ExecutionService(max_workers=1)
     built = _make_mock_built_study(1)
-    result = _make_mock_result(1)
     mock_repo = MagicMock()
     mock_repo.save_experiment.return_value = "e"
     mock_repo.save_plan.return_value = "p"
@@ -623,7 +645,7 @@ def test_persist_result_uses_custom_data_dir() -> None:
                 return_value=mock_repo,
             ),
         ):
-            svc._persist_result(built, result, "j", 0.1, "/data/studies")
+            svc._begin_persistence(built, "j", "/data/studies")
 
         mock_ctx.assert_called_once_with(data_dir="/data/studies")
     finally:
@@ -638,10 +660,10 @@ def test_job_completed_with_persistence_success(service: ExecutionService) -> No
     def slow_execute(*args: Any, **kwargs: Any) -> Any:
         event.set()
         time.sleep(0.05)
-        return _make_mock_result(2)
+        return iter([_make_mock_slice(_make_mock_result(2))])
 
     with patch(
-        "fbf.ui.orchestration.execution_service.execute_study_plan",
+        "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
         side_effect=slow_execute,
     ):
         state = service.submit_built_study(_make_mock_built_study(2), data_dir=".")
@@ -656,7 +678,7 @@ def test_job_completed_with_persistence_success(service: ExecutionService) -> No
 
 @pytest.mark.usefixtures("_mock_persistence")
 def test_job_completed_with_persistence_failure(service: ExecutionService) -> None:
-    """A successful execution with failed persistence reaches COMPLETED with error message."""
+    """A successful execution with failed persistence setup reaches COMPLETED with error."""
 
     def failing_persist(*args: Any, **kwargs: Any) -> Any:
         raise RuntimeError("SQLite disk full")
@@ -666,15 +688,15 @@ def test_job_completed_with_persistence_failure(service: ExecutionService) -> No
     def slow_execute(*args: Any, **kwargs: Any) -> Any:
         event.set()
         time.sleep(0.05)
-        return _make_mock_result(2)
+        return iter([_make_mock_slice(_make_mock_result(2))])
 
     with (
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
             side_effect=slow_execute,
         ),
         patch.object(
-            ExecutionService, "_persist_result", side_effect=failing_persist
+            ExecutionService, "_begin_persistence", side_effect=failing_persist
         ),
     ):
         state = service.submit_built_study(_make_mock_built_study(2), data_dir=".")
@@ -701,15 +723,15 @@ def test_job_completed_with_duplicate_study_error(service: ExecutionService) -> 
     def slow_execute(*args: Any, **kwargs: Any) -> Any:
         event.set()
         time.sleep(0.05)
-        return _make_mock_result(2)
+        return iter([_make_mock_slice(_make_mock_result(2))])
 
     with (
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
             side_effect=slow_execute,
         ),
         patch.object(
-            ExecutionService, "_persist_result", side_effect=duplicate_persist
+            ExecutionService, "_begin_persistence", side_effect=duplicate_persist
         ),
     ):
         state = service.submit_built_study(_make_mock_built_study(2), data_dir=".")
@@ -724,27 +746,34 @@ def test_job_completed_with_duplicate_study_error(service: ExecutionService) -> 
 
 @pytest.mark.usefixtures("_mock_persistence")
 def test_execution_duration_excludes_persistence(service: ExecutionService) -> None:
-    """duration_seconds passed to save_execution_result excludes persistence time."""
+    """complete_execution receives execution time, excluding persistence work."""
     event = threading.Event()
     persist_captured: list[float] = []
+    mock_repo = MagicMock()
+    mock_repo.complete_execution.side_effect = (
+        lambda _result_id, _attempt_id, duration: persist_captured.append(duration)
+    )
+    session = _PersistenceSession(
+        ctx=MagicMock(),
+        repo=mock_repo,
+        attempt=MagicMock(result_id="result-id", attempt_id="attempt-id"),
+    )
 
     def slow_execute(*args: Any, **kwargs: Any) -> Any:
-        event.set()
-        time.sleep(0.1)
-        return _make_mock_result(1)
+        def _generate() -> Any:
+            event.set()
+            time.sleep(0.1)
+            yield _make_mock_slice(_make_mock_result(1))
 
-    def capture_duration(
-        _built: Any, _result: Any, _job_id: str, duration: float, _data_dir: str
-    ) -> None:
-        persist_captured.append(duration)
+        return _generate()
 
     with (
         patch(
-            "fbf.ui.orchestration.execution_service.execute_study_plan",
+            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
             side_effect=slow_execute,
         ),
         patch.object(
-            ExecutionService, "_persist_result", side_effect=capture_duration
+            ExecutionService, "_begin_persistence", return_value=session
         ),
     ):
         service.submit_built_study(_make_mock_built_study(1), data_dir=".")
