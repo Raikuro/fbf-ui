@@ -29,7 +29,7 @@ We select **FastAPI** + **Uvicorn** + **Pydantic v2** as the application backend
 `fbf-ui` is part of the FBF ecosystem, which includes `fbf-core` (simulation engine) and `fbf-cli` (command line interface).
 
 ### Decision
-`fbf-ui` depends directly on `fbf-core>=0.2.0,<0.3.0` (Tier 1 facade & Tier 2 modules). `fbf-ui` maintains zero dependency on `fbf-cli` and never invokes CLI subprocesses. `fbf-cli` and `fbf-ui` are parallel peer delivery mechanisms over `fbf-core`.
+`fbf-ui` depends directly on `fbf-core[numba]>=0.5.0,<0.6.0` (Tier 1 facade & Tier 2 modules). `fbf-ui` maintains zero dependency on `fbf-cli` and never invokes CLI subprocesses. `fbf-cli` and `fbf-ui` are parallel peer delivery mechanisms over `fbf-core`.
 
 ### Rationale
 Clean architecture requires clear dependency direction. Web UI and CLI are presentation/delivery mechanisms. Neither should depend on the other.

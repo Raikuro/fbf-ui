@@ -31,7 +31,6 @@ from typing import Any
 
 from fbf.core import (
     BuiltStudy,
-    ExecutionBackend,
     ExecutionOptions,
     ResearchExecutionResult,
     build_study_plan,
@@ -384,7 +383,6 @@ class ExecutionService:
     ) -> tuple[ResearchExecutionResult, float, str | None]:
         """Execute materialized slices and append each to persistence."""
         options = ExecutionOptions(
-            backend=ExecutionBackend.FAST,
             progress_callback=progress_callback,
             materialize_timeline=True,
         )
