@@ -11,7 +11,7 @@ It contains the web application interface, application orchestration services, A
 |----------|-------|
 | Package name | `fbf-ui` |
 | Root namespace | `fbf.ui` |
-| Runtime dependencies | `fbf-core[numba]>=0.5.0,<0.6.0`, `pyyaml>=6.0`, `fastapi>=0.110.0`, `uvicorn>=0.28.0`, `pydantic>=2.6.0`, `jinja2>=3.1.0` |
+| Runtime dependencies | `fbf-core[numba]`, `pyyaml>=6.0`, `fastapi>=0.110.0`, `uvicorn>=0.28.0`, `pydantic>=2.6.0`, `jinja2>=3.1.0` |
 | Python requirement | ≥ 3.13 |
 | Console entry point | `fbf-ui` |
 

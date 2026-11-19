@@ -26,3 +26,20 @@ This document records verified, open technical work in `fbf-ui`.
 - [ ] **P13 Multi-Strategy Comparator**: Side-by-side strategy comparator for multiple persisted database experiments.
 - [ ] **P14 Result Exporter & Reproducibility Package**: Export study results & charts to CSV, JSON, and YAML packages.
 - [ ] **P15 Hardening & E2E Validation**: High-value end-to-end integration tests.
+
+---
+
+## Validation Debt
+
+- [ ] **Full-suite failure against current Core schema**: The full UI suite is
+  not green. Latest independent validation observed `243 passed, 2 failed, 44
+  errors`, with failures in pre-existing P11 persistence/browser tests. The
+  identified root cause includes fixture/schema drift: the current Core schema
+  declares `planned_units.dataset_start_date` as `NOT NULL`, but older test
+  seeders do not supply a value. These failures predate and are unrelated to
+  the completed `legacy_mode` removal and version normalization. Targeted
+  validation passes (`143` tests, including `6` contract tests).
+
+  Investigate and update the affected P11 test fixtures/seeders to populate
+  `dataset_start_date` and reconcile the browser-test setup, then rerun the
+  full suite against the current Core schema.
