@@ -99,10 +99,10 @@ class FailureMonthsHistogramDTO(BaseModel):
 class MaxDrawdownStatsDTO(BaseModel):
     """Aggregated max-drawdown statistics."""
 
-    min: float
-    max: float
-    mean: float
-    median: float
+    min: float | None
+    max: float | None
+    mean: float | None
+    median: float | None
 
 
 class ResultStatisticsDTO(BaseModel):

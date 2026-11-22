@@ -367,6 +367,14 @@ class TestSummaryCard:
         entry = [e for e in card.entries if e.key == "max_drawdown_median"][0]
         assert entry.value == "15.00%"
 
+    def test_unavailable_max_drawdown_formatted_as_na(self) -> None:
+        md = MaxDrawdownStatsDTO(min=None, max=None, mean=None, median=None)
+        stats = _make_statistics(max_drawdown=md)
+        transformer = ResultVisualizationTransformer()
+        card = transformer.build_summary_card(stats)
+        entry = [e for e in card.entries if e.key == "max_drawdown_median"][0]
+        assert entry.value == "N/A"
+
     def test_zero_values(self) -> None:
         tw = TerminalWealthStatsDTO(
             min=0.0, p10=0.0, p25=0.0,

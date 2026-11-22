@@ -287,7 +287,11 @@ class ResultVisualizationTransformer:
             SummaryCardEntryDTO(
                 key="max_drawdown_median",
                 label="Median Max Drawdown",
-                value=f"{statistics.max_drawdown.median:.2%}",
+                value=(
+                    f"{statistics.max_drawdown.median:.2%}"
+                    if statistics.max_drawdown.median is not None
+                    else "N/A"
+                ),
             ),
         ]
         return SummaryCardDTO(title=title, entries=entries)

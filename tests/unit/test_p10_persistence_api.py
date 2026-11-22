@@ -197,13 +197,14 @@ def _make_sim_result(
     failure_month: int | None = None,
     months_simulated: int = 12,
     portfolio_values: list[float] | None = None,
+    max_drawdown: float | None = 0.05,
 ) -> SimulationResult:
     if portfolio_values is None:
         return SimulationResult(
             timeline=SimulationTimeline(monthly_results=()),
             statistics=SimulationStatistics(
                 final_wealth=Money(Decimal(final_wealth), Currency.EUR),
-                max_drawdown=0.05,
+                max_drawdown=max_drawdown,
                 success=success,
                 failure_month=failure_month,
                 failure_state=None if success else "depleted",
@@ -249,7 +250,7 @@ def _make_sim_result(
         timeline=SimulationTimeline(monthly_results=tuple(monthly_results)),
         statistics=SimulationStatistics(
             final_wealth=Money(Decimal(final_wealth), Currency.EUR),
-            max_drawdown=0.05,
+            max_drawdown=max_drawdown,
             success=success,
             failure_month=failure_month,
             failure_state=None if success else "depleted",
@@ -372,6 +373,30 @@ class TestResultStatisticsEndpoint:
         assert len(hist) == 1
         assert hist[0]["month"] == 24
         assert hist[0]["count"] == 2
+
+    def test_unavailable_max_drawdown_serialized_as_null(
+        self, client: TestClient
+    ) -> None:
+        import fbf.ui.api.persistence as persistence_module
+
+        db_file = persistence_module._DEFAULT_DB_PATH
+        repo = SQLiteRepository(str(db_file))
+        ctx = _make_context()
+        plan = _make_plan(num_units=2)
+        sim_results = (
+            _make_sim_result("500000", max_drawdown=None),
+            _make_sim_result("500000", max_drawdown=None),
+        )
+        result_id = _save_result(repo, plan, sim_results, ctx)
+
+        response = client.get(f"/persistence/results/{result_id}/statistics")
+        assert response.status_code == 200
+        assert response.json()["max_drawdown"] == {
+            "min": None,
+            "max": None,
+            "mean": None,
+            "median": None,
+        }
 
 
 # ===========================================================================
