@@ -172,8 +172,8 @@ worker-commit rule and agent-model rules. `docs/AGENT_CLIS.md` is a third shared
 file alongside `docs/WORKFLOW.md` and `docs/TEMPLATES.md`.
 
 **Alternatives rejected:** Claude subagents as default implementers, because
-the owner wants external CLIs to implement (they remain the last resort); Gemini CLI, retired for individual
-accounts; paid tiers.
+the owner wants external CLIs to implement (they remain the last resort);
+Gemini CLI, retired for individual accounts; paid tiers.
 
 **Consequences and limits:** Never buy credits, enable paid overage, add a
 payment method, or switch to a paid API key. When a quota runs out, use the
