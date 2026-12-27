@@ -132,8 +132,8 @@ Every simulation execution or result view model produced by `fbf-ui` records a c
 ```json
 {
   "reproducibility": {
-    "core_version": "0.1.0",
-    "ui_version": "0.1.0",
+    "core_version": "0.1.0.dev0",
+    "ui_version": "0.1.0.dev0",
     "study_configuration_hash": "a1b2c3...",
     "dataset_identifier": null,
     "execution_mode": "FAST",

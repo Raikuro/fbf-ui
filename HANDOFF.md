@@ -15,5 +15,5 @@ end of each block and always before stopping. The entry format is in
 - **Waiting for the owner:** approval to start P12.
 - **Environment notes:** the `.venv` uses Python 3.14. The browser tests need
   Playwright with Chromium and internet access, because Chart.js loads from a CDN.
-  This repository has no CI workflow.
+  This repository has no CI workflow. The version is `0.1.0.dev0` (D008).
 - **Next step:** P12 in [`docs/ROADMAP.md`](docs/ROADMAP.md).

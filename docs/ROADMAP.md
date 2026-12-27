@@ -11,7 +11,7 @@ The owner decides which version each pending phase or
 
 | Version | Contents | Status |
 |---|---|---|
-| 0.1 | Current development version; P0 to P11; not published | in progress |
+| 0.1 | Current development version (`0.1.0.dev0`); P0 to P11; not published | in progress |
 | Unassigned | P12 to P15 | proposed |
 
 ---
