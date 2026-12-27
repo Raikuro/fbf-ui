@@ -50,21 +50,16 @@ pip install -e ../fbf-core -e .[dev]
 
 ### 3. Quality Gate Commands
 
-Run all quality checks before requesting commit authorization:
+Run the full quality gate before handing over a change:
 
 ```bash
-# 1. Linting
-ruff check src tests
-
-# 2. Strict Type Checking
-mypy --strict src
-
-# 3. Test Suite
-pytest -p no:cacheprovider
-
-# 4. Boundary Contracts
-pytest tests/contract/
+tools/check.sh                  # linting, strict types, and all tests
+tools/check.sh tests/contract   # the same, with only the boundary contracts
 ```
+
+How work is organized is described in [docs/WORKFLOW.md](docs/WORKFLOW.md). The
+current state is in [HANDOFF.md](HANDOFF.md), and open work is in
+[improvements/](improvements/README.md).
 
 ### 4. Running the Web Server
 

@@ -1,6 +1,18 @@
 # Phased Implementation Roadmap — fbf-ui
 
-This document outlines the phased development roadmap for `fbf-ui`. Each phase is an independently reviewable delivery unit subject to quality gates and explicit commit authorization.
+This document outlines the phased development roadmap for `fbf-ui`. Each phase is an independently reviewable delivery unit that must pass the quality gate.
+
+---
+
+## Versions
+
+The owner decides which version each pending phase or
+[improvement](../improvements/README.md) enters.
+
+| Version | Contents | Status |
+|---|---|---|
+| 0.1 | Current development version; P0 to P11; not published | in progress |
+| Unassigned | P12 to P15 | proposed |
 
 ---
 

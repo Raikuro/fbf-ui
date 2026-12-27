@@ -20,3 +20,7 @@ data/runtime/
 .vscode/
 .idea/
 .DS_Store
+
+# Private data and credentials (never commit)
+private_data/
+.env_agents

@@ -4,6 +4,24 @@ This document records the architectural decision history for `fbf-ui`.
 
 ---
 
+## Decision Index
+
+Cite decisions by number. `ADR 001` to `ADR 006` are `D001` to `D006`. New decisions are appended with the heading
+`## Dnnn. <Title>` and a row here. Earlier headings keep their original text so
+existing links still work.
+
+| No. | Decision |
+|---|---|
+| D001 | [ADR 001: Web Framework & Presentation Architecture](#adr-001-web-framework--presentation-architecture) |
+| D002 | [ADR 002: Ecosystem Dependency Strategy & Independence](#adr-002-ecosystem-dependency-strategy--independence) |
+| D003 | [ADR 003: Explicit File & Storage Semantics & Path Security](#adr-003-explicit-file--storage-semantics--path-security) |
+| D004 | [ADR 004: Canonical Configuration Model & UI DTO Boundary](#adr-004-canonical-configuration-model--ui-dto-boundary) |
+| D005 | [ADR 005: Visualization Pipeline Architecture](#adr-005-visualization-pipeline-architecture) |
+| D006 | [ADR 006: Dataset Directory Contract](#adr-006-dataset-directory-contract) |
+| D007 | [D007. Adopt the Shared Agent Workflow](#d007-adopt-the-shared-agent-workflow) |
+
+---
+
 ## ADR 001: Web Framework & Presentation Architecture
 
 ### Context
@@ -109,3 +127,31 @@ Financial calculations MUST NOT be implemented inside JS chart code or presentat
 
 ### Consequences
 The deployment must place permitted datasets under the workspace root or configure the service workspace accordingly. Historical records remain browsable without reintroducing identifier-based resolution.
+
+---
+
+## D007. Adopt the Shared Agent Workflow
+
+**Context:** The FBF repositories had different, partly conflicting rules for
+commits, open work, and project state. The owner chose one way of working for
+all of them.
+
+**Decision:** Follow [`docs/WORKFLOW.md`](WORKFLOW.md). Work happens in one
+worktree and branch per task, with small commits, and the coordinator integrates.
+Decisions are numbered, open work lives in `improvements/`, and the current state
+lives in `HANDOFF.md`. Agent roles and models are defined in `.claude/agents/`.
+
+This replaces:
+
+- one commit per phase, with authorization for each commit;
+- `TODO.md` as the register of open work;
+- `CURRENT_STATE.md`, replaced by `HANDOFF.md`.
+
+**Alternatives rejected:** Linking to one copy outside the repositories. Each
+repository is cloned on its own, so its rules must travel with it.
+
+**Consequences and limits:** `docs/WORKFLOW.md` and `docs/TEMPLATES.md` are
+identical in the three repositories and must change together. Rewriting history,
+tagging, and publishing still need the owner's explicit authorization.
+
+**Tests:** None. This decision changes process, not product behaviour.
