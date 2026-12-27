@@ -24,6 +24,6 @@ This document maps all capabilities exposed by `fbf-cli` to their corresponding 
 
 | Workflow | Inputs | Execution Engine | Storage Target | UI Surface |
 |----------|--------|------------------|----------------|------------|
-| **Interactive Research** | Uploaded YAML / Web Form | `execute_study_plan` (Decimal Fast Path) | Ephemeral Session | Results Dashboard |
+| **Interactive Research** | Uploaded YAML / Web Form | `execute_study_plan` (Numba execution) | Ephemeral Session | Results Dashboard |
 | **Persistent Study** | Server YAML / DB experiment | `iter_execute_study_plan` (materialized) + incremental `SQLiteRepository` writer | SQLite `.db` file | Persistence Workspace |
 | **SWR Grid Search** | Parameter sweeps | `optimize_study_swr` | DB or Ephemeral | SWR Curve & Heatmaps |

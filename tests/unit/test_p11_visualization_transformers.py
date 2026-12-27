@@ -343,7 +343,7 @@ class TestReproducibilityEnvelope:
         transformer = ResultVisualizationTransformer()
         grid = _make_cohort_grid()
         chart = transformer.build_cohort_heatmap(grid)
-        assert chart.reproducibility.execution_mode == "COHORT_HEATMAP"
+        assert chart.reproducibility.execution_mode == "FAST"
 
 
 # ===========================================================================

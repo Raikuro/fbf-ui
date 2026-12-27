@@ -114,7 +114,7 @@ class TestWealthDistributionChart:
         stats = _make_statistics()
         chart = transformer.build_wealth_distribution_chart(stats)
         assert chart.reproducibility is not None
-        assert chart.reproducibility.execution_mode == "RESULT_SUMMARY"
+        assert chart.reproducibility.execution_mode == "FAST"
 
     def test_custom_title(self) -> None:
         transformer = ResultVisualizationTransformer()
@@ -191,7 +191,7 @@ class TestFailureTimelineChart:
         stats = _make_statistics()
         chart = transformer.build_failure_timeline_chart(stats)
         assert chart.reproducibility is not None
-        assert chart.reproducibility.execution_mode == "RESULT_SUMMARY"
+        assert chart.reproducibility.execution_mode == "FAST"
 
 
 # ===========================================================================
@@ -271,7 +271,7 @@ class TestTrajectoryChart:
         trajectory = _make_trajectory()
         chart = transformer.build_trajectory_chart(trajectory)
         assert chart.reproducibility is not None
-        assert chart.reproducibility.execution_mode == "RESULT_SUMMARY"
+        assert chart.reproducibility.execution_mode == "FAST"
 
     def test_custom_title(self) -> None:
         transformer = ResultVisualizationTransformer()

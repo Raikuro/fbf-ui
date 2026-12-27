@@ -22,11 +22,11 @@ from fbf.ui.visualization.models import (
 class ResultVisualizationTransformer:
     """Transforms raw Core execution results into chart specifications."""
 
-    def _make_envelope(self, execution_mode: str) -> ReproducibilityEnvelopeDTO:
+    def _make_envelope(self) -> ReproducibilityEnvelopeDTO:
         return ReproducibilityEnvelopeDTO(
             core_version=core_version,
             ui_version=ui_version,
-            execution_mode=execution_mode,
+            execution_mode="FAST",
         )
 
     def build_empty_cohort_chart(self, title: str = "Cohort Analysis") -> ChartSpecDTO:
@@ -38,7 +38,7 @@ class ResultVisualizationTransformer:
             y_axis_label="Horizon (Years)",
             labels=[],
             datasets=[],
-            reproducibility=self._make_envelope("FAST"),
+            reproducibility=self._make_envelope(),
         )
 
     def build_cohort_heatmap(
@@ -103,7 +103,7 @@ class ResultVisualizationTransformer:
             y_axis_label="Horizon (Years)",
             labels=year_labels,
             datasets=datasets,
-            reproducibility=self._make_envelope("COHORT_HEATMAP"),
+            reproducibility=self._make_envelope(),
         )
 
     def build_swr_curve_chart(
@@ -125,7 +125,7 @@ class ResultVisualizationTransformer:
             y_axis_label="Success Rate (%)",
             labels=[f"{rate:.2f}%" for rate in withdrawal_rates],
             datasets=[dataset],
-            reproducibility=self._make_envelope("OPTIMIZE_SWR"),
+            reproducibility=self._make_envelope(),
         )
 
     def build_wealth_distribution_chart(
@@ -154,7 +154,7 @@ class ResultVisualizationTransformer:
             y_axis_label="Terminal Wealth",
             labels=labels,
             datasets=[dataset],
-            reproducibility=self._make_envelope("RESULT_SUMMARY"),
+            reproducibility=self._make_envelope(),
         )
 
     def build_failure_timeline_chart(
@@ -183,7 +183,7 @@ class ResultVisualizationTransformer:
                         background_color="rgba(239, 68, 68, 0.5)",
                     )
                 ],
-                reproducibility=self._make_envelope("RESULT_SUMMARY"),
+                reproducibility=self._make_envelope(),
             )
 
         labels = [f"Month {b.month}" for b in buckets]
@@ -201,7 +201,7 @@ class ResultVisualizationTransformer:
             y_axis_label="Count",
             labels=labels,
             datasets=[dataset],
-            reproducibility=self._make_envelope("RESULT_SUMMARY"),
+            reproducibility=self._make_envelope(),
         )
 
     def build_trajectory_chart(
@@ -243,7 +243,7 @@ class ResultVisualizationTransformer:
             y_axis_label="Portfolio Value",
             labels=labels,
             datasets=datasets,
-            reproducibility=self._make_envelope("RESULT_SUMMARY"),
+            reproducibility=self._make_envelope(),
         )
 
     def build_summary_card(

@@ -18,7 +18,7 @@ Visualizes backtest performance across starting calendar cohorts (e.g. 1871–20
   - **Y-axis**: Start Month (Jan–Dec) or Duration Horizon (10, 20, 30, 40, 50 years).
   - **Color Scale (Z-axis)**: Terminal Wealth Ratio ($W_{final} / W_{initial}$) or SWR %.
 - **Units**: Percentage (%) or Real Dollar Ratio.
-- **Execution Modes**: Decimal Fast Path, Reference Pipeline.
+- **Execution**: Numba (JIT-compiled kernels).
 - **Persistence Requirements**: Stored study experiment or non-persistent session.
 - **Core Availability**: Raw cohort trajectories exist in `fbf-core`. Cohort aggregation view models built in `fbf.ui.visualization.transformers`.
 
@@ -36,7 +36,7 @@ Displays maximum sustainable safe withdrawal rate vs failure probability or reti
   - **X-axis**: Withdrawal Rate (% per annum, e.g. 3.0% to 6.0% in 0.1% steps).
   - **Y-axis**: Success Rate (%) or Terminal Wealth Percentile.
 - **Units**: Percentage (%).
-- **Execution Modes**: SWR Optimization solver (`optimize_study_swr`).
+- **Execution**: SWR optimization solver (`optimize_study_swr`).
 - **Core Availability**: Fully supported in `fbf-core` via `optimize_study_swr`.
 
 ---

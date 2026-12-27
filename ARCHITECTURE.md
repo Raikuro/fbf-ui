@@ -136,7 +136,7 @@ Every simulation execution or result view model produced by `fbf-ui` records a c
     "ui_version": "0.1.0",
     "study_configuration_hash": "a1b2c3...",
     "dataset_identifier": null,
-    "execution_mode": "DECIMAL_FAST_PATH",
+    "execution_mode": "FAST",
     "persistence_mode": "EPHEMERAL",
     "execution_timestamp": "2026-08-26T15:00:00Z"
   }
