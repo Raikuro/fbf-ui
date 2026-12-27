@@ -8,7 +8,7 @@ import sqlite3
 import uuid
 from datetime import date
 
-from fbf.core.persistence.studies.sqlite.schema import ALL_DDL, INDEX_DDL
+from fbf.core.persistence.studies.sqlite.schema import ALL_DDL, INDEX_DDL, SCHEMA_VERSION
 
 RESULT_ID = "f753411d-35eb-422a-a6c9-4b95a1c9c439"
 _NOW = "2026-01-01T00:00:00Z"
@@ -59,6 +59,10 @@ def seed_p11_database(
     """Seed deterministic P11 data and return the result id."""
     for statement in (*ALL_DDL, *INDEX_DDL):
         conn.execute(statement)
+    conn.execute(
+        "INSERT INTO schema_version (version, applied_at) VALUES (?, ?)",
+        (SCHEMA_VERSION, "2026-01-01T00:00:00+00:00"),
+    )
 
     experiment_id = _new_id()
     plan_id = _new_id()
@@ -152,8 +156,8 @@ def seed_p11_database(
                         "(unit_id, plan_id, unit_index, cohort_id, "
                         "param_config_id, allocation_policy_id, "
                         "withdrawal_policy_id, initial_portfolio_json, "
-                        "final_value_target) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "final_value_target, dataset_start_date, horizon_months) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             unit_id,
                             plan_id,
@@ -164,6 +168,8 @@ def seed_p11_database(
                             withdrawal_policy_id,
                             "{}",
                             None,
+                            cohorts[cohort_index].isoformat(),
+                            horizon * 12 + 1,
                         ),
                     )
 

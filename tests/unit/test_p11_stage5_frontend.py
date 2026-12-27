@@ -55,11 +55,15 @@ def _seed_p11_database(
     if result_id is None:
         result_id = _uuid()
 
-    from fbf.core.persistence.studies.sqlite.schema import ALL_DDL, INDEX_DDL
+    from fbf.core.persistence.studies.sqlite.schema import ALL_DDL, INDEX_DDL, SCHEMA_VERSION
     for statement in ALL_DDL:
         conn.execute(statement)
     for statement in INDEX_DDL:
         conn.execute(statement)
+    conn.execute(
+        "INSERT INTO schema_version (version, applied_at) VALUES (?, ?)",
+        (SCHEMA_VERSION, "2026-01-01T00:00:00+00:00"),
+    )
 
     experiment_id = _uuid()
     plan_id = _uuid()
@@ -143,10 +147,11 @@ def _seed_p11_database(
                         "(unit_id, plan_id, unit_index, cohort_id, "
                         "param_config_id, allocation_policy_id, "
                         "withdrawal_policy_id, initial_portfolio_json, "
-                        "final_value_target) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "final_value_target, dataset_start_date, horizon_months) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (uid, plan_id, unit_index, cid, pcid,
-                         alloc_pid, withdraw_pid, "{}", None),
+                         alloc_pid, withdraw_pid, "{}", None,
+                         cohorts[ci], hy * 12 + 1),
                     )
                     success = (hash(f"{ci}-{eq}-{wr}-{hy}") % 100) < 70
                     fw = str(500000 + hash(f"w-{ci}-{eq}-{wr}-{hy}") % 1000000)
