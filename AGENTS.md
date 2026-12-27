@@ -59,8 +59,9 @@ permissions. Never expose credentials or private data to the browser or logs.
 
 ## How Work Is Done
 
-Follow [`docs/WORKFLOW.md`](docs/WORKFLOW.md) for roles, permitted models, the
-work cycle, integration, releases, and communication. Formats are in
+Follow [`docs/WORKFLOW.md`](docs/WORKFLOW.md) for roles, the work cycle,
+integration, releases, and communication. CLI model routing is in
+[`docs/AGENT_CLIS.md`](docs/AGENT_CLIS.md). Formats are in
 [`docs/TEMPLATES.md`](docs/TEMPLATES.md). Read [`HANDOFF.md`](HANDOFF.md) before
 starting.
 
@@ -68,9 +69,10 @@ starting.
 
 * One worktree and branch per task: `tools/create-worktree.sh <task>`. `main` is
   only for integration and stays clean.
-* Workers commit small steps on their own branch. Only the coordinator merges
-  to `main` and pushes, once the owner has approved the task and the gate shows
-  no new failures.
+* Workers make small steps on their own branch. External CLI workers do not
+  commit; the coordinator reviews and commits. Only the coordinator merges to
+  `main` and pushes, once the owner has approved the task and the gate shows no
+  new failures.
 * Never amend, rebase, force-push, or otherwise rewrite shared history without
   the owner's explicit authorization. The same applies to tags and releases.
 * Never use `git stash`.
@@ -110,6 +112,7 @@ Stop. Record the state in `HANDOFF.md` and do nothing else first.
 | Current state and next step | HANDOFF.md |
 | Open work: ideas, tasks, and known defects | improvements/ |
 | Way of working and templates | docs/WORKFLOW.md, docs/TEMPLATES.md |
+| External agent CLI routing and commands | docs/AGENT_CLIS.md |
 
 ---
 

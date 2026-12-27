@@ -19,7 +19,8 @@ existing links still work.
 | D005 | [ADR 005: Visualization Pipeline Architecture](#adr-005-visualization-pipeline-architecture) |
 | D006 | [ADR 006: Dataset Directory Contract](#adr-006-dataset-directory-contract) |
 | D007 | [D007. Adopt the Shared Agent Workflow](#d007-adopt-the-shared-agent-workflow) |
-| D008 | [D008. Run CI Only for Releases and Use Development Versions](#d008-run-ci-only-for-releases-and-use-development-versions) |
+| D008 | [D008. Delegate Implementation to Free-Tier Agent CLIs](#d008-delegate-implementation-to-free-tier-agent-clis) |
+| D009 | [D009. Run CI Only for Releases and Use Development Versions](#d009-run-ci-only-for-releases-and-use-development-versions) |
 
 ---
 
@@ -159,7 +160,36 @@ tagging, and publishing still need the owner's explicit authorization.
 
 ---
 
-## D008. Run CI Only for Releases and Use Development Versions
+## D008. Delegate Implementation to Free-Tier Agent CLIs
+
+**Context:** The owner chose Claude Code to coordinate work and external agent
+CLIs to implement assignments, using their free tiers.
+
+**Decision:** Claude Code is the coordinator. External agent CLIs implement
+assignments using the routing and free-tier rules in
+[`docs/AGENT_CLIS.md`](AGENT_CLIS.md). The coordinator reviews their diffs,
+runs the gate, and commits. For external CLIs, this supersedes D007's
+worker-commit rule and agent-model rules. `docs/AGENT_CLIS.md` is a third shared
+file alongside `docs/WORKFLOW.md` and `docs/TEMPLATES.md`.
+
+**Alternatives rejected:** Claude subagents as default implementers, because
+the owner wants external CLIs to implement (they remain the last resort);
+Gemini CLI, retired for individual accounts; paid tiers.
+
+**Consequences and limits:** Never buy credits, enable paid overage, add a
+payment method, or switch to a paid API key. When a quota runs out, use the
+next CLI in the routing table. Only when every external quota is used up may the
+coordinator run Claude subagents, following the repository rules.
+Routing is provisional and must be updated with evidence from real assignments.
+Availability is tracked in the owner-editable register because some CLIs give
+no reset time. Gemini CLI was rejected; the Gemini API free tier is wanted
+instead and awaits the owner's key.
+
+**Tests:** None. This decision changes process, not product behaviour.
+
+---
+
+## D009. Run CI Only for Releases and Use Development Versions
 
 **Context:** Every push started a GitHub Actions run that repeated the local gate,
 and following those runs cost agent tokens. The packages also declared version
