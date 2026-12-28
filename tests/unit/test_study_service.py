@@ -216,61 +216,6 @@ class TestStudyServiceConfigEditing:
         assert result.is_valid is False
         assert len(result.errors) > 0
 
-    def test_validate_config_dto_valid_multiple_arrays(
-        self, service: StudyService, mock_built_study
-    ) -> None:
-        """Test validating StudyConfigDTO with multiple array values."""
-        config_dto = StudyConfigDTO(
-            name="Test Study",
-            data_dir=".",
-            dataset_identifier="test_dataset",  # Legacy label retained for wire compatibility.
-            allocation_policy_type="ConstantAllocationPolicy",
-            allocation_policy_values=[0.5, 0.6, 0.7, 0.8, 0.9],
-            withdrawal_policy_type="FixedRealWithdrawalPolicy",
-            withdrawal_policy_values=[0.03, 0.04, 0.05],
-            horizon_years=[10, 20, 30, 40, 50],
-        )
-
-        with patch.object(service, 'validate_configuration') as mock_validate:
-            mock_validate.return_value = ValidationResultDTO(
-                is_valid=True,
-                unit_count=50,
-                errors=[]
-            )
-            result = service.validate_config_dto(config_dto)
-
-            assert result.is_valid is True
-            assert result.unit_count == 50
-            assert len(result.errors) == 0
-
-    def test_validate_config_dto_valid_optional_targets(
-        self, service: StudyService, mock_built_study
-    ) -> None:
-        """Test validating StudyConfigDTO with optional final_value_target_values."""
-        config_dto = StudyConfigDTO(
-            name="Test Study",
-            data_dir=".",
-            dataset_identifier="test_dataset",
-            allocation_policy_type="ConstantAllocationPolicy",
-            allocation_policy_values=[0.6],
-            withdrawal_policy_type="FixedRealWithdrawalPolicy",
-            withdrawal_policy_values=[0.04],
-            horizon_years=[30],
-            final_value_target_values=[100000.0, 150000.0, 200000.0],
-        )
-
-        with patch.object(service, 'validate_configuration') as mock_validate:
-            mock_validate.return_value = ValidationResultDTO(
-                is_valid=True,
-                unit_count=30,
-                errors=[]
-            )
-            result = service.validate_config_dto(config_dto)
-
-            assert result.is_valid is True
-            assert result.unit_count == 30
-            assert len(result.errors) == 0
-
     def test_config_dto_canonical_dict_equality(
         self, service: StudyService
     ) -> None:

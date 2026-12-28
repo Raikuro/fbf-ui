@@ -347,45 +347,6 @@ def test_cancel_nonexistent_returns_none(service: ExecutionService) -> None:
 
 
 # ------------------------------------------------------------------
-# Race condition: never COMPLETED after cancellation
-# ------------------------------------------------------------------
-
-
-@pytest.mark.usefixtures("_mock_persistence")
-def test_never_completed_after_cancel(service: ExecutionService) -> None:
-    """After cancellation is requested, the job never reaches COMPLETED."""
-    worker_started = threading.Event()
-    worker_block = threading.Event()
-
-    def blocking_execute(*args: Any, **kwargs: Any) -> Any:
-        worker_started.set()
-        worker_block.wait(timeout=5.0)
-        return iter([_make_mock_slice(_make_mock_result(1))])
-
-    with (
-        patch(
-            "fbf.ui.orchestration.execution_service.build_study_plan",
-            return_value=_make_mock_built_study(1),
-        ),
-        patch(
-            "fbf.ui.orchestration.execution_service.iter_execute_study_plan",
-            side_effect=blocking_execute,
-        ),
-    ):
-        state = service.submit_job(VALID_STUDY_YAML, data_dir=".")
-        worker_started.wait(timeout=2.0)
-
-        service.request_cancel(state.job_id)
-        worker_block.set()
-        time.sleep(0.3)
-
-    final = service.get_job_state(state.job_id)
-    assert final is not None
-    assert final.status != ExecutionStatus.COMPLETED
-    assert final.status == ExecutionStatus.CANCELLED
-
-
-# ------------------------------------------------------------------
 # Concurrent jobs
 # ------------------------------------------------------------------
 

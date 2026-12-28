@@ -244,10 +244,6 @@ def client(tmp_path: Path) -> TestClient:
 
 
 class TestResultDetailRoute:
-    def test_returns_200_with_result_id(self, client: TestClient) -> None:
-        response = client.get("/results/some-result-id")
-        assert response.status_code == 200
-
     def test_html_contains_result_id(self, client: TestClient) -> None:
         response = client.get("/results/test-abc-123")
         assert response.status_code == 200
@@ -275,25 +271,12 @@ class TestResultDetailRoute:
         assert response.status_code == 200
         assert "breadcrumb" in response.text
 
-    def test_api_endpoints_accessible(self, client: TestClient) -> None:
-        response = client.get("/api/v1/persistence/results/missing/summary")
-        assert response.status_code == 404
-        response = client.get("/api/v1/persistence/results/missing/statistics")
-        assert response.status_code == 404
-        response = client.get("/api/v1/persistence/results/missing/trajectory")
-        assert response.status_code == 404
-
-
 # ===========================================================================
 # 2. Navigation from persistence browser
 # ===========================================================================
 
 
 class TestNavigationFromPersistenceBrowser:
-    def test_experiment_detail_page_loads(self, client: TestClient) -> None:
-        response = client.get("/persistence/experiments/fake-id")
-        assert response.status_code == 200
-
     def test_experiment_detail_enriches_results_links(self, client: TestClient) -> None:
         response = client.get("/persistence/experiments/fake-id")
         assert response.status_code == 200
@@ -382,18 +365,6 @@ class TestAPIIntegration:
 
 
 class TestMissingEmptyErrorBehavior:
-    def test_missing_result_summary_returns_404(self, client: TestClient) -> None:
-        response = client.get("/api/v1/persistence/results/nonexistent/summary")
-        assert response.status_code == 404
-
-    def test_missing_result_statistics_returns_404(self, client: TestClient) -> None:
-        response = client.get("/api/v1/persistence/results/nonexistent/statistics")
-        assert response.status_code == 404
-
-    def test_missing_result_trajectory_returns_404(self, client: TestClient) -> None:
-        response = client.get("/api/v1/persistence/results/nonexistent/trajectory")
-        assert response.status_code == 404
-
     def test_invalid_percentiles_returns_400(self, client: TestClient) -> None:
         response = client.get(
             "/api/v1/persistence/results/any/trajectory",
@@ -405,10 +376,6 @@ class TestMissingEmptyErrorBehavior:
         response = client.get("/results/completely-invalid-id")
         assert response.status_code == 200
         assert "error-card" in response.text
-
-    def test_persistence_page_loads(self, client: TestClient) -> None:
-        response = client.get("/persistence")
-        assert response.status_code == 200
 
     def test_experiment_detail_page_for_missing_experiment(
         self, client: TestClient

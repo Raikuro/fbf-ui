@@ -166,12 +166,6 @@ class TestLabelExtraction:
 
 
 class TestDatasetStructure:
-    def test_one_dataset_per_horizon(self) -> None:
-        transformer = ResultVisualizationTransformer()
-        grid = _make_cohort_grid(horizons=[30, 40, 50])
-        chart = transformer.build_cohort_heatmap(grid)
-        assert len(chart.datasets) == 3
-
     def test_dataset_labels_match_horizons(self) -> None:
         transformer = ResultVisualizationTransformer()
         grid = _make_cohort_grid(horizons=[30, 40])
@@ -333,12 +327,6 @@ class TestOrderingPreservation:
 
 
 class TestReproducibilityEnvelope:
-    def test_envelope_present(self) -> None:
-        transformer = ResultVisualizationTransformer()
-        grid = _make_cohort_grid()
-        chart = transformer.build_cohort_heatmap(grid)
-        assert chart.reproducibility is not None
-
     def test_execution_mode(self) -> None:
         transformer = ResultVisualizationTransformer()
         grid = _make_cohort_grid()

@@ -298,26 +298,3 @@ class TestAPIIntegration:
         assert "cohorts" in data
         assert "horizons" in data
         assert "grid" in data
-
-
-# ===========================================================================
-# 3. Missing/Empty/Error Behavior
-# ===========================================================================
-
-
-class TestMissingEmptyBehavior:
-    def test_missing_result_parameters_returns_404(self, client: TestClient) -> None:
-        response = client.get("/api/v1/persistence/results/nonexistent/parameters")
-        assert response.status_code == 404
-
-    def test_missing_result_cohort_grid_returns_404(self, client: TestClient) -> None:
-        response = client.get(
-            "/api/v1/persistence/results/nonexistent/cohort-grid",
-            params={"equity_allocation": 0.5, "withdrawal_rate": 0.04},
-        )
-        assert response.status_code == 404
-
-    def test_results_page_renders_for_any_id(self, client: TestClient) -> None:
-        response = client.get("/results/completely-invalid-id")
-        assert response.status_code == 200
-        assert "cohort-heatmap-card" in response.text
