@@ -427,6 +427,8 @@ def test_cache_reuses_sweep_endpoints(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: list[tuple[SwrCriterion, Decimal]] = []
+    solver_grid_rates: list[Decimal] = []
+    solver_simulation_counts: list[int] = []
 
     def fake(
         request: SwrCurveRequest,
@@ -437,6 +439,18 @@ def test_cache_reuses_sweep_endpoints(
         calls.append((criterion, rate))
         count = 10 if rate <= Decimal("0.045") else 0
         return _outcome(count)
+
+    real_solver = opt.optimize_study_swr
+
+    def observing_solver(evaluator: Any, **kwargs: Any) -> Any:
+        grid_rate = Decimal("0.03")
+        solver_grid_rates.append(grid_rate)
+        before = len(calls)
+        evaluator.evaluate(grid_rate)
+        solver_simulation_counts.append(len(calls) - before)
+        return real_solver(evaluator, **kwargs)
+
+    monkeypatch.setattr(opt, "optimize_study_swr", observing_solver)
 
     request = _request(
         rate_min=Decimal("0.03"),
@@ -453,6 +467,8 @@ def test_cache_reuses_sweep_endpoints(
     assert final.evaluations_completed > final.sweep_total
     assert (SwrCriterion.DEPLETION, Decimal("0.03")) in calls
     assert (SwrCriterion.DEPLETION, Decimal("0.06")) in calls
+    assert solver_grid_rates == [Decimal("0.03"), Decimal("0.03")]
+    assert solver_simulation_counts == [0, 0]
 
 
 # ------------------------------------------------------------------

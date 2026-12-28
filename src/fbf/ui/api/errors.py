@@ -47,19 +47,28 @@ def resolve_data_dir(
     service = study_service if study_service is not None else _study_service
     try:
         return str(service.resolve_data_dir(data_dir))
-    except DataDirRequiredError as err:
+    except DataDirRequiredError:
         raise http_error(
-            status.HTTP_400_BAD_REQUEST, "DATA_DIR_REQUIRED", str(err)
+            status.HTTP_400_BAD_REQUEST, "DATA_DIR_REQUIRED",
+            "Dataset directory is required.",
         ) from None
-    except PathForbiddenError as err:
+    except PathForbiddenError:
         raise http_error(
-            status.HTTP_403_FORBIDDEN, "DATA_DIR_FORBIDDEN", str(err)
+            status.HTTP_403_FORBIDDEN, "DATA_DIR_FORBIDDEN",
+            "Dataset directory is outside the permitted workspace.",
         ) from None
-    except DataDirNotFoundError as err:
+    except DataDirNotFoundError:
         raise http_error(
-            status.HTTP_404_NOT_FOUND, "DATA_DIR_NOT_FOUND", str(err)
+            status.HTTP_404_NOT_FOUND, "DATA_DIR_NOT_FOUND",
+            "Dataset directory not found.",
         ) from None
-    except DataDirNotDirectoryError as err:
+    except DataDirNotDirectoryError:
         raise http_error(
-            status.HTTP_400_BAD_REQUEST, "DATA_DIR_NOT_DIRECTORY", str(err)
+            status.HTTP_400_BAD_REQUEST, "DATA_DIR_NOT_DIRECTORY",
+            "Dataset path is not a directory.",
+        ) from None
+    except (OSError, ValueError):
+        raise http_error(
+            status.HTTP_400_BAD_REQUEST, "DATA_DIR_INVALID",
+            "Dataset directory path is invalid.",
         ) from None

@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import math
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from fbf.ui import __version__
@@ -36,6 +40,26 @@ def create_app() -> FastAPI:
         version=__version__,
         lifespan=_lifespan,
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        del request
+
+        def finite_json(value: object) -> object:
+            if isinstance(value, float) and not math.isfinite(value):
+                return str(value)
+            if isinstance(value, dict):
+                return {key: finite_json(item) for key, item in value.items()}
+            if isinstance(value, list):
+                return [finite_json(item) for item in value]
+            return value
+
+        return JSONResponse(
+            status_code=422,
+            content={"detail": finite_json(jsonable_encoder(exc.errors()))},
+        )
 
     # Configure CORS for local development
     app.add_middleware(

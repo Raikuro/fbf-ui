@@ -410,15 +410,30 @@ class OptimizationService:
                 return None
             return record.terminal_wealth.get(withdrawal_rate)
 
-    def request_cancel(self, job_id: str) -> OptimizationStateDTO | None:
-        """Request cancellation of a job."""
+    def get_result_snapshot(
+        self, job_id: str
+    ) -> tuple[
+        OptimizationStateDTO | None,
+        SwrCurveResultDTO | None,
+        dict[Decimal, tuple[float, ...]],
+    ]:
+        """Return state, result, and terminal wealth from one locked lookup."""
         with self._lock:
             record = self._jobs.get(job_id)
             if record is None:
-                return None
-            if record.state.status in _TERMINAL_STATES:
-                return record.state
+                return None, None, {}
+            return record.state, record.result, dict(record.terminal_wealth)
 
+    def request_cancel_if_active(
+        self, job_id: str
+    ) -> tuple[OptimizationStateDTO | None, bool]:
+        """Atomically request cancellation and report whether it was accepted."""
+        with self._lock:
+            record = self._jobs.get(job_id)
+            if record is None:
+                return None, False
+            if record.state.status in _TERMINAL_STATES:
+                return record.state, False
             record.cancel_event.set()
             if record.state.status == ExecutionStatus.QUEUED:
                 record.state = record.state.model_copy(
@@ -428,15 +443,15 @@ class OptimizationService:
                 record.cache.clear()
                 record.terminal_wealth.clear()
                 self._mark_finished_locked(job_id)
-                return record.state
-
-            if record.state.status == ExecutionStatus.RUNNING:
+            elif record.state.status == ExecutionStatus.RUNNING:
                 record.state = record.state.model_copy(
                     update={"status": ExecutionStatus.CANCELLING}
                 )
-                return record.state
+            return record.state, True
 
-            return record.state
+    def request_cancel(self, job_id: str) -> OptimizationStateDTO | None:
+        """Request cancellation of a job."""
+        return self.request_cancel_if_active(job_id)[0]
 
     def _wait_for_terminal(
         self, job_id: str, timeout: float | None = None
@@ -679,6 +694,7 @@ class OptimizationService:
             record.state = record.state.model_copy(
                 update={"status": ExecutionStatus.COMPLETED, "phase": "done"}
             )
+            record.cache.clear()
             self._mark_finished_locked(job_id)
 
     def _finish_cancelled(self, job_id: str) -> None:
