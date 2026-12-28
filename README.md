@@ -57,9 +57,7 @@ tools/check.sh                  # linting, strict types, and all tests
 tools/check.sh tests/contract   # the same, with only the boundary contracts
 ```
 
-How work is organized is described in [docs/WORKFLOW.md](docs/WORKFLOW.md), and
-external agent CLI routing and commands are in
-[docs/AGENT_CLIS.md](docs/AGENT_CLIS.md). The current state is in
+Rules for contributors and agents are in [AGENTS.md](AGENTS.md). The current state is in
 [HANDOFF.md](HANDOFF.md), and open work is in
 [improvements/](improvements/README.md).
 
