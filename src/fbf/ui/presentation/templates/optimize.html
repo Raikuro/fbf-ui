@@ -1,0 +1,1335 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="swr-page">
+    <div class="page-header">
+        <h1 class="page-title">SWR Optimization</h1>
+        <p class="page-description">Find the maximum safe withdrawal rate for a dataset, equity allocation and horizon.</p>
+    </div>
+
+    <div class="card">
+        <h2 class="card-title">Calculation Settings</h2>
+        <form id="swr-form" novalidate>
+            <div class="swr-form-grid">
+                <div class="swr-field">
+                    <label for="data-dir">Dataset directory</label>
+                    <input type="text" id="data-dir" name="data_dir" data-api-field="data_dir" autocomplete="off" placeholder="e.g., datasets/ern">
+                </div>
+                <div class="swr-field">
+                    <label for="equity-allocation">Equity allocation (%)</label>
+                    <input type="text" id="equity-allocation" name="equity_allocation" data-api-field="equity_allocation" inputmode="decimal" value="100">
+                </div>
+                <div class="swr-field">
+                    <label for="horizon-years">Horizon (years)</label>
+                    <input type="text" id="horizon-years" name="horizon_years" data-api-field="horizon_years" inputmode="numeric" value="30">
+                </div>
+                <div class="swr-field">
+                    <label for="initial-wealth">Initial wealth (EUR)</label>
+                    <input type="text" id="initial-wealth" name="initial_wealth" data-api-field="initial_wealth" inputmode="decimal" value="1000000">
+                </div>
+                <div class="swr-field">
+                    <label for="target-success-rate">Target success rate (%)</label>
+                    <input type="text" id="target-success-rate" name="target_success_rate" data-api-field="target_success_rate" inputmode="decimal" value="95">
+                </div>
+                <div class="swr-field">
+                    <label for="rate-min">Minimum rate (%)</label>
+                    <input type="text" id="rate-min" name="rate_min" data-api-field="rate_min" inputmode="decimal" value="3">
+                </div>
+                <div class="swr-field">
+                    <label for="rate-max">Maximum rate (%)</label>
+                    <input type="text" id="rate-max" name="rate_max" data-api-field="rate_max" inputmode="decimal" value="6">
+                </div>
+                <div class="swr-field">
+                    <label for="rate-step">Step rate (%)</label>
+                    <input type="text" id="rate-step" name="rate_step" data-api-field="rate_step" inputmode="decimal" value="0.25">
+                </div>
+            </div>
+            <p class="swr-form-note">Withdrawals are a fixed real amount (<code>FixedRealWithdrawalPolicy</code>). A default run takes about a minute.</p>
+            <div class="swr-actions">
+                <button type="submit" id="swr-submit" class="swr-button">Run SWR calculation</button>
+            </div>
+        </form>
+    </div>
+
+    <div id="swr-alert" class="swr-alert" role="alert" hidden></div>
+
+    <div id="swr-progress" class="card" role="status" aria-live="polite" hidden>
+        <div id="swr-progress-text" class="swr-progress-text"></div>
+        <div id="swr-progress-bar-wrap" class="swr-progress-bar" role="progressbar" aria-label="Simulation progress" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" hidden>
+            <div id="swr-progress-fill" class="swr-progress-fill"></div>
+        </div>
+        <button type="button" id="swr-cancel" class="swr-button swr-button-secondary" hidden>Cancel</button>
+    </div>
+
+    <div id="swr-empty" class="card swr-empty">
+        <p>Capital not depleted passes when the portfolio lasts the full horizon at the chosen withdrawal rate. Capital preserved passes when the portfolio also keeps its starting value at the end.</p>
+    </div>
+
+    <div id="swr-result" hidden>
+        <div id="swr-chart-notice" class="swr-notice" hidden></div>
+
+        <div class="swr-summary-grid">
+            <div class="card swr-summary-card">
+                <h2 class="card-title">Maximum rate without depleting the capital</h2>
+                <p class="swr-summary-value" id="swr-depletion-value"></p>
+                <p class="swr-summary-note" id="swr-depletion-note"></p>
+            </div>
+            <div class="card swr-summary-card">
+                <h2 class="card-title">Maximum rate preserving the capital</h2>
+                <p class="swr-summary-value" id="swr-preservation-value"></p>
+                <p class="swr-summary-note" id="swr-preservation-note"></p>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2 class="card-title">SWR Sensitivity</h2>
+            <div class="swr-chart-container">
+                <canvas id="swr-curve-chart" role="img" aria-label="Line chart of success rate versus withdrawal rate for capital depletion and preservation"></canvas>
+            </div>
+            <details class="swr-details">
+                <summary>View SWR curve data table</summary>
+                <div class="swr-table-wrap">
+                    <table class="swr-table" id="swr-curve-table">
+                        <caption>Success rates by withdrawal rate</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Withdrawal rate</th>
+                                <th scope="col">Criterion</th>
+                                <th scope="col">Success rate</th>
+                                <th scope="col">Cohorts</th>
+                            </tr>
+                        </thead>
+                        <tbody id="swr-curve-tbody"></tbody>
+                    </table>
+                </div>
+            </details>
+        </div>
+
+        <div class="card">
+            <h2 class="card-title">Terminal Wealth Distribution</h2>
+            <div class="swr-controls">
+                <label for="swr-rate-select">Withdrawal rate</label>
+                <select id="swr-rate-select"></select>
+            </div>
+            <dl class="swr-stats">
+                <div>
+                    <dt>Depletion probability</dt>
+                    <dd id="swr-depletion-probability">—</dd>
+                </div>
+                <div>
+                    <dt>Preservation probability</dt>
+                    <dd id="swr-preservation-probability">—</dd>
+                </div>
+                <div>
+                    <dt>P10</dt>
+                    <dd id="swr-p10">—</dd>
+                </div>
+                <div>
+                    <dt>P50</dt>
+                    <dd id="swr-p50">—</dd>
+                </div>
+                <div>
+                    <dt>P90</dt>
+                    <dd id="swr-p90">—</dd>
+                </div>
+            </dl>
+            <div class="swr-chart-container">
+                <canvas id="swr-histogram-chart" role="img" aria-label="Histogram of terminal wealth for the selected withdrawal rate"></canvas>
+            </div>
+            <details class="swr-details">
+                <summary>View terminal wealth data table</summary>
+                <div class="swr-table-wrap">
+                    <table class="swr-table" id="swr-histogram-table">
+                        <caption>Terminal wealth histogram bins</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Terminal wealth bin (real EUR)</th>
+                                <th scope="col">Cohorts</th>
+                                <th scope="col">Share</th>
+                            </tr>
+                        </thead>
+                        <tbody id="swr-histogram-tbody"></tbody>
+                    </table>
+                </div>
+            </details>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+    'use strict';
+
+    var POLL_INTERVAL_MS = 1000;
+    var MAX_POLL_FAILURES = 3;
+    var TERMINAL_STATES = { COMPLETED: true, FAILED: true, CANCELLED: true };
+
+    var currentJobId = null;
+    var currentResult = null;
+    var pollGeneration = 0;
+    var pollTimer = null;
+    var pollFailures = 0;
+    var resultGeneration = 0;
+    var distributionGeneration = 0;
+    var distributionAbort = null;
+    var curveChart = null;
+    var histogramChart = null;
+    var cancelRequested = false;
+
+    var wealthFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+
+    function byId(id) {
+        return document.getElementById(id);
+    }
+
+    function parseDecimal(raw) {
+        var text = String(raw == null ? '' : raw).trim();
+        if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) {
+            return null;
+        }
+        var negative = false;
+        if (text[0] === '+' || text[0] === '-') {
+            negative = text[0] === '-';
+            text = text.slice(1);
+        }
+        var exponent = 0;
+        var eIndex = text.search(/[eE]/);
+        if (eIndex !== -1) {
+            exponent = parseInt(text.slice(eIndex + 1), 10);
+            text = text.slice(0, eIndex);
+        }
+        var dot = text.indexOf('.');
+        var digits;
+        var pointPos;
+        if (dot === -1) {
+            digits = text;
+            pointPos = text.length + exponent;
+        } else {
+            digits = text.slice(0, dot) + text.slice(dot + 1);
+            pointPos = dot + exponent;
+        }
+        var lead = 0;
+        while (lead < digits.length - 1 && digits[lead] === '0') {
+            lead += 1;
+            pointPos -= 1;
+        }
+        digits = digits.slice(lead);
+        if (digits === '0') {
+            negative = false;
+        }
+        return { negative: negative, digits: digits, pointPos: pointPos };
+    }
+
+    function normalizeInteger(part) {
+        var index = 0;
+        while (index < part.length - 1 && part[index] === '0') {
+            index += 1;
+        }
+        return part.slice(index) || '0';
+    }
+
+    function formatDecimal(raw, shift, decimals, trimTrailing) {
+        var parsed = parseDecimal(raw);
+        if (!parsed) {
+            return String(raw == null ? '' : raw).trim();
+        }
+        var pos = parsed.pointPos + shift;
+        var intDigits;
+        var fracDigits;
+        if (pos <= 0) {
+            intDigits = '0';
+            fracDigits = '0'.repeat(-pos) + parsed.digits;
+        } else if (pos >= parsed.digits.length) {
+            intDigits = parsed.digits + '0'.repeat(pos - parsed.digits.length);
+            fracDigits = '';
+        } else {
+            intDigits = parsed.digits.slice(0, pos);
+            fracDigits = parsed.digits.slice(pos);
+        }
+        intDigits = normalizeInteger(intDigits);
+        var frac = decimals > 0
+            ? (fracDigits + '0'.repeat(decimals)).slice(0, decimals)
+            : '';
+        var result = decimals > 0 ? intDigits + '.' + frac : intDigits;
+        if (decimals > 0 && trimTrailing) {
+            result = result.replace(/0+$/, '').replace(/\.$/, '');
+        }
+        if (parsed.negative && !/^0(\.0*)?$/.test(result)) {
+            result = '-' + result;
+        }
+        return result;
+    }
+
+    function percentToFraction(raw) {
+        return formatDecimal(raw, -2, 6, true);
+    }
+
+    function formatPercentFixed(value, decimals) {
+        return formatDecimal(value, 2, decimals, false) + '%';
+    }
+
+    function formatPercentRounded(value, decimals) {
+        var truncated = formatDecimal(value, 2, decimals + 1, false);
+        if (decimals < 0) {
+            return truncated + '%';
+        }
+        var negative = truncated.charAt(0) === '-';
+        if (negative) {
+            truncated = truncated.slice(1);
+        }
+        var parts = truncated.split('.');
+        var intPart = parts[0] || '0';
+        var fracPart = parts[1] || '';
+        var roundDigit = fracPart.length > decimals
+            ? parseInt(fracPart.charAt(decimals), 10)
+            : 0;
+        var kept = fracPart.slice(0, decimals);
+        if (roundDigit >= 5) {
+            if (decimals === 0) {
+                intPart = String(parseInt(intPart, 10) + 1);
+            } else {
+                var number = parseInt(kept, 10) || 0;
+                number += 1;
+                var limit = Math.pow(10, decimals);
+                if (number >= limit) {
+                    intPart = String(parseInt(intPart, 10) + 1);
+                    number -= limit;
+                }
+                kept = String(number).padStart(decimals, '0');
+            }
+        }
+        var result = decimals > 0 ? intPart + '.' + kept : intPart;
+        if (negative && !/^0(\.0*)?$/.test(result)) {
+            result = '-' + result;
+        }
+        return result + '%';
+    }
+
+    function cssColor(name, fallback) {
+        var value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        return value || fallback;
+    }
+
+    function hasChartJs() {
+        return typeof window.Chart === 'function';
+    }
+
+    function destroyChart(chart) {
+        if (chart && typeof chart.destroy === 'function') {
+            chart.destroy();
+        }
+        return null;
+    }
+
+    function appendCell(row, text, tagName) {
+        var cell = document.createElement(tagName || 'td');
+        cell.textContent = text;
+        row.appendChild(cell);
+        return cell;
+    }
+
+    function findField(fieldName) {
+        var fields = document.querySelectorAll('[data-api-field]');
+        for (var index = 0; index < fields.length; index += 1) {
+            if (fields[index].getAttribute('data-api-field') === fieldName) {
+                return fields[index];
+            }
+        }
+        return null;
+    }
+
+    function clearAlert() {
+        var alertEl = byId('swr-alert');
+        alertEl.replaceChildren();
+        alertEl.hidden = true;
+    }
+
+    function clearFieldInvalid() {
+        var fields = document.querySelectorAll('[data-api-field]');
+        for (var index = 0; index < fields.length; index += 1) {
+            fields[index].removeAttribute('aria-invalid');
+        }
+    }
+
+    function clearErrors() {
+        clearAlert();
+        clearFieldInvalid();
+    }
+
+    function showErrors(errors) {
+        var alertEl = byId('swr-alert');
+        alertEl.replaceChildren();
+        if (!errors || errors.length === 0) {
+            alertEl.hidden = true;
+            return;
+        }
+        var hasMessage = false;
+        for (var index = 0; index < errors.length; index += 1) {
+            var error = errors[index] || {};
+            var message = error.message ? String(error.message) : 'Request failed.';
+            var field = error.field ? String(error.field) : '';
+            var line = document.createElement('p');
+            if (field) {
+                line.textContent = field + ': ' + message;
+                var input = findField(field);
+                if (input) {
+                    input.setAttribute('aria-invalid', 'true');
+                }
+            } else {
+                line.textContent = message;
+            }
+            alertEl.appendChild(line);
+            hasMessage = true;
+        }
+        alertEl.hidden = !hasMessage;
+    }
+
+    async function extractErrors(response) {
+        var body = null;
+        try {
+            body = await response.json();
+        } catch (error) {
+            body = null;
+        }
+        var detail = body && typeof body === 'object' ? body.detail : null;
+        if (detail && !Array.isArray(detail) && typeof detail === 'object' && detail.error) {
+            var detailMessage = detail.error && detail.error.message
+                ? String(detail.error.message)
+                : 'Request failed (HTTP ' + response.status + ').';
+            return [{ field: '', message: detailMessage }];
+        }
+        if (Array.isArray(detail)) {
+            return detail.map(function (item) {
+                var loc = item && Array.isArray(item.loc) ? item.loc : [];
+                var field = '';
+                for (var index = loc.length - 1; index >= 0; index -= 1) {
+                    var part = String(loc[index]);
+                    if (part !== 'body' && part !== 'query' && part !== 'path') {
+                        field = part;
+                        break;
+                    }
+                }
+                var message = item && item.msg ? String(item.msg) : 'Invalid value';
+                return { field: field, message: message };
+            });
+        }
+        if (typeof detail === 'string') {
+            return [{ field: '', message: detail }];
+        }
+        return [{ field: '', message: 'Request failed (HTTP ' + response.status + ').' }];
+    }
+
+    function hideProgress() {
+        var progress = byId('swr-progress');
+        progress.hidden = true;
+        byId('swr-progress-text').textContent = '';
+        byId('swr-progress-bar-wrap').hidden = true;
+        byId('swr-progress-fill').style.width = '0%';
+        var cancelBtn = byId('swr-cancel');
+        cancelBtn.hidden = true;
+        cancelBtn.disabled = false;
+        cancelBtn.textContent = 'Cancel';
+    }
+
+    function setBusy(active) {
+        byId('swr-submit').disabled = active;
+    }
+
+    function renderState(state) {
+        var progress = byId('swr-progress');
+        var textEl = byId('swr-progress-text');
+        var barWrap = byId('swr-progress-bar-wrap');
+        var barFill = byId('swr-progress-fill');
+        var cancelBtn = byId('swr-cancel');
+        var status = String(state.status || '');
+
+        progress.hidden = false;
+        barWrap.hidden = true;
+        cancelBtn.hidden = true;
+        cancelBtn.disabled = false;
+        cancelBtn.textContent = 'Cancel';
+
+        if (status === 'QUEUED') {
+            textEl.textContent = 'Queued';
+            cancelBtn.hidden = false;
+        } else if (status === 'RUNNING') {
+            if (cancelRequested) {
+                textEl.textContent = 'Cancelling…';
+                cancelBtn.hidden = false;
+                cancelBtn.disabled = true;
+                cancelBtn.textContent = 'Cancelling…';
+            } else if (state.phase === 'solve') {
+                var evaluation = state.evaluations_completed || 0;
+                textEl.textContent = 'Finding the maximum rates (evaluation ' + evaluation + ')';
+                cancelBtn.hidden = false;
+            } else if (state.phase === 'sweep') {
+                var completed = state.sweep_completed || 0;
+                var total = state.sweep_total || 0;
+                textEl.textContent = 'Simulating rates: ' + completed + ' of ' + total;
+                barWrap.hidden = false;
+                barWrap.setAttribute('aria-valuenow', String(completed));
+                barWrap.setAttribute('aria-valuemax', String(total));
+                var width = total > 0 ? Math.max(0, Math.min(100, (completed / total) * 100)) : 0;
+                barFill.style.width = width + '%';
+                cancelBtn.hidden = false;
+            } else {
+                textEl.textContent = 'Running';
+                cancelBtn.hidden = false;
+            }
+        } else if (status === 'CANCELLING') {
+            textEl.textContent = 'Cancelling…';
+            cancelBtn.hidden = false;
+            cancelBtn.disabled = true;
+            cancelBtn.textContent = 'Cancelling…';
+        } else if (status === 'CANCELLED') {
+            textEl.textContent = 'Cancelled';
+        } else if (status === 'COMPLETED') {
+            textEl.textContent = 'Completed';
+        } else if (status === 'FAILED') {
+            textEl.textContent = 'Failed';
+        } else {
+            textEl.textContent = status || 'Unknown state';
+        }
+    }
+
+    function updateUrlJob(jobId) {
+        var url = new URL(window.location.href);
+        url.searchParams.set('job', jobId);
+        window.history.replaceState(null, '', url.toString());
+    }
+
+    function clearResult() {
+        currentResult = null;
+        resultGeneration += 1;
+        distributionGeneration += 1;
+        if (distributionAbort) {
+            distributionAbort.abort();
+            distributionAbort = null;
+        }
+        curveChart = destroyChart(curveChart);
+        histogramChart = destroyChart(histogramChart);
+        byId('swr-depletion-value').textContent = '';
+        byId('swr-preservation-value').textContent = '';
+        byId('swr-depletion-note').textContent = '';
+        byId('swr-preservation-note').textContent = '';
+        byId('swr-curve-tbody').replaceChildren();
+        byId('swr-histogram-tbody').replaceChildren();
+        byId('swr-rate-select').replaceChildren();
+        byId('swr-depletion-probability').textContent = '—';
+        byId('swr-preservation-probability').textContent = '—';
+        byId('swr-p10').textContent = '—';
+        byId('swr-p50').textContent = '—';
+        byId('swr-p90').textContent = '—';
+        byId('swr-result').hidden = true;
+        var notice = byId('swr-chart-notice');
+        notice.hidden = true;
+        notice.textContent = '';
+    }
+
+    function updateChartNotice() {
+        var notice = byId('swr-chart-notice');
+        if (hasChartJs()) {
+            notice.hidden = true;
+            notice.textContent = '';
+        } else {
+            notice.hidden = false;
+            notice.textContent = 'Chart.js could not be loaded. The summary and data tables are still available without the charts.';
+        }
+    }
+
+    function findSolution(result, criterion) {
+        var solutions = result.solutions || [];
+        for (var index = 0; index < solutions.length; index += 1) {
+            if (solutions[index].criterion === criterion) {
+                return solutions[index];
+            }
+        }
+        return null;
+    }
+
+    function renderSolutionCard(solution, targetRate, valueId, noteId) {
+        var valueEl = byId(valueId);
+        var noteEl = byId(noteId);
+        if (!solution) {
+            valueEl.textContent = 'Unavailable';
+            noteEl.textContent = '';
+            return;
+        }
+        if (solution.status === 'none') {
+            var targetPercent = formatDecimal(targetRate, 2, 4, true);
+            valueEl.textContent = 'No rate in the range reaches ' + targetPercent + '%';
+            noteEl.textContent = '';
+            return;
+        }
+        if (solution.withdrawal_rate === null || solution.withdrawal_rate === undefined) {
+            valueEl.textContent = 'Unavailable';
+            noteEl.textContent = '';
+            return;
+        }
+        var maxRate = formatPercentFixed(solution.withdrawal_rate, 2);
+        if (solution.status === 'at_range_maximum') {
+            valueEl.textContent = 'At least ' + maxRate + ' (range maximum)';
+        } else {
+            valueEl.textContent = maxRate;
+        }
+        if (solution.success_rate !== null && solution.success_rate !== undefined) {
+            noteEl.textContent = 'Achieved success rate: ' + formatPercentRounded(solution.success_rate, 1);
+        } else {
+            noteEl.textContent = '';
+        }
+    }
+
+    function renderSummary(result) {
+        renderSolutionCard(
+            findSolution(result, 'depletion'),
+            result.target_success_rate,
+            'swr-depletion-value',
+            'swr-depletion-note'
+        );
+        renderSolutionCard(
+            findSolution(result, 'preservation'),
+            result.target_success_rate,
+            'swr-preservation-value',
+            'swr-preservation-note'
+        );
+    }
+
+    function renderCurveTable(result) {
+        var tbody = byId('swr-curve-tbody');
+        tbody.replaceChildren();
+        var points = result.points || [];
+        for (var index = 0; index < points.length; index += 1) {
+            var point = points[index];
+            var rows = [
+                ['Capital not depleted', point.depletion_success_rate, point.depletion_success_count],
+                ['Capital preserved', point.preservation_success_rate, point.preservation_success_count]
+            ];
+            for (var rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+                var row = document.createElement('tr');
+                appendCell(row, formatPercentRounded(point.withdrawal_rate, 2));
+                appendCell(row, rows[rowIndex][0]);
+                appendCell(row, formatPercentRounded(rows[rowIndex][1], 1));
+                appendCell(row, rows[rowIndex][2] + ' of ' + point.total_cohorts + ' cohorts');
+                tbody.appendChild(row);
+            }
+        }
+    }
+
+    function ratePercentNumber(rate) {
+        return Number(formatDecimal(rate, 2, 4, true));
+    }
+
+    function populateRateSelect(result) {
+        var select = byId('swr-rate-select');
+        select.replaceChildren();
+        var points = result.points || [];
+        for (var index = 0; index < points.length; index += 1) {
+            var option = document.createElement('option');
+            option.value = String(points[index].withdrawal_rate);
+            option.textContent = formatPercentRounded(points[index].withdrawal_rate, 2);
+            select.appendChild(option);
+        }
+        var closest = null;
+        var closestDistance = Infinity;
+        for (var pointIndex = 0; pointIndex < points.length; pointIndex += 1) {
+            var distance = Math.abs(ratePercentNumber(points[pointIndex].withdrawal_rate) - 4);
+            if (distance < closestDistance) {
+                closestDistance = distance;
+                closest = points[pointIndex];
+            }
+        }
+        select.value = closest ? String(closest.withdrawal_rate) : '';
+    }
+
+    function renderCurveChart(chartSpec, result) {
+        if (!hasChartJs()) {
+            curveChart = destroyChart(curveChart);
+            return;
+        }
+        var textMuted = cssColor('--text-muted', '#94a3b8');
+        var gridColor = cssColor('--chart-grid', 'rgba(255,255,255,0.05)');
+        var depletionColor = cssColor('--accent-blue', '#38bdf8');
+        var preservationColor = cssColor('--accent-green', '#22c55e');
+        var targetColor = cssColor('--accent-amber', '#f59e0b');
+        var targetY = Number(formatDecimal(result.target_success_rate, 2, 2, true));
+
+        var datasets = [];
+        var xValues = [];
+        var chartDatasets = chartSpec.datasets || [];
+        for (var index = 0; index < chartDatasets.length; index += 1) {
+            var source = chartDatasets[index];
+            var isMaximum = source.label.indexOf('Maximum rate') === 0;
+            var isPreserved = source.label.indexOf('preserved') !== -1;
+            var color = isPreserved ? preservationColor : depletionColor;
+            var points = [];
+            var sourceData = source.data || [];
+            for (var pointIndex = 0; pointIndex < sourceData.length; pointIndex += 1) {
+                var item = sourceData[pointIndex] || {};
+                points.push({
+                    x: item.x,
+                    y: item.y,
+                    success_count: item.success_count,
+                    total: item.total
+                });
+                if (typeof item.x === 'number') {
+                    xValues.push(item.x);
+                }
+            }
+            var dataset = {
+                label: source.label,
+                data: points,
+                borderColor: color,
+                backgroundColor: color,
+                pointBackgroundColor: color,
+                pointBorderColor: color,
+                pointStyle: isPreserved ? 'rect' : 'circle',
+                fill: false
+            };
+            if (isMaximum) {
+                dataset.showLine = false;
+                dataset.pointRadius = 8;
+                dataset.pointHoverRadius = 10;
+            } else {
+                dataset.borderWidth = 2;
+                dataset.borderDash = isPreserved ? [7, 4] : [];
+                dataset.pointRadius = 3;
+                dataset.pointHoverRadius = 5;
+                dataset.tension = 0;
+            }
+            datasets.push(dataset);
+        }
+
+        if (xValues.length > 0) {
+            var minX = Math.min.apply(null, xValues);
+            var maxX = Math.max.apply(null, xValues);
+            if (minX === maxX) {
+                minX -= 0.25;
+                maxX += 0.25;
+            }
+            datasets.push({
+                label: 'Target success rate',
+                data: [{ x: minX, y: targetY }, { x: maxX, y: targetY }],
+                borderColor: targetColor,
+                backgroundColor: targetColor,
+                borderDash: [5, 5],
+                borderWidth: 1.5,
+                pointRadius: 0,
+                pointHoverRadius: 0,
+                fill: false
+            });
+        }
+
+        curveChart = destroyChart(curveChart);
+        curveChart = new Chart(byId('swr-curve-chart'), {
+            type: 'line',
+            data: {
+                datasets: datasets
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: { mode: 'nearest', intersect: true },
+                onClick: function (event, elements, chart) {
+                    if (!elements || !elements.length) {
+                        return;
+                    }
+                    var activeChart = chart || this;
+                    var element = elements[0];
+                    var activeDataset = activeChart.data.datasets[element.datasetIndex];
+                    if (!activeDataset) {
+                        return;
+                    }
+                    if (activeDataset.label.indexOf('Target') === 0 ||
+                        activeDataset.label.indexOf('Maximum rate') === 0) {
+                        return;
+                    }
+                    var point = activeDataset.data[element.index];
+                    if (!point || typeof point.x !== 'number') {
+                        return;
+                    }
+                    selectClosestRateToPercent(point.x);
+                },
+                plugins: {
+                    legend: {
+                        labels: { color: textMuted }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            title: function (items) {
+                                if (!items || !items.length) {
+                                    return '';
+                                }
+                                var item = items[0];
+                                if (String(item.dataset.label).indexOf('Target') === 0) {
+                                    return String(item.dataset.label);
+                                }
+                                var raw = item.raw || {};
+                                return 'Withdrawal rate: ' + formatDecimal(raw.x, 0, 2, false) + '%';
+                            },
+                            label: function (context) {
+                                var raw = context.raw || {};
+                                if (String(context.dataset.label).indexOf('Target') === 0) {
+                                    return 'Target success rate: ' + formatDecimal(targetY, 0, 2, true) + '%';
+                                }
+                                var lines = [
+                                    context.dataset.label + ': ' + formatDecimal(raw.y, 0, 1, false) + '% success'
+                                ];
+                                if (raw.success_count !== undefined && raw.total !== undefined) {
+                                    lines.push(raw.success_count + ' of ' + raw.total + ' cohorts');
+                                }
+                                return lines;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        type: 'linear',
+                        title: { display: true, text: chartSpec.x_axis_label, color: textMuted },
+                        ticks: {
+                            color: textMuted,
+                            callback: function (value) {
+                                return formatDecimal(value, 0, 2, true) + '%';
+                            }
+                        },
+                        grid: { color: gridColor }
+                    },
+                    y: {
+                        min: 0,
+                        max: 100,
+                        title: { display: true, text: chartSpec.y_axis_label, color: textMuted },
+                        ticks: {
+                            color: textMuted,
+                            stepSize: 20,
+                            callback: function (value) {
+                                return value + '%';
+                            }
+                        },
+                        grid: { color: gridColor }
+                    }
+                }
+            }
+        });
+    }
+
+    function selectClosestRateToPercent(percent) {
+        if (!currentResult) {
+            return;
+        }
+        var points = currentResult.points || [];
+        var closest = null;
+        var closestDistance = Infinity;
+        for (var index = 0; index < points.length; index += 1) {
+            var distance = Math.abs(ratePercentNumber(points[index].withdrawal_rate) - percent);
+            if (distance < closestDistance) {
+                closestDistance = distance;
+                closest = points[index];
+            }
+        }
+        if (!closest) {
+            return;
+        }
+        var select = byId('swr-rate-select');
+        var value = String(closest.withdrawal_rate);
+        if (select.value !== value) {
+            select.value = value;
+            loadDistribution(currentJobId, value);
+        }
+    }
+
+    function formatWealth(value) {
+        if (value === null || value === undefined) {
+            return '—';
+        }
+        var numberValue = Number(value);
+        if (!Number.isFinite(numberValue)) {
+            return '—';
+        }
+        return wealthFormatter.format(numberValue) + ' EUR';
+    }
+
+    function renderDistribution(data) {
+        byId('swr-depletion-probability').textContent = formatPercentRounded(data.depletion_probability, 1);
+        byId('swr-preservation-probability').textContent = formatPercentRounded(data.preservation_probability, 1);
+        var percentiles = data.percentiles || {};
+        byId('swr-p10').textContent = formatWealth(percentiles.p10);
+        byId('swr-p50').textContent = formatWealth(percentiles.p50);
+        byId('swr-p90').textContent = formatWealth(percentiles.p90);
+
+        var chartSpec = data.chart || {};
+        var labels = chartSpec.labels || [];
+        var dataset = (chartSpec.datasets && chartSpec.datasets[0]) || { data: [] };
+        var bins = dataset.data || [];
+
+        var tbody = byId('swr-histogram-tbody');
+        tbody.replaceChildren();
+        var rowCount = Math.max(labels.length, bins.length);
+        for (var index = 0; index < rowCount; index += 1) {
+            var bin = bins[index] || {};
+            var row = document.createElement('tr');
+            appendCell(row, labels[index] !== undefined ? String(labels[index]) : '');
+            appendCell(row, bin.count !== undefined ? String(bin.count) : '');
+            appendCell(row, bin.share !== undefined ? formatPercentRounded(bin.share, 1) : '');
+            tbody.appendChild(row);
+        }
+
+        var canvas = byId('swr-histogram-chart');
+        canvas.setAttribute(
+            'aria-label',
+            'Histogram of terminal wealth at ' + formatPercentRounded(data.withdrawal_rate, 2)
+        );
+
+        if (!hasChartJs()) {
+            histogramChart = destroyChart(histogramChart);
+            return;
+        }
+        histogramChart = destroyChart(histogramChart);
+        var textMuted = cssColor('--text-muted', '#94a3b8');
+        var gridColor = cssColor('--chart-grid', 'rgba(255,255,255,0.05)');
+        var barBorder = cssColor('--accent-blue', '#38bdf8');
+        var barFill = cssColor('--chart-bar-fill', 'rgba(56,189,248,0.5)');
+        histogramChart = new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Cohorts',
+                    data: bins.map(function (bin) { return bin.count; }),
+                    backgroundColor: barFill,
+                    borderColor: barBorder,
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            title: function (items) {
+                                return items && items.length ? 'Bin: ' + items[0].label : '';
+                            },
+                            label: function (context) {
+                                var bin = bins[context.dataIndex] || {};
+                                var lines = [String(context.parsed.y) + ' cohorts'];
+                                if (bin.share !== undefined) {
+                                    lines.push('Share: ' + formatPercentRounded(bin.share, 1));
+                                }
+                                return lines;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: {
+                            color: textMuted,
+                            maxRotation: 60,
+                            autoSkip: true,
+                            maxTicksLimit: 8
+                        },
+                        title: {
+                            display: true,
+                            text: chartSpec.x_axis_label || 'Terminal Wealth (real EUR)',
+                            color: textMuted
+                        }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: gridColor },
+                        ticks: {
+                            color: textMuted,
+                            precision: 0
+                        },
+                        title: {
+                            display: true,
+                            text: chartSpec.y_axis_label || 'Cohorts',
+                            color: textMuted
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    async function loadDistribution(jobId, rate) {
+        if (!jobId || rate === '') {
+            return;
+        }
+        var generation = distributionGeneration + 1;
+        distributionGeneration = generation;
+        if (distributionAbort) {
+            distributionAbort.abort();
+        }
+        var controller = typeof AbortController === 'function' ? new AbortController() : null;
+        distributionAbort = controller;
+        try {
+            var url = '/api/v1/optimize/' + encodeURIComponent(jobId) +
+                '/distribution?withdrawal_rate=' + encodeURIComponent(rate);
+            var response = await fetch(url, controller ? { signal: controller.signal } : undefined);
+            if (generation !== distributionGeneration) {
+                return;
+            }
+            if (!response.ok) {
+                if (response.status === 404) {
+                    handleUnknownJob();
+                    return;
+                }
+                var errors = await extractErrors(response);
+                if (generation !== distributionGeneration) {
+                    return;
+                }
+                showErrors(errors);
+                return;
+            }
+            var data = await response.json();
+            if (generation !== distributionGeneration) {
+                return;
+            }
+            renderDistribution(data);
+        } catch (error) {
+            if (generation !== distributionGeneration) {
+                return;
+            }
+            if (error && error.name === 'AbortError') {
+                return;
+            }
+            clearAlert();
+            showErrors([{ field: '', message: 'Could not load the terminal wealth distribution.' }]);
+        }
+    }
+
+    function renderResult(payload) {
+        currentResult = payload.result;
+        clearAlert();
+        byId('swr-empty').hidden = true;
+        byId('swr-result').hidden = false;
+        updateChartNotice();
+        renderSummary(payload.result);
+        renderCurveTable(payload.result);
+        populateRateSelect(payload.result);
+        renderCurveChart(payload.chart, payload.result);
+        var selectedRate = byId('swr-rate-select').value;
+        if (selectedRate !== '') {
+            loadDistribution(currentJobId, selectedRate);
+        }
+    }
+
+    async function loadResult(jobId) {
+        var token = resultGeneration + 1;
+        resultGeneration = token;
+        try {
+            var response = await fetch('/api/v1/optimize/' + encodeURIComponent(jobId) + '/result');
+            if (token !== resultGeneration || currentJobId !== jobId) {
+                return;
+            }
+            if (response.status === 404) {
+                handleUnknownJob();
+                return;
+            }
+            if (!response.ok) {
+                var errors = await extractErrors(response);
+                if (token !== resultGeneration || currentJobId !== jobId) {
+                    return;
+                }
+                showErrors(errors);
+                return;
+            }
+            var payload = await response.json();
+            if (token !== resultGeneration || currentJobId !== jobId) {
+                return;
+            }
+            renderResult(payload);
+        } catch (error) {
+            if (token !== resultGeneration || currentJobId !== jobId) {
+                return;
+            }
+            clearAlert();
+            showErrors([{ field: '', message: 'Could not load the SWR result from the server.' }]);
+        }
+    }
+
+    function stopPolling() {
+        pollGeneration += 1;
+        if (pollTimer !== null) {
+            clearTimeout(pollTimer);
+            pollTimer = null;
+        }
+    }
+
+    function schedulePoll(jobId, generation) {
+        if (generation !== pollGeneration) {
+            return;
+        }
+        if (pollTimer !== null) {
+            clearTimeout(pollTimer);
+        }
+        pollTimer = setTimeout(function () {
+            pollTimer = null;
+            if (generation !== pollGeneration) {
+                return;
+            }
+            pollOnce(jobId, generation);
+        }, POLL_INTERVAL_MS);
+    }
+
+    function handleUnknownJob() {
+        stopPolling();
+        currentJobId = null;
+        setBusy(false);
+        cancelRequested = false;
+        hideProgress();
+        clearResult();
+        clearAlert();
+        showErrors([{
+            field: '',
+            message: 'This job is not known to the server. Results are kept in memory only until the server restarts.'
+        }]);
+    }
+
+    function handlePollFailure(jobId, generation) {
+        pollFailures += 1;
+        if (pollFailures >= MAX_POLL_FAILURES) {
+            stopPolling();
+            setBusy(false);
+            cancelRequested = false;
+            hideProgress();
+            clearAlert();
+            showErrors([{
+                field: '',
+                message: 'Lost contact with the server while checking the job. Please try again.'
+            }]);
+            return;
+        }
+        schedulePoll(jobId, generation);
+    }
+
+    async function pollOnce(jobId, generation) {
+        if (generation !== pollGeneration) {
+            return;
+        }
+        var response;
+        try {
+            response = await fetch('/api/v1/optimize/' + encodeURIComponent(jobId));
+        } catch (error) {
+            if (generation !== pollGeneration) {
+                return;
+            }
+            handlePollFailure(jobId, generation);
+            return;
+        }
+        if (generation !== pollGeneration) {
+            return;
+        }
+        if (response.status === 404) {
+            handleUnknownJob();
+            return;
+        }
+        if (!response.ok) {
+            handlePollFailure(jobId, generation);
+            return;
+        }
+        var state;
+        try {
+            state = await response.json();
+        } catch (error) {
+            if (generation !== pollGeneration) {
+                return;
+            }
+            handlePollFailure(jobId, generation);
+            return;
+        }
+        if (generation !== pollGeneration) {
+            return;
+        }
+        pollFailures = 0;
+        renderState(state);
+        if (TERMINAL_STATES[state.status]) {
+            handleTerminal(jobId, state);
+            return;
+        }
+        schedulePoll(jobId, generation);
+    }
+
+    function handleTerminal(jobId, state) {
+        stopPolling();
+        cancelRequested = false;
+        if (state.status === 'COMPLETED') {
+            setBusy(false);
+            hideProgress();
+            loadResult(jobId);
+        } else if (state.status === 'FAILED') {
+            setBusy(false);
+            hideProgress();
+            clearResult();
+            clearAlert();
+            showErrors([{
+                field: '',
+                message: state.error_message || 'The optimization failed. See the server log.'
+            }]);
+        } else {
+            setBusy(false);
+            clearResult();
+            renderState(state);
+        }
+    }
+
+    function startPolling(jobId) {
+        stopPolling();
+        var generation = pollGeneration;
+        pollFailures = 0;
+        setBusy(true);
+        pollOnce(jobId, generation);
+    }
+
+    async function requestCancel() {
+        if (!currentJobId) {
+            return;
+        }
+        var jobId = currentJobId;
+        cancelRequested = true;
+        var cancelBtn = byId('swr-cancel');
+        cancelBtn.disabled = true;
+        cancelBtn.textContent = 'Cancelling…';
+        byId('swr-progress').hidden = false;
+        byId('swr-progress-text').textContent = 'Cancelling…';
+        byId('swr-progress-bar-wrap').hidden = true;
+        try {
+            var response = await fetch('/api/v1/optimize/' + encodeURIComponent(jobId) + '/cancel', {
+                method: 'POST'
+            });
+            if (currentJobId !== jobId) {
+                return;
+            }
+            if (response.status === 404) {
+                handleUnknownJob();
+                return;
+            }
+            if (!response.ok) {
+                var errors = await extractErrors(response);
+                if (currentJobId !== jobId) {
+                    return;
+                }
+                cancelRequested = false;
+                showErrors(errors);
+                cancelBtn.disabled = false;
+                cancelBtn.textContent = 'Cancel';
+                return;
+            }
+            var state = await response.json();
+            if (currentJobId !== jobId) {
+                return;
+            }
+            renderState(state);
+            if (TERMINAL_STATES[state.status]) {
+                handleTerminal(jobId, state);
+            }
+        } catch (error) {
+            if (currentJobId !== jobId) {
+                return;
+            }
+            cancelRequested = false;
+            clearAlert();
+            showErrors([{ field: '', message: 'Could not cancel the job. Please try again.' }]);
+            cancelBtn.disabled = false;
+            cancelBtn.textContent = 'Cancel';
+        }
+    }
+
+    function readField(id) {
+        return byId(id).value.trim();
+    }
+
+    function buildPayload() {
+        return {
+            data_dir: readField('data-dir'),
+            equity_allocation: percentToFraction(readField('equity-allocation')),
+            horizon_years: readField('horizon-years'),
+            initial_wealth: readField('initial-wealth'),
+            target_success_rate: percentToFraction(readField('target-success-rate')),
+            rate_min: percentToFraction(readField('rate-min')),
+            rate_max: percentToFraction(readField('rate-max')),
+            rate_step: percentToFraction(readField('rate-step'))
+        };
+    }
+
+    async function handleSubmit(event) {
+        event.preventDefault();
+        if (byId('swr-submit').disabled) {
+            return;
+        }
+        clearErrors();
+        clearResult();
+        hideProgress();
+        cancelRequested = false;
+        setBusy(true);
+        byId('swr-empty').hidden = true;
+        var payload = buildPayload();
+        try {
+            var response = await fetch('/api/v1/optimize', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!response.ok) {
+                var errors = await extractErrors(response);
+                showErrors(errors);
+                setBusy(false);
+                return;
+            }
+            var state = await response.json();
+            currentJobId = state.job_id;
+            updateUrlJob(state.job_id);
+            renderState(state);
+            startPolling(state.job_id);
+        } catch (error) {
+            clearAlert();
+            showErrors([{
+                field: '',
+                message: 'Could not reach the server to start the optimization. Please try again.'
+            }]);
+            setBusy(false);
+        }
+    }
+
+    function init() {
+        byId('swr-form').addEventListener('submit', handleSubmit);
+        byId('swr-cancel').addEventListener('click', requestCancel);
+        byId('swr-rate-select').addEventListener('change', function (event) {
+            if (event.target.value !== '') {
+                loadDistribution(currentJobId, event.target.value);
+            }
+        });
+        var fields = document.querySelectorAll('[data-api-field]');
+        for (var index = 0; index < fields.length; index += 1) {
+            fields[index].addEventListener('input', function (event) {
+                event.target.removeAttribute('aria-invalid');
+            });
+        }
+        clearErrors();
+        clearResult();
+        hideProgress();
+        var params = new URLSearchParams(window.location.search);
+        var jobId = params.get('job');
+        if (jobId) {
+            currentJobId = jobId;
+            setBusy(true);
+            byId('swr-empty').hidden = true;
+            byId('swr-progress').hidden = false;
+            byId('swr-progress-text').textContent = 'Loading job…';
+            startPolling(jobId);
+        } else {
+            byId('swr-empty').hidden = false;
+            setBusy(false);
+        }
+    }
+
+    init();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,119 @@
+"""P12 frontend tests: SWR optimization route, navigation, and form markup."""
+
+from __future__ import annotations
+
+from html.parser import HTMLParser
+
+from fastapi.testclient import TestClient
+
+_EXPECTED_FIELDS: tuple[tuple[str, str, str | None, str], ...] = (
+    ("data-dir", "data_dir", None, "Dataset directory"),
+    ("equity-allocation", "equity_allocation", "100", "Equity allocation (%)"),
+    ("horizon-years", "horizon_years", "30", "Horizon (years)"),
+    ("initial-wealth", "initial_wealth", "1000000", "Initial wealth (EUR)"),
+    ("target-success-rate", "target_success_rate", "95", "Target success rate (%)"),
+    ("rate-min", "rate_min", "3", "Minimum rate (%)"),
+    ("rate-max", "rate_max", "6", "Maximum rate (%)"),
+    ("rate-step", "rate_step", "0.25", "Step rate (%)"),
+)
+
+
+class _FormParser(HTMLParser):
+    """Collect labels and input attributes from rendered HTML."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.labels: dict[str, str] = {}
+        self.inputs: dict[str, dict[str, str]] = {}
+        self._label_for: str | None = None
+        self._label_parts: list[str] = []
+
+    def handle_starttag(
+        self, tag: str, attrs: list[tuple[str, str | None]]
+    ) -> None:
+        attributes = {key: value or "" for key, value in attrs}
+        if tag == "label" and "for" in attributes:
+            self._label_for = attributes["for"]
+            self._label_parts = []
+        elif tag == "input" and "id" in attributes:
+            self.inputs[attributes["id"]] = attributes
+
+    def handle_data(self, data: str) -> None:
+        if self._label_for is not None:
+            self._label_parts.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "label" and self._label_for is not None:
+            self.labels[self._label_for] = " ".join(
+                "".join(self._label_parts).split()
+            )
+            self._label_for = None
+            self._label_parts = []
+
+
+def _parse_form(html: str) -> _FormParser:
+    parser = _FormParser()
+    parser.feed(html)
+    return parser
+
+
+def test_optimize_route_renders_page(client: TestClient) -> None:
+    response = client.get("/optimize")
+    assert response.status_code == 200
+    html = response.text
+    assert "<title>SWR Optimization — FIRE Backtesting Framework</title>" in html
+    assert 'href="/optimize" class="nav-link active"' in html
+    assert 'id="swr-form"' in html
+
+
+def test_nav_link_swr_follows_run(client: TestClient) -> None:
+    response = client.get("/")
+    assert response.status_code == 200
+    html = response.text
+    nav_start = html.index('<nav>')
+    nav_end = html.index("</nav>", nav_start)
+    nav = html[nav_start:nav_end]
+    assert 'href="/optimize"' in nav
+    assert ">SWR</a>" in nav
+    run_index = nav.index('href="/run"')
+    optimize_index = nav.index('href="/optimize"')
+    results_index = nav.index('href="/results"')
+    assert run_index < optimize_index < results_index
+
+
+def test_form_fields_have_labels_and_defaults(client: TestClient) -> None:
+    response = client.get("/optimize")
+    assert response.status_code == 200
+    parsed = _parse_form(response.text)
+    for field_id, api_field, default, label in _EXPECTED_FIELDS:
+        assert field_id in parsed.inputs, f"missing input {field_id}"
+        assert parsed.labels.get(field_id) == label
+        attributes = parsed.inputs[field_id]
+        assert attributes.get("name") == api_field
+        assert attributes.get("data-api-field") == api_field
+        if default is None:
+            assert "value" not in attributes
+        else:
+            assert attributes.get("value") == default
+
+
+def test_form_states_fixed_real_policy_and_duration(client: TestClient) -> None:
+    response = client.get("/optimize")
+    assert "FixedRealWithdrawalPolicy" in response.text
+    assert "about a minute" in response.text
+
+
+def test_accessibility_and_chart_markup(client: TestClient) -> None:
+    response = client.get("/optimize")
+    html = response.text
+    assert 'role="status"' in html
+    assert 'role="alert"' in html
+    assert 'role="img"' in html
+    assert "swr-curve-chart" in html
+    assert "swr-histogram-chart" in html
+    assert 'aria-label="Line chart' in html
+    assert 'aria-label="Histogram' in html
+    assert "<details" in html
+    assert "swr-curve-table" in html
+    assert "swr-histogram-table" in html
+    assert "chart.js@4.4.7" in html

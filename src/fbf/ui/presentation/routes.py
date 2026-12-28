@@ -58,6 +58,15 @@ def run_view(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "run.html", context)
 
 
+@presentation_router.get("/optimize", response_class=HTMLResponse)
+def optimize_view(request: Request) -> HTMLResponse:
+    """Render SWR optimization page."""
+    context = _common_context(
+        request, page_title="SWR Optimization", active_section="optimize"
+    )
+    return templates.TemplateResponse(request, "optimize.html", context)
+
+
 @presentation_router.get("/results", response_class=HTMLResponse)
 def results_view(request: Request) -> HTMLResponse:
     """Render results & visualization page."""
