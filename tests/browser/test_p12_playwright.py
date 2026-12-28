@@ -91,12 +91,81 @@ _CURVE_PRESERVATION_DATA = [
     {"x": 6.0, "y": 47.6417341591, "success_count": 1000, "total": 2099},
 ]
 _CURVE_MAX_POINTS = [
-    {"x": 4.21875, "y": 98.1419723678},
-    {"x": 3.1875, "y": 95.2834683182},
+    {"x": 4.25, "y": 98.1419723678},
+    {"x": 3.25, "y": 95.2834683182},
 ]
 _CURVE_TARGET_DATA = [
     {"x": 3.0, "y": 95.0},
     {"x": 6.0, "y": 95.0},
+]
+_HISTOGRAM_LABELS = [
+    "0–0.055M",
+    "0.055M–0.11M",
+    "0.11M–0.164M",
+    "0.164M–0.219M",
+    "0.219M–0.274M",
+    "0.274M–0.329M",
+    "0.329M–0.384M",
+    "0.384M–0.439M",
+    "0.439M–0.493M",
+    "0.493M–0.548M",
+    "0.548M–0.603M",
+    "0.603M–0.658M",
+    "0.658M–0.713M",
+    "0.713M–0.768M",
+    "0.768M–0.822M",
+    "0.822M–0.877M",
+    "0.877M–0.932M",
+    "0.932M–0.987M",
+    "0.987M–1.042M",
+    "1.042M–1.097M",
+    "≥ 1.097M",
+]
+_HISTOGRAM_COUNTS = [
+    0,
+    20,
+    109,
+    110,
+    110,
+    109,
+    110,
+    110,
+    109,
+    110,
+    110,
+    109,
+    110,
+    110,
+    109,
+    110,
+    110,
+    109,
+    110,
+    110,
+    105,
+]
+_HISTOGRAM_SHARES = [
+    "0.0%",
+    "1.0%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.2%",
+    "5.0%",
 ]
 
 
@@ -583,10 +652,16 @@ def test_full_run_shows_summary_and_charts(
     page.locator("#swr-submit").click()
 
     expect(page).to_have_url(re.compile(r"\?job=[0-9a-f]+"))
-    expect(page.locator("#swr-depletion-value")).to_have_text("4.21%", timeout=10000)
-    expect(page.locator("#swr-preservation-value")).to_have_text("3.18%")
+    expect(page.locator("#swr-depletion-value")).to_have_text("4.25%", timeout=10000)
+    expect(page.locator("#swr-preservation-value")).to_have_text("3.25%")
     expect(page.locator("#swr-depletion-note")).to_contain_text("98.1%")
     expect(page.locator("#swr-preservation-note")).to_contain_text("95.3%")
+    expect(page.locator("#swr-depletion-note")).to_contain_text(
+        "Accurate to 0.1 percentage points"
+    )
+    expect(page.locator("#swr-preservation-note")).to_contain_text(
+        "Accurate to 0.1 percentage points"
+    )
     expect(page.locator("#swr-result")).to_be_visible()
     expect(page.locator("#swr-rate-select")).to_have_value("0.04")
     expect(page.locator("#swr-depletion-probability")).to_have_text(
@@ -663,12 +738,54 @@ def test_full_run_shows_summary_and_charts(
     assert _unexpected_console_errors(errors) == []
 
 
+def test_histogram_labels_counts_and_shares(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    job_id = _create_job("dataset")
+    page.goto(f"{APP_URL}/optimize?job={job_id}")
+    expect(page.locator("#swr-rate-select")).to_have_value("0.04", timeout=10000)
+    expect(page.locator("#swr-depletion-probability")).to_have_text(
+        "1.9%", timeout=10000
+    )
+    _wait_for_nonblank_canvas(page, "#swr-histogram-chart")
+    page.evaluate(
+        """() => {
+            document.querySelectorAll('details').forEach((details) => {
+                details.open = true;
+            });
+        }"""
+    )
+
+    histogram = _chart_payload(page, "#swr-histogram-chart")
+    assert histogram["labels"] == _HISTOGRAM_LABELS
+    assert len(histogram["datasets"]) == 1
+    assert histogram["datasets"][0]["label"] == "Cohorts"
+    assert histogram["datasets"][0]["data"] == _HISTOGRAM_COUNTS
+
+    rows = page.locator("#swr-histogram-tbody tr")
+    assert rows.count() == len(_HISTOGRAM_LABELS)
+    cells = [
+        [cell.strip() for cell in row.locator("td").all_inner_texts()]
+        for row in rows.all()
+    ]
+    expected_rows = [
+        [label, str(count), share]
+        for label, count, share in zip(
+            _HISTOGRAM_LABELS,
+            _HISTOGRAM_COUNTS,
+            _HISTOGRAM_SHARES,
+            strict=True,
+        )
+    ]
+    assert cells == expected_rows
+
+
 def test_changing_rate_updates_histogram(
     page: Page, app_server: SimpleNamespace
 ) -> None:
     job_id = _create_job("dataset")
     page.goto(f"{APP_URL}/optimize?job={job_id}")
-    expect(page.locator("#swr-depletion-value")).to_have_text("4.21%", timeout=10000)
+    expect(page.locator("#swr-depletion-value")).to_have_text("4.25%", timeout=10000)
     select = page.locator("#swr-rate-select")
     expect(select).to_have_value("0.04")
     expect(page.locator("#swr-depletion-probability")).to_have_text("1.9%", timeout=10000)
@@ -849,6 +966,33 @@ def test_422_and_data_dir_errors(page: Page, app_server: SimpleNamespace) -> Non
     expect(page.locator("#swr-result")).to_be_hidden()
 
 
+def test_percent_validation_messages_use_percent_digits(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    page.goto(f"{APP_URL}/optimize")
+    alert = page.locator("#swr-alert")
+    equity = page.locator("#equity-allocation")
+
+    equity.fill("1000")
+    page.locator("#swr-submit").click()
+    expect(alert).to_contain_text(
+        "Equity allocation (%): must have at most 3 digits before the decimal point"
+    )
+    expect(equity).to_have_attribute("aria-invalid", "true")
+    assert (
+        "must have at most 3 digits before the decimal point"
+        in _described_text(page, equity)
+    )
+
+    equity.fill("0.000001")
+    page.locator("#swr-submit").click()
+    expect(alert).to_contain_text(
+        "Equity allocation (%): must have at most 5 digits"
+    )
+    expect(equity).to_have_attribute("aria-invalid", "true")
+    assert "must have at most 5 digits" in _described_text(page, equity)
+
+
 def test_client_side_number_message(
     page: Page, app_server: SimpleNamespace
 ) -> None:
@@ -951,7 +1095,7 @@ def test_page_with_cdn_blocked(page: Page, app_server: SimpleNamespace) -> None:
     errors = _track_console_errors(page)
     job_id = _create_job("dataset")
     page.goto(f"{APP_URL}/optimize?job={job_id}")
-    expect(page.locator("#swr-depletion-value")).to_have_text("4.21%", timeout=10000)
+    expect(page.locator("#swr-depletion-value")).to_have_text("4.25%", timeout=10000)
     expect(page.locator("#swr-depletion-probability")).to_have_text("1.9%", timeout=10000)
     expect(page.locator("#swr-chart-notice")).to_have_text(
         "Chart.js could not be loaded. The summary and data tables are still "
@@ -1096,7 +1240,7 @@ def test_cancel_409_polls_final_state(
         page.route(cancel_pattern, _cancel_409)
         page.locator("#swr-cancel").click()
         expect(page.locator("#swr-alert")).to_be_hidden(timeout=10000)
-        expect(page.locator("#swr-depletion-value")).to_have_text("4.21%", timeout=10000)
+        expect(page.locator("#swr-depletion-value")).to_have_text("4.25%", timeout=10000)
         assert handled == [job_id]
         assert _unexpected_console_errors(errors, ("status of 409",)) == []
     finally:
@@ -1189,11 +1333,11 @@ def test_reload_resumes_from_url_and_active_polling(
 ) -> None:
     job_id = _create_job("dataset")
     page.goto(f"{APP_URL}/optimize?job={job_id}")
-    expect(page.locator("#swr-depletion-value")).to_have_text("4.21%", timeout=10000)
+    expect(page.locator("#swr-depletion-value")).to_have_text("4.25%", timeout=10000)
     assert f"job={job_id}" in page.url
 
     page.reload()
-    expect(page.locator("#swr-depletion-value")).to_have_text("4.21%", timeout=10000)
+    expect(page.locator("#swr-depletion-value")).to_have_text("4.25%", timeout=10000)
     expect(page.locator("#swr-result")).to_be_visible()
 
     _RELEASE_BLOCKING.clear()
@@ -1206,7 +1350,7 @@ def test_reload_resumes_from_url_and_active_polling(
             "Simulating rates:", timeout=10000
         )
         _RELEASE_BLOCKING.set()
-        expect(page.locator("#swr-depletion-value")).to_have_text("4.21%", timeout=10000)
+        expect(page.locator("#swr-depletion-value")).to_have_text("4.25%", timeout=10000)
     finally:
         _RELEASE_BLOCKING.set()
 
@@ -1251,7 +1395,7 @@ def test_no_horizontal_overflow(page: Page, app_server: SimpleNamespace) -> None
     page.set_viewport_size({"width": 375, "height": 800})
     try:
         page.goto(f"{APP_URL}/optimize?job={job_id}")
-        expect(page.locator("#swr-depletion-value")).to_have_text("4.21%", timeout=10000)
+        expect(page.locator("#swr-depletion-value")).to_have_text("4.25%", timeout=10000)
         _wait_for_nonblank_canvas(page, "#swr-curve-chart")
         _wait_for_nonblank_canvas(page, "#swr-histogram-chart")
         page.evaluate(
@@ -1311,7 +1455,7 @@ def test_no_console_errors(page: Page, app_server: SimpleNamespace) -> None:
     job_id = _create_job("dataset")
     errors = _track_console_errors(page)
     page.goto(f"{APP_URL}/optimize?job={job_id}")
-    expect(page.locator("#swr-depletion-value")).to_have_text("4.21%", timeout=10000)
+    expect(page.locator("#swr-depletion-value")).to_have_text("4.25%", timeout=10000)
     _wait_for_nonblank_canvas(page, "#swr-curve-chart")
     _wait_for_nonblank_canvas(page, "#swr-histogram-chart")
     page.locator("#swr-rate-select").select_option("0.03")

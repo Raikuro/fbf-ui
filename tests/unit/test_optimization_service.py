@@ -422,6 +422,194 @@ def test_solution_none(
         assert solution.success_rate is None
 
 
+@pytest.mark.parametrize(
+    ("criterion", "case", "expected_domain"),
+    [
+        (
+            SwrCriterion.DEPLETION,
+            "middle",
+            (Decimal("0.04"), Decimal("0.05")),
+        ),
+        (
+            SwrCriterion.DEPLETION,
+            "highest",
+            (Decimal("0.05"), Decimal("0.06")),
+        ),
+        (
+            SwrCriterion.DEPLETION,
+            "none",
+            (Decimal("0.03"), Decimal("0.06")),
+        ),
+        (
+            SwrCriterion.PRESERVATION,
+            "middle",
+            (Decimal("0.04"), Decimal("0.05")),
+        ),
+        (
+            SwrCriterion.PRESERVATION,
+            "highest",
+            (Decimal("0.05"), Decimal("0.06")),
+        ),
+        (
+            SwrCriterion.PRESERVATION,
+            "none",
+            (Decimal("0.03"), Decimal("0.06")),
+        ),
+    ],
+)
+def test_solver_domain_brackets_highest_qualifying_grid_rate(
+    service: OptimizationService,
+    monkeypatch: pytest.MonkeyPatch,
+    criterion: SwrCriterion,
+    case: str,
+    expected_domain: tuple[Decimal, Decimal],
+) -> None:
+    domains: list[tuple[Decimal, Decimal]] = []
+
+    def fake(
+        request: SwrCurveRequest,
+        data_dir: str,
+        run_criterion: SwrCriterion,
+        rate: Decimal,
+    ) -> _SimulationOutcome:
+        if run_criterion is not criterion:
+            return _outcome(0)
+        if case == "highest":
+            return _outcome(10)
+        if case == "none":
+            return _outcome(0)
+        return _outcome(10 if rate <= Decimal("0.04") else 0)
+
+    real_solver = opt.optimize_study_swr
+
+    def observing_solver(evaluator: Any, **kwargs: Any) -> Any:
+        domains.append((kwargs["domain_min"], kwargs["domain_max"]))
+        return real_solver(evaluator, **kwargs)
+
+    monkeypatch.setattr(opt, "optimize_study_swr", observing_solver)
+    request = _request(
+        rate_min=Decimal("0.03"),
+        rate_max=Decimal("0.06"),
+        rate_step=Decimal("0.01"),
+        target_success_rate=Decimal("0.5"),
+        precision=Decimal("0.001"),
+    )
+    job_id, final = _submit_and_wait(service, monkeypatch, request, fake)
+    result = service.get_result(job_id)
+
+    assert final.status == ExecutionStatus.COMPLETED
+    assert result is not None
+    criterion_index = 0 if criterion is SwrCriterion.DEPLETION else 1
+    assert domains[criterion_index] == expected_domain
+    solution = next(
+        item for item in result.solutions if item.criterion is criterion
+    )
+    if case == "none":
+        assert solution.status == "none"
+        assert solution.withdrawal_rate is None
+        return
+    assert solution.withdrawal_rate is not None
+    highest_qualifying = (
+        Decimal("0.06") if case == "highest" else Decimal("0.04")
+    )
+    assert solution.withdrawal_rate >= float(highest_qualifying)
+    if case == "highest":
+        assert solution.status == "at_range_maximum"
+        assert solution.withdrawal_rate == float(Decimal("0.06"))
+    else:
+        assert solution.status == "found"
+
+
+@pytest.mark.parametrize(
+    "criterion", [SwrCriterion.DEPLETION, SwrCriterion.PRESERVATION]
+)
+def test_exact_target_counts_as_reaching(
+    service: OptimizationService,
+    monkeypatch: pytest.MonkeyPatch,
+    criterion: SwrCriterion,
+) -> None:
+    domains: list[tuple[Decimal, Decimal]] = []
+
+    def fake(
+        request: SwrCurveRequest,
+        data_dir: str,
+        run_criterion: SwrCriterion,
+        rate: Decimal,
+    ) -> _SimulationOutcome:
+        if run_criterion is not criterion:
+            return _outcome(0)
+        if rate <= Decimal("0.04"):
+            return _outcome(19, 20)
+        return _outcome(18, 20)
+
+    real_solver = opt.optimize_study_swr
+
+    def observing_solver(evaluator: Any, **kwargs: Any) -> Any:
+        domains.append((kwargs["domain_min"], kwargs["domain_max"]))
+        return real_solver(evaluator, **kwargs)
+
+    monkeypatch.setattr(opt, "optimize_study_swr", observing_solver)
+    request = _request(
+        rate_min=Decimal("0.03"),
+        rate_max=Decimal("0.06"),
+        rate_step=Decimal("0.01"),
+        target_success_rate=Decimal("0.95"),
+        precision=Decimal("0.001"),
+    )
+    job_id, final = _submit_and_wait(service, monkeypatch, request, fake)
+    result = service.get_result(job_id)
+
+    assert final.status == ExecutionStatus.COMPLETED
+    assert result is not None
+    criterion_index = 0 if criterion is SwrCriterion.DEPLETION else 1
+    assert domains[criterion_index] == (Decimal("0.04"), Decimal("0.05"))
+    solution = next(
+        item for item in result.solutions if item.criterion is criterion
+    )
+    assert solution.status == "found"
+    assert solution.withdrawal_rate is not None
+    assert solution.withdrawal_rate >= 0.04
+    assert solution.success_rate == 0.95
+
+
+def test_solver_endpoints_are_served_from_cache(
+    service: OptimizationService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[SwrCriterion, Decimal]] = []
+
+    def fake(
+        request: SwrCurveRequest,
+        data_dir: str,
+        criterion: SwrCriterion,
+        rate: Decimal,
+    ) -> _SimulationOutcome:
+        calls.append((criterion, rate))
+        return _outcome(10 if rate <= Decimal("0.04") else 0)
+
+    real_solver = opt.optimize_study_swr
+
+    def observing_solver(evaluator: Any, **kwargs: Any) -> Any:
+        before = len(calls)
+        evaluator.evaluate(kwargs["domain_min"])
+        evaluator.evaluate(kwargs["domain_max"])
+        assert len(calls) == before
+        return real_solver(evaluator, **kwargs)
+
+    monkeypatch.setattr(opt, "optimize_study_swr", observing_solver)
+    request = _request(
+        rate_min=Decimal("0.03"),
+        rate_max=Decimal("0.06"),
+        rate_step=Decimal("0.01"),
+        target_success_rate=Decimal("0.5"),
+        precision=Decimal("0.001"),
+    )
+    job_id, final = _submit_and_wait(service, monkeypatch, request, fake)
+
+    assert final.status == ExecutionStatus.COMPLETED
+    assert service.get_result(job_id) is not None
+
+
 def test_cache_reuses_sweep_endpoints(
     service: OptimizationService,
     monkeypatch: pytest.MonkeyPatch,

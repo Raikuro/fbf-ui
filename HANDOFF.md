@@ -4,6 +4,21 @@ Where things stand, newest entry first. The coordinator updates this file at the
 end of each block and always before stopping. The entry format is in
 `../superagente-web/docs/TEMPLATES.md`.
 
+## 2026-12-28: P12 complete
+
+- **Done:** P12, the SWR and capital preservation charts at `/optimize` (D011,
+  [improvement 002](improvements/002-p12-swr-and-preservation-charts.md)).
+  `fbf-core` did not change.
+- **In progress:** nothing.
+- **Waiting for the owner:** a look at `/optimize` in real use; approval of
+  [improvement 003](improvements/003-run-api-data-dir-errors.md) (`/api/v1/run`
+  exposes server paths in errors) and of P13.
+- **Environment notes:** a default run takes about 70 s. Datasets must be under
+  the directory where the server starts, so start it from the folder that
+  contains `fbf-core` to use `fbf-core/data/inputs/ern`. Codex's sandbox cannot
+  run the API or browser tests, so the coordinator runs them.
+- **Next step:** P13 in [`docs/ROADMAP.md`](docs/ROADMAP.md), once approved.
+
 ## 2026-12-28: general instructions moved out
 
 - **Done:** the workflow, templates, and agent CLI guide now live only in the

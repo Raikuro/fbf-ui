@@ -91,7 +91,7 @@
 
         <div class="card">
             <h2 class="card-title">SWR Sensitivity</h2>
-            <div class="swr-chart-container">
+            <div class="swr-chart-container swr-curve-container">
                 <canvas id="swr-curve-chart" role="img" aria-label="Line chart of success rate versus withdrawal rate for capital depletion and preservation"></canvas>
             </div>
             <details class="swr-details">
@@ -647,10 +647,23 @@
             }
             message = 'must have at most ' + places + ' decimal place' + (places === 1 ? '' : 's');
         } else if (type === 'decimal_max_digits') {
-            message = 'must have at most ' + ctx.max_digits + ' digits';
+            var maxDigits = Number(ctx.max_digits);
+            if (!Number.isFinite(maxDigits)) {
+                maxDigits = isPercent ? 5 : 15;
+            } else if (isPercent) {
+                maxDigits = Math.max(0, maxDigits - 2);
+            }
+            message = 'must have at most ' + maxDigits + ' digit' +
+                (maxDigits === 1 ? '' : 's');
         } else if (type === 'decimal_whole_digits') {
-            message = 'must have at most ' + ctx.whole_digits + ' digit' +
-                (Number(ctx.whole_digits) === 1 ? '' : 's') + ' before the decimal point';
+            var wholeDigits = Number(ctx.whole_digits);
+            if (!Number.isFinite(wholeDigits)) {
+                wholeDigits = 0;
+            } else if (isPercent) {
+                wholeDigits += 2;
+            }
+            message = 'must have at most ' + wholeDigits + ' digit' +
+                (wholeDigits === 1 ? '' : 's') + ' before the decimal point';
         } else if (type === 'int_parsing') {
             message = 'must be a whole number';
         } else if (type === 'decimal_parsing' || type === 'float_parsing') {
@@ -851,7 +864,14 @@
         return null;
     }
 
-    function renderSolutionCard(solution, targetRate, valueId, noteId) {
+    function formatPrecisionPoints(precision) {
+        if (numericText(precision) === null) {
+            return '—';
+        }
+        return formatDecimal(precision, 2, 4, true);
+    }
+
+    function renderSolutionCard(solution, targetRate, precision, valueId, noteId) {
         var valueEl = byId(valueId);
         var noteEl = byId(noteId);
         if (!solution) {
@@ -876,23 +896,29 @@
         } else {
             valueEl.textContent = maxRate;
         }
+        var notes = [];
         if (solution.success_rate !== null && solution.success_rate !== undefined) {
-            noteEl.textContent = 'Achieved success rate: ' + formatPercentRounded(solution.success_rate, 1);
-        } else {
-            noteEl.textContent = '';
+            notes.push('Achieved success rate: ' + formatPercentRounded(solution.success_rate, 1));
         }
+        var accuracy = formatPrecisionPoints(precision);
+        if (solution.status === 'found' && accuracy !== '—') {
+            notes.push('Accurate to ' + accuracy + ' percentage points');
+        }
+        noteEl.textContent = notes.join('. ');
     }
 
     function renderSummary(result) {
         renderSolutionCard(
             findSolution(result, 'depletion'),
             result.target_success_rate,
+            result.precision,
             'swr-depletion-value',
             'swr-depletion-note'
         );
         renderSolutionCard(
             findSolution(result, 'preservation'),
             result.target_success_rate,
+            result.precision,
             'swr-preservation-value',
             'swr-preservation-note'
         );
@@ -987,7 +1013,8 @@
                 pointBackgroundColor: color,
                 pointBorderColor: color,
                 pointStyle: isPreserved ? 'rect' : 'circle',
-                fill: false
+                fill: false,
+                clip: false
             };
             if (isMaximum) {
                 dataset.showLine = false;
@@ -1058,7 +1085,8 @@
                 },
                 plugins: {
                     legend: {
-                        labels: { color: textMuted }
+                        position: 'bottom',
+                        labels: { color: textMuted, usePointStyle: true, boxHeight: 7 }
                     },
                     tooltip: {
                         callbacks: {

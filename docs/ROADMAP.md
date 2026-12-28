@@ -11,8 +11,8 @@ The owner decides which version each pending phase or
 
 | Version | Contents | Status |
 |---|---|---|
-| 0.1 | Current development version (`0.1.0.dev0`); P0 to P11; not published | in progress |
-| Unassigned | P12 to P15 | proposed |
+| 0.1 | Current development version (`0.1.0.dev0`); P0 to P12; not published | in progress |
+| Unassigned | P13 to P15 | proposed |
 
 ---
 
@@ -73,8 +73,10 @@ The owner decides which version each pending phase or
 - SQL-side `json_extract()` parameter resolution (5.3× faster than full-scan approach).
 - Full Playwright browser verification (24/24 tests passing).
 
-### P12 — Safe Withdrawal Rate (SWR) & Capital Preservation Charts
-- SWR curve generator calling `optimize_study_swr` and rendering interactive SWR curves.
+### P12 — Safe Withdrawal Rate (SWR) & Capital Preservation Charts (COMPLETE)
+- Page `/optimize` and API `/api/v1/optimize`: background job with progress and cancellation.
+- SWR curve for two criteria, capital not depleted and capital preserved, with the maximum rate of each from `optimize_study_swr` (D011).
+- Terminal wealth histogram with P10, P50 and P90 for a selected rate.
 
 ### P13 — Multi-Strategy Comparator
 - Side-by-side strategy comparator for multiple persisted database experiments.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from html.parser import HTMLParser
 
 from fastapi.testclient import TestClient
@@ -119,8 +120,8 @@ def test_accessibility_and_chart_markup(client: TestClient) -> None:
     assert "swr-histogram-chart" in html
     assert 'aria-label="Line chart' in html
     assert 'aria-label="Histogram' in html
-    assert html.count('class="swr-chart-container"') == 2
-    assert 'class="swr-chart-container" hidden' not in html
+    assert html.count('class="swr-chart-container') == 2
+    assert re.search(r'class="swr-chart-container[^>]* hidden', html) is None
     assert html.count('<details class="swr-details">') == 2
     assert '<details class="swr-details" open>' not in html
     assert "swr-curve-table" in html

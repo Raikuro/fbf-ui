@@ -538,10 +538,11 @@ class OptimizationService:
         for criterion in criteria:
             self._raise_if_cancelled(record)
             evaluator = _CriterionEvaluator(self, job_id, record, criterion)
+            domain_min, domain_max = _solver_domain(record, criterion)
             solver_outcome = optimize_study_swr(
                 evaluator,
-                domain_min=request.rate_min,
-                domain_max=request.rate_max,
+                domain_min=domain_min,
+                domain_max=domain_max,
                 precision=request.precision,
             )
             self._raise_if_cancelled(record)
@@ -745,6 +746,29 @@ class OptimizationService:
                 record.terminal_wealth.clear()
 
 
+def _reaches_target(outcome: _SimulationOutcome, target: Decimal) -> bool:
+    """Return whether an outcome meets the target using exact fractions."""
+    return Fraction(outcome.success_count, outcome.total_cohorts) >= Fraction(target)
+
+
+def _solver_domain(
+    record: _JobRecord, criterion: SwrCriterion
+) -> tuple[Decimal, Decimal]:
+    """Narrow the solver to the bracket around the highest qualifying grid rate."""
+    grid = record.grid
+    target = record.request.target_success_rate
+    highest_qualifying: int | None = None
+    for index, rate in enumerate(grid):
+        outcome = record.cache[(criterion, rate)]
+        if _reaches_target(outcome, target):
+            highest_qualifying = index
+    if highest_qualifying is None:
+        return record.request.rate_min, record.request.rate_max
+    if highest_qualifying == len(grid) - 1:
+        return grid[-2], grid[-1]
+    return grid[highest_qualifying], grid[highest_qualifying + 1]
+
+
 class _CriterionEvaluator:
     """Bridge between the service cache and Core's SWR solver protocol."""
 
@@ -764,8 +788,9 @@ class _CriterionEvaluator:
         outcome = self._service._evaluate_outcome(
             self._job_id, self._record, self._criterion, candidate
         )
-        target = Fraction(self._record.request.target_success_rate)
-        success = Fraction(outcome.success_count, outcome.total_cohorts) >= target
+        success = _reaches_target(
+            outcome, self._record.request.target_success_rate
+        )
         return EvaluationOutcome(
             success=success,
             provenance={_DEPLETION_CRITERION_PROVENANCE_KEY: self._criterion.value},

@@ -247,9 +247,10 @@ rate. Core's `optimize_study_swr` needs an evaluator supplied by the caller.
 
 **Decision:** The UI evaluator counts only Core's `statistics.success`. Capital
 preservation is a second run with `final_value_target` set to 1; Core judges
-whether final real wealth is at least initial wealth. The curve range is also
-the solver's search range. Support `FixedRealWithdrawalPolicy`, one allocation,
-one horizon, and at most 31 rates. Evaluations run in one background worker and
+whether final real wealth is at least initial wealth. Core's solver searches
+only between the highest curve rate that reaches the target and the next one, so
+the maximum never contradicts the curve. Support `FixedRealWithdrawalPolicy`, one
+allocation, one horizon, and at most 31 rates. Evaluations run in one background worker and
 are shared between the curve and solver. Results stay in memory, keeping the
 last 20 jobs until the server restarts.
 

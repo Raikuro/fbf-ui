@@ -428,3 +428,10 @@ footer {
         height: 260px;
     }
 }
+
+/* The curve's legend wraps into several rows on narrow screens. */
+@media (max-width: 640px) {
+    .swr-curve-container {
+        height: 380px;
+    }
+}
