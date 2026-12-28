@@ -22,6 +22,7 @@ existing links still work.
 | D008 | [D008. Delegate Implementation to Free-Tier Agent CLIs](#d008-delegate-implementation-to-free-tier-agent-clis) |
 | D009 | [D009. Run CI Only for Releases and Use Development Versions](#d009-run-ci-only-for-releases-and-use-development-versions) |
 | D010 | [D010. Reference the General Instructions from a Separate Repository](#d010-reference-the-general-instructions-from-a-separate-repository) |
+| D011 | [D011. Judge SWR and Capital Preservation with Core's Verdicts](#d011-judge-swr-and-capital-preservation-with-cores-verdicts) |
 
 ---
 
@@ -236,3 +237,34 @@ its own. The reference is not pinned: a change there applies to every project at
 once.
 
 **Tests:** None. This decision changes process, not product behaviour.
+
+---
+
+## D011. Judge SWR and Capital Preservation with Core's Verdicts
+
+**Context:** P12 needs success rates per withdrawal rate and a maximum safe
+rate. Core's `optimize_study_swr` needs an evaluator supplied by the caller.
+
+**Decision:** The UI evaluator counts only Core's `statistics.success`. Capital
+preservation is a second run with `final_value_target` set to 1; Core judges
+whether final real wealth is at least initial wealth. The curve range is also
+the solver's search range. Support `FixedRealWithdrawalPolicy`, one allocation,
+one horizon, and at most 31 rates. Evaluations run in one background worker and
+are shared between the curve and solver. Results stay in memory, keeping the
+last 20 jobs until the server restarts.
+
+**Alternatives rejected:** Comparing final wealth with initial wealth in the UI
+duplicates financial logic. `ConstantWithdrawalPolicy` withdraws a share of the
+current balance; in the ERN data, 100% equity and 30 years, it never depleted
+even at 6%, so its curve would mislead. SQLite storage was rejected because Core
+has no schema for curves. Adding preservation to stored results was rejected
+because aggregation belongs in Core.
+
+**Consequences and limits:** A default run takes about a minute. Cancellation
+waits for the evaluation in progress, about 2 seconds. The maximum rate is
+accurate to the requested precision, 0.1 percentage points by default.
+
+**Tests:** `tests/integration/test_p12_ern_swr.py` (ERN figures: at 4%, 2060 of
+2099 cohorts not depleted and 1778 preserved),
+`tests/unit/test_optimization_service.py`, `tests/unit/test_optimize_api.py`,
+`tests/browser/test_p12_playwright.py`.

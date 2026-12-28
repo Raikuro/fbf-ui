@@ -27,15 +27,17 @@ Visualizes backtest performance across starting calendar cohorts (e.g. 1871–20
 ## 2. Safe Withdrawal Rate (SWR) Sensitivity Curve
 
 ### Description
-Displays maximum sustainable safe withdrawal rate vs failure probability or retirement duration.
+Shows depletion and capital preservation success rates on one curve, with the
+maximum-rate point for each criterion.
 
 ### Requirements Specification
 - **Required Raw Data**: `StudyPlanResult` or `optimize_study_swr` output grid.
-- **Derived Metrics**: Max SWR (%), Failure Rate (%), Capital Preservation Rate (%).
+- **Derived Metrics**: Depletion and capital preservation success rates, plus
+  the maximum safe withdrawal rate for each criterion.
 - **Axes**:
   - **X-axis**: Withdrawal Rate (% per annum, e.g. 3.0% to 6.0% in 0.1% steps).
-  - **Y-axis**: Success Rate (%) or Terminal Wealth Percentile.
-- **Units**: Percentage (%).
+  - **Y-axis**: Success Rate (%).
+- **Units**: Withdrawal rate and success probability, both in percentage (%).
 - **Execution**: SWR optimization solver (`optimize_study_swr`).
 - **Core Availability**: Fully supported in `fbf-core` via `optimize_study_swr`.
 
@@ -44,15 +46,18 @@ Displays maximum sustainable safe withdrawal rate vs failure probability or reti
 ## 3. Capital Preservation & Depletion Distribution
 
 ### Description
-Histogram and boxplot showing final wealth distribution across historical cohorts for a specific withdrawal policy.
+Histogram showing terminal wealth across historical cohorts for a selected
+withdrawal rate. It replaces the boxplot.
 
 ### Requirements Specification
 - **Required Raw Data**: Cohort terminal wealth list ($W_{final}$).
-- **Derived Metrics**: P10, P25, P50 (median), P75, P90 terminal wealth, Probability of Capital Depletion ($W_{final} = 0$), Probability of Real Capital Preservation ($W_{final} \ge W_{initial}$).
+- **Derived Metrics**: P10, P50, and P90 terminal wealth, depletion and
+  preservation probabilities from Core's verdicts.
 - **Axes**:
-  - **X-axis**: Terminal Wealth Bins (Real USD).
+  - **X-axis**: 20 equal terminal-wealth bins up to P95 and one open-ended bin
+    (real EUR).
   - **Y-axis**: Cohort Frequency / Percentage.
-- **Units**: Real USD ($).
+- **Units**: Real EUR.
 - **Core Availability**: Supported in `fbf-core` `ResearchExecutionResult`.
 
 ---
