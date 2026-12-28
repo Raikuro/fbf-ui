@@ -64,7 +64,8 @@ For architectural decision rationale, see [docs/DECISIONS.md](./docs/DECISIONS.m
                              │ DTOs / Service calls
 ┌────────────────────────────▼────────────────────────────┐
 │             Application Orchestration Layer             │
-│   (StudyService, ExecutionService, PersistenceService)  │
+│   (StudyService, ExecutionService, OptimizationService, │
+│    PersistenceService)                                  │
 └──────────────┬───────────────────────────┬──────────────┘
                │                           │
 ┌──────────────▼──────────────┐ ┌──────────▼──────────────┐
@@ -86,8 +87,9 @@ For architectural decision rationale, see [docs/DECISIONS.md](./docs/DECISIONS.m
 
 ### 2.2 Application Orchestration Services
 * `StudyService`: Orchestrates YAML parsing (via `load_yaml`), configuration adaptation, and study plan validation (`build_study_plan`).
-* `ExecutionService`: Coordinates dry runs, study plan execution (`execute_study_plan`), and SWR optimization (`optimize_study_swr`). Manages progress state machine:
+* `ExecutionService`: Coordinates dry runs and study plan execution (`execute_study_plan`). Manages progress state machine:
   `IDLE` → `VALIDATING` → `READY` → `RUNNING` → (`COMPLETED` | `FAILED` | `CANCELLED`).
+* `OptimizationService`: Runs SWR curves and calls Core's `optimize_study_swr` for maximum safe rates. Shares evaluations between the curve and solver.
 * `PersistenceService`: Manages SQLite repository interactions through `fbf.core.persistence` interfaces (`create_study_repository`).
 
 ### 2.3 Visualization Architecture (ADR 005)
