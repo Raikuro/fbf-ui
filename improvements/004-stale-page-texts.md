@@ -1,6 +1,6 @@
 # 004 - Pages Announce Finished Features as Future
 
-- **Status:** proposed
+- **Status:** approved
 - **Version:** unassigned
 - **Priority:** medium
 - **Created:** 2026-12-28

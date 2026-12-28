@@ -7,8 +7,8 @@ always before stopping. It holds one current state, not a log: Git keeps earlier
   with rules against unbounded growth (`AGENTS.md`, Documentation). No product code
   changed. The last completed phase is P12, the charts at `/optimize` (D011).
 - **In progress:** nothing.
-- **Waiting for the owner:** a look at `/optimize` in real use; approval of the open
-  [improvements](improvements/README.md) and of P13.
+- **Waiting for the owner:** a look at `/optimize` in real use, and approval of P13. Every open
+  card is approved.
 - **Next step:** follow the order of work of the three repositories in
   `../fbf-core/docs/ROADMAP.md`. P13 and P14 wait until
   [007](improvements/007-api-client.md) is done, so that they use the new API.

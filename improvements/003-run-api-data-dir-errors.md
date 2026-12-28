@@ -1,6 +1,6 @@
 # 003 - Run API Data Directory Errors
 
-- **Status:** proposed
+- **Status:** approved
 - **Version:** unassigned
 - **Priority:** medium
 - **Created:** 2026-12-28

@@ -1,6 +1,6 @@
 # 005 - Chart Transformers That No Page Uses
 
-- **Status:** proposed
+- **Status:** approved
 - **Version:** unassigned
 - **Priority:** low
 - **Created:** 2026-12-28
