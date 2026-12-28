@@ -10,7 +10,7 @@
 
 `/api/v1/run` and other users of `StudyService.resolve_data_dir` return the
 server's absolute path in "not found" and "not a directory" errors. A `data_dir`
-with a NUL byte or an over-long segment returns 500. The P12 review found this;
+with a NUL byte returns 500. The P12 review found this;
 P12 fixed it only for `/api/v1/optimize`, in `src/fbf/ui/api/errors.py`.
 
 ## Proposal
@@ -28,5 +28,5 @@ Add coverage for sanitized errors and invalid `data_dir` values on affected rout
 ## Acceptance criteria
 
 - [ ] Affected routes do not expose absolute server paths in data directory errors.
-- [ ] NUL bytes and over-long path segments return validation errors, not 500.
+- [ ] A path with a NUL byte returns a 4xx error, not 500.
 - [ ] Existing route error contracts remain covered.
