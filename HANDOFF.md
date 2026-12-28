@@ -9,7 +9,9 @@ always before stopping. It holds one current state, not a log: Git keeps earlier
 - **In progress:** nothing.
 - **Waiting for the owner:** a look at `/optimize` in real use; approval of the open
   [improvements](improvements/README.md) and of P13.
-- **Next step:** P13 in [`docs/ROADMAP.md`](docs/ROADMAP.md), once approved.
+- **Next step:** follow the order of work of the three repositories in
+  `../fbf-core/docs/ROADMAP.md`. P13 and P14 wait until
+  [007](improvements/007-api-client.md) is done, so that they use the new API.
 
 ## Known test failures
 
