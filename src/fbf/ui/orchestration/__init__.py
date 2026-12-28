@@ -7,6 +7,15 @@ from fbf.ui.orchestration.execution_service import (
     ExecutionStateDTO,
     ExecutionStatus,
 )
+from fbf.ui.orchestration.optimization_service import (
+    OptimizationService,
+    OptimizationStateDTO,
+    SwrCriterion,
+    SwrCurvePointDTO,
+    SwrCurveRequest,
+    SwrCurveResultDTO,
+    SwrSolutionDTO,
+)
 from fbf.ui.orchestration.persistence_service import (
     AvailableParametersDTO,
     CohortGridDataDTO,
@@ -40,4 +49,11 @@ __all__ = [
     "CohortGridDTO",
     "CohortGridDataDTO",
     "ParameterSelectorDTO",
+    "OptimizationService",
+    "OptimizationStateDTO",
+    "SwrCriterion",
+    "SwrCurvePointDTO",
+    "SwrCurveRequest",
+    "SwrCurveResultDTO",
+    "SwrSolutionDTO",
 ]
