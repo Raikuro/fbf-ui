@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from fbf.core import CoreError
 
-from fbf.ui.api import errors as api_errors
+from fbf.ui.api import errors as api_errors, optimize as optimize_api
 from fbf.ui.main import create_app
 from fbf.ui.orchestration import optimization_service as opt
 from fbf.ui.orchestration.execution_service import ExecutionStatus
@@ -120,6 +120,27 @@ def test_post_optimize_invalid_fields_returns_422(client: TestClient) -> None:
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"equity_allocation":NaN,"horizon_years":30,"data_dir":"."}',
+        '{"equity_allocation":1,"horizon_years":30,"rate_min":Infinity,"data_dir":"."}',
+        '{"equity_allocation":1,"horizon_years":1e400,"data_dir":"."}',
+    ],
+)
+def test_non_finite_json_numbers_return_serializable_validation_errors(
+    client: TestClient, body: str
+) -> None:
+    response = client.post(
+        "/api/v1/optimize", content=body, headers={"content-type": "application/json"}
+    )
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert isinstance(detail, list)
+    assert {"type", "loc", "msg", "input"} <= set(detail[0])
+    assert isinstance(detail[0]["input"], str)
+
+
 def test_post_optimize_decimal_constraints_return_422(client: TestClient) -> None:
     for override in (
         {"rate_step": 0.00001},
@@ -159,6 +180,7 @@ def test_post_optimize_data_dir_errors(
         "_study_service",
         StudyService(workspace_root=workspace),
     )
+    monkeypatch.setattr(optimize_api, "_study_service", api_errors._study_service)
 
     not_found = client.post("/api/v1/optimize", json=_payload(data_dir="missing"))
     assert not_found.status_code == 404
@@ -183,6 +205,43 @@ def test_post_optimize_data_dir_errors(
     assert absolute_escape.json()["detail"]["error"]["code"] == (
         "DATA_DIR_FORBIDDEN"
     )
+
+
+def test_post_optimize_overlong_data_dir_is_a_client_error(
+    client: TestClient,
+) -> None:
+    """Python versions differ: a long name is either missing or an OSError."""
+    response = client.post("/api/v1/optimize", json=_payload(data_dir="x" * 300))
+    assert response.status_code in (400, 404)
+    assert "/" not in response.json()["detail"]["error"]["message"]
+
+
+def test_post_optimize_invalid_data_dir_is_generic_400(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/optimize", json=_payload(data_dir="bad\x00path")
+    )
+    assert response.status_code == 400
+    error = response.json()["detail"]["error"]
+    assert error["code"] == "DATA_DIR_INVALID"
+    assert "/" not in error["message"]
+
+
+def test_post_optimize_data_dir_resolution_oserror_does_not_leak_path(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_: str | None) -> Path:
+        raise OSError("private /server/absolute/location")
+
+    monkeypatch.setattr(
+        optimize_api,
+        "_study_service",
+        SimpleNamespace(resolve_data_dir=fail),
+    )
+    response = client.post("/api/v1/optimize", json=_payload())
+    assert response.status_code == 400
+    error = response.json()["detail"]["error"]
+    assert error["code"] == "DATA_DIR_INVALID"
+    assert "/server/absolute/location" not in error["message"]
 
 
 @pytest.mark.parametrize(
@@ -276,6 +335,20 @@ def test_result_not_ready_and_result_success(
     ]
     assert body["chart"]["chart_type"] == "line"
     assert body["chart"]["x_axis_label"] == "Withdrawal Rate (%)"
+    assert body["result"]["solutions"] == [
+        {
+            "criterion": "depletion",
+            "status": "at_range_maximum",
+            "withdrawal_rate": 0.04,
+            "success_rate": 0.8,
+        },
+        {
+            "criterion": "preservation",
+            "status": "found",
+            "withdrawal_rate": 0.03,
+            "success_rate": 0.6,
+        },
+    ]
     assert [dataset["label"] for dataset in body["chart"]["datasets"]][:2] == [
         "Capital not depleted",
         "Capital preserved",
@@ -286,6 +359,45 @@ def test_result_not_found(client: TestClient) -> None:
     response = client.get("/api/v1/optimize/missing/result")
     assert response.status_code == 404
     assert response.json()["detail"]["error"]["code"] == "JOB_NOT_FOUND"
+
+
+@pytest.mark.parametrize("terminal", [ExecutionStatus.FAILED, ExecutionStatus.CANCELLED])
+def test_result_endpoints_reject_failed_and_cancelled_jobs(
+    client: TestClient,
+    service: OptimizationService,
+    monkeypatch: pytest.MonkeyPatch,
+    terminal: ExecutionStatus,
+) -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocked(
+        request: SwrCurveRequest,
+        data_dir: str,
+        criterion: SwrCriterion,
+        rate: Decimal,
+    ) -> _SimulationOutcome:
+        started.set()
+        assert release.wait(timeout=3.0)
+        return _fake_simulation(request, data_dir, criterion, rate)
+
+    monkeypatch.setattr(opt, "_run_simulation", blocked)
+    response = client.post("/api/v1/optimize", json=_payload())
+    job_id = response.json()["job_id"]
+    assert started.wait(timeout=2.0)
+    if terminal == ExecutionStatus.FAILED:
+        service._finish_failed(job_id)
+    else:
+        service._finish_cancelled(job_id)
+    release.set()
+    final = service._wait_for_terminal(job_id, timeout=2.0)
+    assert final is not None and final.status == terminal
+
+    for endpoint in ("result", "distribution"):
+        kwargs = {"params": {"withdrawal_rate": 0.03}} if endpoint == "distribution" else {}
+        rejected = client.get(f"/api/v1/optimize/{job_id}/{endpoint}", **kwargs)
+        assert rejected.status_code == 409
+        assert rejected.json()["detail"]["error"]["code"] == "RESULT_NOT_READY"
 
 
 def test_distribution_success_matches_core_verdicts(
@@ -304,6 +416,22 @@ def test_distribution_success_matches_core_verdicts(
     _wait_completed(service, job_id)
     result = client.get(f"/api/v1/optimize/{job_id}/result").json()["result"]
 
+    # The fake succeeds up to 4%, so the solver must land within 0.1 points below.
+    maximum_rate = result["solutions"][0].pop("withdrawal_rate")
+    assert 0.039 <= maximum_rate <= 0.04
+    assert result["solutions"] == [
+        {
+            "criterion": "depletion",
+            "status": "found",
+            "success_rate": 0.8,
+        },
+        {
+            "criterion": "preservation",
+            "status": "none",
+            "withdrawal_rate": None,
+            "success_rate": None,
+        },
+    ]
     for point in result["points"]:
         distribution = client.get(
             f"/api/v1/optimize/{job_id}/distribution",
@@ -313,16 +441,18 @@ def test_distribution_success_matches_core_verdicts(
         body = distribution.json()
         assert body["withdrawal_rate"] == point["withdrawal_rate"]
         assert body["total_cohorts"] == point["total_cohorts"]
-        assert body["depletion_probability"] == pytest.approx(
-            1.0 - point["depletion_success_rate"]
+        expected = (0.2, 0.1) if point["withdrawal_rate"] == 0.0305 else (0.8, 0.1)
+        assert body["depletion_probability"] == pytest.approx(expected[0])
+        assert body["preservation_probability"] == expected[1]
+        assert body["percentiles"] == pytest.approx(
+            {"p10": 900.0, "p50": 4500.0, "p90": 8100.0}
         )
-        assert body["preservation_probability"] == pytest.approx(
-            point["preservation_success_rate"]
-        )
-        assert set(body["percentiles"]) == {"p10", "p50", "p90"}
         assert body["chart"]["chart_type"] == "bar"
         assert body["chart"]["x_axis_label"] == "Terminal Wealth (real EUR)"
         assert body["chart"]["y_axis_label"] == "Cohorts"
+        assert [item["count"] for item in body["chart"]["datasets"][0]["data"]] == [
+            1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1
+        ]
 
 
 def test_distribution_errors(

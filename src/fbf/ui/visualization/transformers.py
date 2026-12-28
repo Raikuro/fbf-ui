@@ -334,11 +334,9 @@ class ResultVisualizationTransformer:
     def build_terminal_wealth_histogram(
         self,
         wealth: tuple[float, ...],
-        initial_wealth: float,
         title: str = "Terminal Wealth Distribution",
     ) -> ChartSpecDTO:
         """Build a histogram of cohort terminal wealth with fixed-width bins."""
-        del initial_wealth
         values = tuple(float(value) for value in wealth)
         if not values:
             return ChartSpecDTO(
@@ -360,26 +358,57 @@ class ResultVisualizationTransformer:
 
         ordered = sorted(values)
         upper_limit = _linear_percentile(ordered, 0.95)
-        if upper_limit > 0:
-            width = upper_limit / _HISTOGRAM_BINS
-        else:
-            upper_limit = 0.0
-            width = 0.0
+        if upper_limit == 0:
+            zero_count = sum(value == 0 for value in values)
+            zero_data: list[dict[str, object]] = [
+                {
+                    "lower": 0.0,
+                    "upper": 0.0,
+                    "count": zero_count,
+                    "share": zero_count / len(values),
+                }
+            ]
+            zero_labels = ["0"]
+            positive_count = len(values) - zero_count
+            if positive_count:
+                zero_data.append(
+                    {
+                        "lower": 0.0,
+                        "upper": None,
+                        "count": positive_count,
+                        "share": positive_count / len(values),
+                    }
+                )
+                zero_labels.append("> 0")
+            return ChartSpecDTO(
+                chart_type="bar",
+                title=title,
+                x_axis_label="Terminal Wealth (real EUR)",
+                y_axis_label="Cohorts",
+                labels=zero_labels,
+                datasets=[
+                    ChartDatasetDTO(
+                        label="Cohorts",
+                        data=zero_data,
+                        border_color=_DEPLETION_COLOR,
+                        background_color="rgba(56, 189, 248, 0.5)",
+                    )
+                ],
+                reproducibility=self._make_envelope(),
+            )
 
+        width = upper_limit / _HISTOGRAM_BINS
         counts = [0] * (_HISTOGRAM_BINS + 1)
         for value in values:
-            if value > upper_limit:
+            if value >= upper_limit:
                 index = _HISTOGRAM_BINS
-            elif width <= 0:
-                index = 0 if value < 0 else _HISTOGRAM_BINS - 1
-            elif value < 0:
-                index = 0
             else:
                 index = min(int(value / width), _HISTOGRAM_BINS - 1)
             counts[index] += 1
 
         total = len(values)
         divisor, suffix = _wealth_scale(upper_limit)
+        decimals = max(1, math.ceil(-math.log10(width / divisor)) + 1)
         data: list[dict[str, object]] = []
         labels: list[str] = []
         for index in range(_HISTOGRAM_BINS):
@@ -395,8 +424,8 @@ class ResultVisualizationTransformer:
                 }
             )
             labels.append(
-                f"{_format_wealth(lower, divisor, suffix)}–"
-                f"{_format_wealth(upper, divisor, suffix)}"
+                f"{_format_wealth(lower, divisor, suffix, decimals)}–"
+                f"{_format_wealth(upper, divisor, suffix, decimals)}"
             )
 
         open_count = counts[_HISTOGRAM_BINS]
@@ -408,7 +437,9 @@ class ResultVisualizationTransformer:
                 "share": open_count / total,
             }
         )
-        labels.append(f"≥ {_format_wealth(upper_limit, divisor, suffix)}")
+        labels.append(
+            f"≥ {_format_wealth(upper_limit, divisor, suffix, decimals)}"
+        )
 
         return ChartSpecDTO(
             chart_type="bar",
@@ -511,11 +542,18 @@ def _wealth_scale(upper_limit: float) -> tuple[float, str]:
     """Choose a display divisor and suffix for the histogram labels."""
     if upper_limit >= 1_000_000:
         return 1_000_000, "M"
-    return 1_000, "K"
+    if upper_limit >= 1_000:
+        return 1_000, "K"
+    return 1, ""
 
 
-def _format_wealth(value: float, divisor: float, suffix: str) -> str:
-    return f"{value / divisor:.1f}{suffix}"
+def _format_wealth(
+    value: float, divisor: float, suffix: str, decimals: int = 1
+) -> str:
+    if value < 1_000:
+        return f"{value:.{decimals}f}".rstrip("0").rstrip(".")
+    formatted = f"{value / divisor:.{decimals}f}".rstrip("0").rstrip(".")
+    return f"{formatted}{suffix}"
 
 
 def _to_percent(value: float) -> float:

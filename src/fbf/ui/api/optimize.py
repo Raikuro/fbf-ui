@@ -30,19 +30,11 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/optimize", tags=["optimize"])
 _service = OptimizationService()
 _transformer = ResultVisualizationTransformer()
-_DEFAULT_STUDY_SERVICE = errors._study_service
 _study_service = errors._study_service
 
 _INVALID_STUDY_MESSAGE = (
     "The optimization study could not be built from the supplied "
     "configuration and dataset."
-)
-_TERMINAL_STATES: frozenset[ExecutionStatus] = frozenset(
-    {
-        ExecutionStatus.COMPLETED,
-        ExecutionStatus.FAILED,
-        ExecutionStatus.CANCELLED,
-    }
 )
 
 
@@ -73,12 +65,7 @@ def _not_found(job_id: str) -> Exception:
 
 
 def _resolve_data_dir(data_dir: str | None) -> str:
-    service = (
-        _study_service
-        if _study_service is not _DEFAULT_STUDY_SERVICE
-        else errors._study_service
-    )
-    return errors.resolve_data_dir(data_dir, study_service=service)
+    return errors.resolve_data_dir(data_dir, study_service=_study_service)
 
 
 def _invalid_study() -> Exception:
@@ -118,25 +105,22 @@ def get_optimization(job_id: str) -> OptimizationStateDTO:
 @router.post("/{job_id}/cancel", response_model=OptimizationStateDTO)
 def cancel_optimization(job_id: str) -> OptimizationStateDTO:
     """Request cancellation of a queued or running optimization job."""
-    existing = _service.get_state(job_id)
-    if existing is None:
+    state, accepted = _service.request_cancel_if_active(job_id)
+    if state is None:
         raise _not_found(job_id)
-    if existing.status in _TERMINAL_STATES:
+    if not accepted:
         raise errors.http_error(
             status.HTTP_409_CONFLICT,
             "INVALID_STATE",
-            f"Job is already in terminal state {existing.status.value!r}.",
+            f"Job is already in terminal state {state.status.value!r}.",
         )
-    state = _service.request_cancel(job_id)
-    if state is None:
-        raise _not_found(job_id)
     return state
 
 
 @router.get("/{job_id}/result", response_model=SwrResultResponse)
 def get_optimization_result(job_id: str) -> SwrResultResponse:
     """Return the completed SWR curve result and comparison chart."""
-    state = _service.get_state(job_id)
+    state, result, _ = _service.get_result_snapshot(job_id)
     if state is None:
         raise _not_found(job_id)
     if state.status != ExecutionStatus.COMPLETED:
@@ -145,7 +129,6 @@ def get_optimization_result(job_id: str) -> SwrResultResponse:
             "RESULT_NOT_READY",
             f"Job {job_id!r} result is not ready.",
         )
-    result = _service.get_result(job_id)
     if result is None:
         raise errors.http_error(
             status.HTTP_409_CONFLICT,
@@ -173,7 +156,7 @@ def get_optimization_distribution(
     withdrawal_rate: Annotated[float, Query(allow_inf_nan=False)],
 ) -> WealthDistributionResponse:
     """Return terminal wealth distribution data for a grid withdrawal rate."""
-    state = _service.get_state(job_id)
+    state, result, wealth_by_rate = _service.get_result_snapshot(job_id)
     if state is None:
         raise _not_found(job_id)
     if state.status != ExecutionStatus.COMPLETED:
@@ -182,7 +165,6 @@ def get_optimization_distribution(
             "RESULT_NOT_READY",
             f"Job {job_id!r} result is not ready.",
         )
-    result = _service.get_result(job_id)
     if result is None:
         raise errors.http_error(
             status.HTTP_409_CONFLICT,
@@ -197,7 +179,7 @@ def get_optimization_distribution(
             "The requested withdrawal rate is not a point in the result grid.",
         )
     decimal_rate = Decimal(str(point.withdrawal_rate))
-    wealth = _service.get_terminal_wealth(job_id, decimal_rate)
+    wealth = wealth_by_rate.get(decimal_rate)
     if wealth is None:
         raise errors.http_error(
             status.HTTP_409_CONFLICT,
@@ -210,7 +192,5 @@ def get_optimization_distribution(
         depletion_probability=1.0 - point.depletion_success_rate,
         preservation_probability=point.preservation_success_rate,
         percentiles=_transformer.terminal_wealth_percentiles(wealth),
-        chart=_transformer.build_terminal_wealth_histogram(
-            wealth, result.initial_wealth
-        ),
+        chart=_transformer.build_terminal_wealth_histogram(wealth),
     )

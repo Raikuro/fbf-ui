@@ -117,7 +117,7 @@ def test_swr_comparison_chart_structure() -> None:
 
 def test_terminal_wealth_histogram_bins_and_labels() -> None:
     chart = ResultVisualizationTransformer().build_terminal_wealth_histogram(
-        (9_800_000.0,), 1_000_000.0
+        (9_800_000.0,)
     )
 
     assert chart.chart_type == "bar"
@@ -127,20 +127,20 @@ def test_terminal_wealth_histogram_bins_and_labels() -> None:
     data = chart.datasets[0].data
     assert len(data) == 21
     assert len(chart.labels) == 21
-    assert chart.labels[0] == "0.0M–0.5M"
+    assert chart.labels[0] == "0–0.49M"
     assert chart.labels[-1] == "≥ 9.8M"
     assert data[-1]["upper"] is None
     assert data[-1]["lower"] == pytest.approx(9_800_000.0)
     assert sum(item["count"] for item in data) == 1
     assert sum(item["share"] for item in data) == pytest.approx(1.0)
-    assert data[-2]["count"] == 1
-    assert data[-1]["count"] == 0
+    assert data[-2]["count"] == 0
+    assert data[-1]["count"] == 1
 
 
 def test_terminal_wealth_histogram_counts_open_bin() -> None:
     wealth = (0.0, 0.0, 0.0, 100.0, 1_000.0)
     chart = ResultVisualizationTransformer().build_terminal_wealth_histogram(
-        wealth, 1.0
+        wealth
     )
     data = chart.datasets[0].data
     assert len(data) == 21
@@ -148,27 +148,37 @@ def test_terminal_wealth_histogram_counts_open_bin() -> None:
     assert data[-1]["count"] == 1
     assert math.isclose(sum(item["share"] for item in data), 1.0)
 
+    boundary = ResultVisualizationTransformer().build_terminal_wealth_histogram(
+        (0.0, 100.0, 100.0, 100.0, 100.0)
+    )
+    assert boundary.labels[-1] == "≥ 100"
+    assert boundary.datasets[0].data[-1]["count"] == 4
+    assert data[-1]["count"] == 1
+
 
 def test_terminal_wealth_histogram_all_equal() -> None:
     chart = ResultVisualizationTransformer().build_terminal_wealth_histogram(
-        (1_000.0, 1_000.0, 1_000.0), 1_000.0
+        (1_000.0, 1_000.0, 1_000.0)
     )
     data = chart.datasets[0].data
     assert sum(item["count"] for item in data) == 3
     assert sum(item["share"] for item in data) == pytest.approx(1.0)
-    assert any("K" in label for label in chart.labels)
+    assert len(set(chart.labels)) == len(chart.labels)
 
 
 def test_terminal_wealth_histogram_all_zero_and_empty() -> None:
     transformer = ResultVisualizationTransformer()
-    chart = transformer.build_terminal_wealth_histogram((0.0, 0.0, 0.0, 0.0), 1.0)
+    chart = transformer.build_terminal_wealth_histogram((0.0, 0.0, 0.0, 0.0))
     data = chart.datasets[0].data
-    assert len(data) == 21
+    assert len(data) == 1
+    assert chart.labels == ["0"]
     assert sum(item["count"] for item in data) == 4
-    assert sum(item["share"] for item in data) == pytest.approx(1.0)
-    assert all(math.isfinite(item["lower"]) for item in data)
 
-    empty = transformer.build_terminal_wealth_histogram((), 1.0)
+    mixed = transformer.build_terminal_wealth_histogram((0.0,) * 99 + (50.0,))
+    assert mixed.labels == ["0", "> 0"]
+    assert [item["count"] for item in mixed.datasets[0].data] == [99, 1]
+
+    empty = transformer.build_terminal_wealth_histogram(())
     assert empty.chart_type == "bar"
     assert empty.datasets[0].data == []
 
