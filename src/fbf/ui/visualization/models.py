@@ -40,6 +40,14 @@ class ChartSpecDTO(BaseModel):
     reproducibility: ReproducibilityEnvelopeDTO | None = None
 
 
+class TerminalWealthPercentilesDTO(BaseModel):
+    """Selected linear-interpolated percentiles of terminal wealth."""
+
+    p10: float
+    p50: float
+    p90: float
+
+
 class SummaryCardEntryDTO(BaseModel):
     """A single key-value pair in a summary card."""
 

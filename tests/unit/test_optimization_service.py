@@ -918,3 +918,141 @@ def test_concurrent_jobs_complete(
             assert final.status == ExecutionStatus.COMPLETED
     finally:
         service.shutdown(wait=True)
+
+
+# ------------------------------------------------------------------
+# P12: decimal bounds and shutdown cancellation
+# ------------------------------------------------------------------
+
+
+_DECIMAL_FIELDS = [
+    "equity_allocation",
+    "initial_wealth",
+    "target_success_rate",
+    "rate_min",
+    "rate_max",
+    "rate_step",
+    "precision",
+]
+
+
+@pytest.mark.parametrize("field", _DECIMAL_FIELDS)
+@pytest.mark.parametrize(
+    "value",
+    [
+        Decimal("1e-999999999"),
+        Decimal("1e999999999"),
+        "0." + "3" * 10000,
+        Decimal("0." + "3" * 10000),
+    ],
+)
+def test_request_rejects_unbounded_decimals_quickly(
+    field: str, value: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    def exploding_fraction(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("Fraction must not be called for invalid decimals")
+
+    monkeypatch.setattr(opt, "Fraction", exploding_fraction)
+    kwargs: dict[str, Any] = {
+        "equity_allocation": Decimal("1"),
+        "horizon_years": 30,
+        field: value,
+    }
+    started = time.perf_counter()
+    with pytest.raises(ValidationError):
+        SwrCurveRequest(**kwargs)
+    assert time.perf_counter() - started < 0.5
+
+
+def test_request_decimal_place_and_magnitude_limits() -> None:
+    request = _request(
+        equity_allocation=Decimal("0.123456"),
+        target_success_rate=Decimal("0.950000"),
+        rate_min=Decimal("0.0001"),
+        rate_max=Decimal("0.000200"),
+        rate_step=Decimal("0.000100"),
+        precision=Decimal("0.000100"),
+        initial_wealth=Decimal("1000000000000.00"),
+    )
+    assert request.rate_min == Decimal("0.0001")
+    assert request.initial_wealth == Decimal("1000000000000.00")
+
+    invalid = [
+        ("equity_allocation", Decimal("0.1234567")),
+        ("target_success_rate", Decimal("0.9500001")),
+        ("rate_min", Decimal("0.00001")),
+        ("rate_max", Decimal("0.0600001")),
+        ("rate_step", Decimal("0.00001")),
+        ("rate_step", Decimal("0.0001001")),
+        ("precision", Decimal("0.0010001")),
+        ("initial_wealth", Decimal("1000000000000.01")),
+        ("initial_wealth", Decimal("100.001")),
+    ]
+    for field, value in invalid:
+        with pytest.raises(ValidationError):
+            _request(**{field: value})
+
+
+def test_shutdown_cancels_queued_and_running_jobs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started = threading.Event()
+    release = threading.Event()
+    calls: list[int] = []
+
+    def fake(
+        request: SwrCurveRequest,
+        data_dir: str,
+        criterion: SwrCriterion,
+        rate: Decimal,
+    ) -> _SimulationOutcome:
+        calls.append(request.horizon_years)
+        if request.horizon_years == 10:
+            started.set()
+            assert release.wait(timeout=5.0)
+        return _SimulationOutcome(1, 1, (Decimal("1"),))
+
+    service = OptimizationService(max_workers=1)
+    monkeypatch.setattr(opt, "_run_simulation", fake)
+    try:
+        running = service.submit(
+            _request(
+                horizon_years=10,
+                rate_min=Decimal("0.03"),
+                rate_max=Decimal("0.04"),
+                rate_step=Decimal("0.01"),
+            ),
+            "data",
+        )
+        assert started.wait(timeout=2.0)
+        queued = service.submit(_request(horizon_years=20), "data")
+
+        queued_state = service.get_state(queued.job_id)
+        assert queued_state is not None
+        assert queued_state.status == ExecutionStatus.QUEUED
+
+        service.shutdown(wait=False)
+
+        cancelled_state = service.get_state(queued.job_id)
+        assert cancelled_state is not None
+        assert cancelled_state.status == ExecutionStatus.CANCELLED
+        assert service.get_result(queued.job_id) is None
+        queued_record = service._jobs.get(queued.job_id)
+        assert queued_record is not None
+        assert queued_record.future is not None
+        assert queued_record.future.cancelled()
+
+        running_state = service.get_state(running.job_id)
+        assert running_state is not None
+        assert running_state.status == ExecutionStatus.CANCELLING
+
+        release.set()
+        final = service._wait_for_terminal(running.job_id, timeout=2.0)
+        assert final is not None
+        assert final.status == ExecutionStatus.CANCELLED
+        assert calls == [10]
+    finally:
+        release.set()
+        service.shutdown(wait=True)

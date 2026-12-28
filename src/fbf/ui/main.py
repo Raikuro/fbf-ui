@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from fbf.ui import __version__
 from fbf.ui.api import api_v1_router
+from fbf.ui.api.optimize import _service as _optimization_service
 from fbf.ui.api.run import _service as _execution_service
 from fbf.ui.presentation import presentation_router
 
@@ -24,6 +25,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan: startup and shutdown hooks."""
     yield
     _execution_service.shutdown(wait=False)
+    _optimization_service.shutdown(wait=False)
 
 
 def create_app() -> FastAPI:

@@ -8,6 +8,7 @@ from fbf.ui.visualization.models import (
     ReproducibilityEnvelopeDTO,
     SummaryCardDTO,
     SummaryCardEntryDTO,
+    TerminalWealthPercentilesDTO,
 )
 from fbf.ui.visualization.transformers import ResultVisualizationTransformer
 
@@ -17,5 +18,6 @@ __all__ = [
     "ReproducibilityEnvelopeDTO",
     "SummaryCardDTO",
     "SummaryCardEntryDTO",
+    "TerminalWealthPercentilesDTO",
     "ResultVisualizationTransformer",
 ]

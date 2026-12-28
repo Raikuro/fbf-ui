@@ -11,9 +11,9 @@ from __future__ import annotations
 import logging
 import threading
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from fractions import Fraction
 from typing import Any, Literal, Self
@@ -35,6 +35,10 @@ from fbf.ui.orchestration.execution_service import ExecutionStatus
 logger = logging.getLogger(__name__)
 
 _MAX_GRID_POINTS = 31
+_MAX_DECIMAL_STRING_LENGTH = 32
+_MAX_DECIMAL_DIGITS = 24
+_MIN_DECIMAL_EXPONENT = -12
+_MAX_DECIMAL_EXPONENT = 12
 _FAILURE_MESSAGE = "The optimization failed. See the server log."
 _DEPLETION_CRITERION_PROVENANCE_KEY = "criterion"
 
@@ -60,20 +64,98 @@ def _grid_point_count(
     return whole + 2
 
 
+def _check_decimal_bounds(value: Decimal, *, reject_non_finite: bool) -> None:
+    """Reject decimals whose exponent or digit count could blow up arithmetic."""
+    if not value.is_finite():
+        if reject_non_finite:
+            raise ValueError("must be a finite decimal")
+        return
+    decimal_tuple = value.as_tuple()
+    exponent = decimal_tuple.exponent
+    if (
+        isinstance(exponent, int)
+        and not _MIN_DECIMAL_EXPONENT <= exponent <= _MAX_DECIMAL_EXPONENT
+    ):
+        raise ValueError("decimal exponent is out of range")
+    if len(decimal_tuple.digits) > _MAX_DECIMAL_DIGITS:
+        raise ValueError("decimal has too many digits")
+
+
 class SwrCurveRequest(BaseModel):
     """Validated request for an SWR curve computation."""
 
-    equity_allocation: Decimal = Field(ge=Decimal("0"), le=Decimal("1"))
+    equity_allocation: Decimal = Field(
+        ge=Decimal("0"), le=Decimal("1"), decimal_places=6, max_digits=7
+    )
     horizon_years: int = Field(ge=1, le=60)
     data_dir: str | None = None
-    initial_wealth: Decimal = Field(default=Decimal("1000000"), gt=Decimal("0"))
-    target_success_rate: Decimal = Field(default=Decimal("0.95"), gt=Decimal("0"), le=Decimal("1"))
-    rate_min: Decimal = Field(default=Decimal("0.03"), gt=Decimal("0"))
-    rate_max: Decimal = Field(default=Decimal("0.06"), gt=Decimal("0"), le=Decimal("0.10"))
-    rate_step: Decimal = Field(default=Decimal("0.0025"), gt=Decimal("0"))
-    precision: Decimal = Field(
-        default=Decimal("0.001"), ge=Decimal("0.0001"), le=Decimal("0.01")
+    initial_wealth: Decimal = Field(
+        default=Decimal("1000000"),
+        gt=Decimal("0"),
+        le=Decimal("1000000000000"),
+        decimal_places=2,
+        max_digits=15,
     )
+    target_success_rate: Decimal = Field(
+        default=Decimal("0.95"),
+        gt=Decimal("0"),
+        le=Decimal("1"),
+        decimal_places=6,
+        max_digits=7,
+    )
+    rate_min: Decimal = Field(
+        default=Decimal("0.03"),
+        ge=Decimal("0.0001"),
+        decimal_places=6,
+        max_digits=7,
+    )
+    rate_max: Decimal = Field(
+        default=Decimal("0.06"),
+        gt=Decimal("0"),
+        le=Decimal("0.10"),
+        decimal_places=6,
+        max_digits=7,
+    )
+    rate_step: Decimal = Field(
+        default=Decimal("0.0025"),
+        ge=Decimal("0.0001"),
+        decimal_places=6,
+        max_digits=24,
+    )
+    precision: Decimal = Field(
+        default=Decimal("0.001"),
+        ge=Decimal("0.0001"),
+        le=Decimal("0.01"),
+        decimal_places=6,
+        max_digits=7,
+    )
+
+    @field_validator(
+        "equity_allocation",
+        "initial_wealth",
+        "target_success_rate",
+        "rate_min",
+        "rate_max",
+        "rate_step",
+        "precision",
+        mode="before",
+    )
+    @classmethod
+    def _guard_unbounded_decimal(cls, value: Any) -> Any:
+        if isinstance(value, Decimal):
+            _check_decimal_bounds(value, reject_non_finite=False)
+            return value
+        if isinstance(value, str):
+            stripped = value.strip()
+            if len(stripped) > _MAX_DECIMAL_STRING_LENGTH:
+                raise ValueError("decimal value is too long")
+            try:
+                parsed = Decimal(stripped)
+            except InvalidOperation:
+                return value
+            _check_decimal_bounds(parsed, reject_non_finite=False)
+            return value
+        return value
 
     @field_validator(
         "equity_allocation",
@@ -86,8 +168,7 @@ class SwrCurveRequest(BaseModel):
     )
     @classmethod
     def _require_finite_decimal(cls, value: Decimal) -> Decimal:
-        if not value.is_finite():
-            raise ValueError("must be a finite decimal")
+        _check_decimal_bounds(value, reject_non_finite=True)
         return value
 
     @model_validator(mode="after")
@@ -246,6 +327,7 @@ class _JobRecord:
     )
     terminal_wealth: dict[Decimal, tuple[float, ...]] = field(default_factory=dict)
     result: SwrCurveResultDTO | None = None
+    future: Future[Any] | None = None
 
 
 _TERMINAL_STATES: frozenset[ExecutionStatus] = frozenset(
@@ -301,7 +383,7 @@ class OptimizationService:
         )
         with self._lock:
             self._jobs[job_id] = record
-        self._executor.submit(self._run_job, job_id)
+            record.future = self._executor.submit(self._run_job, job_id)
         return state
 
     def get_state(self, job_id: str) -> OptimizationStateDTO | None:
@@ -371,8 +453,27 @@ class OptimizationService:
         return self.get_state(job_id)
 
     def shutdown(self, wait: bool = False) -> None:
-        """Shut down the background executor."""
-        self._executor.shutdown(wait=wait)
+        """Cancel pending and running jobs, then shut down the executor."""
+        with self._lock:
+            for job_id, record in list(self._jobs.items()):
+                if record.state.status in _TERMINAL_STATES:
+                    continue
+                record.cancel_event.set()
+                if record.future is not None:
+                    record.future.cancel()
+                if record.state.status == ExecutionStatus.QUEUED:
+                    record.state = record.state.model_copy(
+                        update={"status": ExecutionStatus.CANCELLED}
+                    )
+                    record.result = None
+                    record.cache.clear()
+                    record.terminal_wealth.clear()
+                    self._mark_finished_locked(job_id)
+                elif record.state.status == ExecutionStatus.RUNNING:
+                    record.state = record.state.model_copy(
+                        update={"status": ExecutionStatus.CANCELLING}
+                    )
+        self._executor.shutdown(wait=wait, cancel_futures=True)
 
     # ------------------------------------------------------------------
     # Worker
