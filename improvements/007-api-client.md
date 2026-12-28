@@ -28,3 +28,7 @@ at a time, because they will be calculated on request.
 ## Acceptance criteria
 - [ ] The UI server keeps no runs or results in memory
 - [ ] The UI does not open a database
+- [ ] ADR 002 says that the UI depends on `fbf-api`, not directly on Core
+- [ ] ADR 003 and ADR 005 no longer include a local SQLite database
+- [ ] ADR 006 gives data the identity that fbf-core improvement 014 defines
+- [ ] D011 no longer keeps results in the memory of the server
