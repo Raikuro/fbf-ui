@@ -200,6 +200,12 @@ footer {
     box-shadow: 0 0 0 1px var(--accent-red);
 }
 
+.swr-field-error {
+    color: var(--accent-red);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+
 .swr-field input:focus,
 .swr-controls select:focus {
     border-color: var(--accent-blue);

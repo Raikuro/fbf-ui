@@ -105,15 +105,37 @@ def test_form_states_fixed_real_policy_and_duration(client: TestClient) -> None:
 
 def test_accessibility_and_chart_markup(client: TestClient) -> None:
     response = client.get("/optimize")
+    assert response.status_code == 200
     html = response.text
-    assert 'role="status"' in html
+    assert html.count('role="status"') == 1
+    assert (
+        '<div id="swr-progress-text" class="swr-progress-text" '
+        'role="status" aria-live="polite"></div>'
+    ) in html
+    assert '<div id="swr-progress" class="card" hidden>' in html
     assert 'role="alert"' in html
     assert 'role="img"' in html
     assert "swr-curve-chart" in html
     assert "swr-histogram-chart" in html
     assert 'aria-label="Line chart' in html
     assert 'aria-label="Histogram' in html
-    assert "<details" in html
+    assert html.count('class="swr-chart-container"') == 2
+    assert 'class="swr-chart-container" hidden' not in html
+    assert html.count('<details class="swr-details">') == 2
+    assert '<details class="swr-details" open>' not in html
     assert "swr-curve-table" in html
     assert "swr-histogram-table" in html
+    assert (
+        '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>'
+    ) in html
     assert "chart.js@4.4.7" in html
+    assert '<div id="swr-chart-notice" class="swr-notice" hidden></div>' in html
+
+
+def test_form_fields_have_error_regions(client: TestClient) -> None:
+    response = client.get("/optimize")
+    assert response.status_code == 200
+    parsed = _parse_form(response.text)
+    for field_id, _, _, _ in _EXPECTED_FIELDS:
+        assert f'id="{field_id}-error"' in response.text
+        assert parsed.inputs[field_id].get("name") is not None

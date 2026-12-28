@@ -14,34 +14,42 @@
                 <div class="swr-field">
                     <label for="data-dir">Dataset directory</label>
                     <input type="text" id="data-dir" name="data_dir" data-api-field="data_dir" autocomplete="off" placeholder="e.g., datasets/ern">
+                    <span class="swr-field-error" id="data-dir-error" hidden></span>
                 </div>
                 <div class="swr-field">
                     <label for="equity-allocation">Equity allocation (%)</label>
                     <input type="text" id="equity-allocation" name="equity_allocation" data-api-field="equity_allocation" inputmode="decimal" value="100">
+                    <span class="swr-field-error" id="equity-allocation-error" hidden></span>
                 </div>
                 <div class="swr-field">
                     <label for="horizon-years">Horizon (years)</label>
                     <input type="text" id="horizon-years" name="horizon_years" data-api-field="horizon_years" inputmode="numeric" value="30">
+                    <span class="swr-field-error" id="horizon-years-error" hidden></span>
                 </div>
                 <div class="swr-field">
                     <label for="initial-wealth">Initial wealth (EUR)</label>
                     <input type="text" id="initial-wealth" name="initial_wealth" data-api-field="initial_wealth" inputmode="decimal" value="1000000">
+                    <span class="swr-field-error" id="initial-wealth-error" hidden></span>
                 </div>
                 <div class="swr-field">
                     <label for="target-success-rate">Target success rate (%)</label>
                     <input type="text" id="target-success-rate" name="target_success_rate" data-api-field="target_success_rate" inputmode="decimal" value="95">
+                    <span class="swr-field-error" id="target-success-rate-error" hidden></span>
                 </div>
                 <div class="swr-field">
                     <label for="rate-min">Minimum rate (%)</label>
                     <input type="text" id="rate-min" name="rate_min" data-api-field="rate_min" inputmode="decimal" value="3">
+                    <span class="swr-field-error" id="rate-min-error" hidden></span>
                 </div>
                 <div class="swr-field">
                     <label for="rate-max">Maximum rate (%)</label>
                     <input type="text" id="rate-max" name="rate_max" data-api-field="rate_max" inputmode="decimal" value="6">
+                    <span class="swr-field-error" id="rate-max-error" hidden></span>
                 </div>
                 <div class="swr-field">
                     <label for="rate-step">Step rate (%)</label>
                     <input type="text" id="rate-step" name="rate_step" data-api-field="rate_step" inputmode="decimal" value="0.25">
+                    <span class="swr-field-error" id="rate-step-error" hidden></span>
                 </div>
             </div>
             <p class="swr-form-note">Withdrawals are a fixed real amount (<code>FixedRealWithdrawalPolicy</code>). A default run takes about a minute.</p>
@@ -53,8 +61,8 @@
 
     <div id="swr-alert" class="swr-alert" role="alert" hidden></div>
 
-    <div id="swr-progress" class="card" role="status" aria-live="polite" hidden>
-        <div id="swr-progress-text" class="swr-progress-text"></div>
+    <div id="swr-progress" class="card" hidden>
+        <div id="swr-progress-text" class="swr-progress-text" role="status" aria-live="polite"></div>
         <div id="swr-progress-bar-wrap" class="swr-progress-bar" role="progressbar" aria-label="Simulation progress" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" hidden>
             <div id="swr-progress-fill" class="swr-progress-fill"></div>
         </div>
@@ -229,6 +237,60 @@
         return part.slice(index) || '0';
     }
 
+    function isPlainDecimal(raw) {
+        var text = String(raw == null ? '' : raw).trim();
+        return text.length > 0 && text.length <= 32 && /^\d+(\.\d+)?$/.test(text);
+    }
+
+    function isPlainWholeNumber(raw) {
+        var text = String(raw == null ? '' : raw).trim();
+        return text.length > 0 && text.length <= 32 && /^\d+$/.test(text);
+    }
+
+    function numericText(value) {
+        if (value === null || value === undefined || typeof value === 'boolean') {
+            return null;
+        }
+        if (typeof value === 'number') {
+            return Number.isFinite(value) ? String(value) : null;
+        }
+        if (typeof value !== 'string') {
+            return null;
+        }
+        var text = value.trim();
+        if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) {
+            return null;
+        }
+        var numeric = Number(text);
+        return Number.isFinite(numeric) ? text : null;
+    }
+
+    function shiftDecimalExact(raw, shift) {
+        var text = String(raw == null ? '' : raw).trim();
+        var dot = text.indexOf('.');
+        var intPart = dot === -1 ? text : text.slice(0, dot);
+        var fracPart = dot === -1 ? '' : text.slice(dot + 1);
+        var digits = intPart + fracPart;
+        if (/^0+$/.test(digits)) {
+            return '0';
+        }
+        var pointPos = intPart.length + shift;
+        var intDigits;
+        var fracDigits;
+        if (pointPos <= 0) {
+            intDigits = '0';
+            fracDigits = '0'.repeat(-pointPos) + digits;
+        } else if (pointPos >= digits.length) {
+            intDigits = digits + '0'.repeat(pointPos - digits.length);
+            fracDigits = '';
+        } else {
+            intDigits = digits.slice(0, pointPos);
+            fracDigits = digits.slice(pointPos);
+        }
+        intDigits = normalizeInteger(intDigits);
+        return fracDigits ? intDigits + '.' + fracDigits : intDigits;
+    }
+
     function formatDecimal(raw, shift, decimals, trimTrailing) {
         var parsed = parseDecimal(raw);
         if (!parsed) {
@@ -262,17 +324,23 @@
     }
 
     function percentToFraction(raw) {
-        return formatDecimal(raw, -2, 6, true);
+        return shiftDecimalExact(raw, -2);
     }
 
     function formatPercentFixed(value, decimals) {
+        if (numericText(value) === null) {
+            return '—';
+        }
         return formatDecimal(value, 2, decimals, false) + '%';
     }
 
-    function formatPercentRounded(value, decimals) {
-        var truncated = formatDecimal(value, 2, decimals + 1, false);
+    function formatRoundedScaled(value, shift, decimals) {
+        if (numericText(value) === null) {
+            return null;
+        }
+        var truncated = formatDecimal(value, shift, decimals + 1, false);
         if (decimals < 0) {
-            return truncated + '%';
+            return truncated;
         }
         var negative = truncated.charAt(0) === '-';
         if (negative) {
@@ -303,7 +371,76 @@
         if (negative && !/^0(\.0*)?$/.test(result)) {
             result = '-' + result;
         }
-        return result + '%';
+        return result;
+    }
+
+    function formatPercentRounded(value, decimals) {
+        var result = formatRoundedScaled(value, 2, decimals);
+        return result === null ? '—' : result + '%';
+    }
+
+    function formatPercentNumberRounded(value, decimals) {
+        var result = formatRoundedScaled(value, 0, decimals);
+        return result === null ? '—' : result + '%';
+    }
+
+    function trimPercentBody(body) {
+        while (body.indexOf('.') !== -1 && body.charAt(body.length - 1) === '0') {
+            body = body.slice(0, -1);
+        }
+        if (body.charAt(body.length - 1) === '.') {
+            body = body.slice(0, -1);
+        }
+        return body;
+    }
+
+    function trimRateBody(body) {
+        var dot = body.indexOf('.');
+        if (dot !== -1) {
+            while (body.length - dot - 1 > 2 && body.charAt(body.length - 1) === '0') {
+                body = body.slice(0, -1);
+            }
+        }
+        return body;
+    }
+
+    function formatPercentUpTo(value, maxDecimals) {
+        var rounded = formatPercentRounded(value, maxDecimals);
+        if (rounded === '—') {
+            return rounded;
+        }
+        return trimPercentBody(rounded.slice(0, -1)) + '%';
+    }
+
+    function formatPercentNumberUpTo(value, maxDecimals) {
+        var rounded = formatPercentNumberRounded(value, maxDecimals);
+        if (rounded === '—') {
+            return rounded;
+        }
+        return trimPercentBody(rounded.slice(0, -1)) + '%';
+    }
+
+    function formatRatePercent(value) {
+        var rounded = formatPercentRounded(value, 4);
+        if (rounded === '—') {
+            return rounded;
+        }
+        return trimRateBody(rounded.slice(0, -1)) + '%';
+    }
+
+    function formatRatePercentNumber(value) {
+        var rounded = formatPercentNumberRounded(value, 4);
+        if (rounded === '—') {
+            return rounded;
+        }
+        return trimRateBody(rounded.slice(0, -1)) + '%';
+    }
+
+    function formatPercentLimit(value) {
+        if (numericText(value) === null) {
+            return String(value == null ? '' : value);
+        }
+        return formatDecimal(value, 2, 20, true);
     }
 
     function cssColor(name, fallback) {
@@ -329,6 +466,14 @@
         return cell;
     }
 
+    var PERCENT_FIELDS = {
+        equity_allocation: true,
+        target_success_rate: true,
+        rate_min: true,
+        rate_max: true,
+        rate_step: true
+    };
+
     function findField(fieldName) {
         var fields = document.querySelectorAll('[data-api-field]');
         for (var index = 0; index < fields.length; index += 1) {
@@ -337,6 +482,26 @@
             }
         }
         return null;
+    }
+
+    function labelForApiField(apiField) {
+        var input = findField(apiField);
+        if (input) {
+            var label = document.querySelector('label[for="' + input.id + '"]');
+            if (label) {
+                return label.textContent.trim();
+            }
+        }
+        return String(apiField || '');
+    }
+
+    function replaceApiFieldNames(message) {
+        return String(message).replace(
+            /\b(data_dir|equity_allocation|horizon_years|initial_wealth|target_success_rate|rate_min|rate_max|rate_step)\b/g,
+            function (name) {
+                return labelForApiField(name);
+            }
+        );
     }
 
     function clearAlert() {
@@ -349,6 +514,12 @@
         var fields = document.querySelectorAll('[data-api-field]');
         for (var index = 0; index < fields.length; index += 1) {
             fields[index].removeAttribute('aria-invalid');
+            fields[index].removeAttribute('aria-describedby');
+        }
+        var fieldErrors = document.querySelectorAll('.swr-field-error');
+        for (var errorIndex = 0; errorIndex < fieldErrors.length; errorIndex += 1) {
+            fieldErrors[errorIndex].textContent = '';
+            fieldErrors[errorIndex].hidden = true;
         }
     }
 
@@ -358,6 +529,7 @@
     }
 
     function showErrors(errors) {
+        clearFieldInvalid();
         var alertEl = byId('swr-alert');
         alertEl.replaceChildren();
         if (!errors || errors.length === 0) {
@@ -365,24 +537,135 @@
             return;
         }
         var hasMessage = false;
+        var firstInvalid = null;
         for (var index = 0; index < errors.length; index += 1) {
             var error = errors[index] || {};
             var message = error.message ? String(error.message) : 'Request failed.';
             var field = error.field ? String(error.field) : '';
+            var fields = Array.isArray(error.fields)
+                ? error.fields.slice()
+                : (field ? [field] : []);
             var line = document.createElement('p');
-            if (field) {
-                line.textContent = field + ': ' + message;
-                var input = findField(field);
-                if (input) {
-                    input.setAttribute('aria-invalid', 'true');
-                }
-            } else {
-                line.textContent = message;
-            }
+            var label = field ? labelForApiField(field) : '';
+            line.id = 'swr-error-' + index;
+            line.textContent = label ? label + ': ' + message : message;
             alertEl.appendChild(line);
+            for (var fieldIndex = 0; fieldIndex < fields.length; fieldIndex += 1) {
+                var input = findField(String(fields[fieldIndex]));
+                if (!input) {
+                    continue;
+                }
+                input.setAttribute('aria-invalid', 'true');
+                var describedBy = input.getAttribute('aria-describedby') || '';
+                if (describedBy.split(/\s+/).indexOf(line.id) === -1) {
+                    input.setAttribute(
+                        'aria-describedby',
+                        describedBy ? describedBy + ' ' + line.id : line.id
+                    );
+                }
+                var errorEl = byId(input.id + '-error');
+                if (errorEl) {
+                    if (errorEl.textContent) {
+                        errorEl.textContent += ' ' + message;
+                    } else {
+                        errorEl.textContent = message;
+                    }
+                    errorEl.hidden = false;
+                }
+                if (!firstInvalid) {
+                    firstInvalid = input;
+                }
+            }
             hasMessage = true;
         }
         alertEl.hidden = !hasMessage;
+        if (firstInvalid) {
+            firstInvalid.focus();
+        }
+    }
+
+    function convertValidationError(item) {
+        var loc = item && Array.isArray(item.loc) ? item.loc : [];
+        var field = '';
+        for (var index = loc.length - 1; index >= 0; index -= 1) {
+            var part = String(loc[index]);
+            if (part !== 'body' && part !== 'query' && part !== 'path') {
+                field = part;
+                break;
+            }
+        }
+        var type = item && item.type ? String(item.type) : '';
+        var rawMessage = item && item.msg ? String(item.msg) : 'Invalid value';
+        var ctx = item && item.ctx && typeof item.ctx === 'object' ? item.ctx : {};
+        if (!field) {
+            var bodyMessage = replaceApiFieldNames(
+                rawMessage.replace(/^Value error,\s*/i, '')
+            );
+            return {
+                field: '',
+                fields: ['rate_min', 'rate_max', 'rate_step'],
+                message: bodyMessage
+            };
+        }
+        var label = labelForApiField(field);
+        var isPercent = Boolean(PERCENT_FIELDS[field]);
+        var message;
+        if (
+            type === 'less_than_equal' ||
+            type === 'less_than' ||
+            type === 'greater_than_equal' ||
+            type === 'greater_than'
+        ) {
+            var limitValue;
+            if (Object.prototype.hasOwnProperty.call(ctx, 'le')) {
+                limitValue = ctx.le;
+            } else if (Object.prototype.hasOwnProperty.call(ctx, 'lt')) {
+                limitValue = ctx.lt;
+            } else if (Object.prototype.hasOwnProperty.call(ctx, 'ge')) {
+                limitValue = ctx.ge;
+            } else {
+                limitValue = ctx.gt;
+            }
+            var limit = isPercent
+                ? formatPercentLimit(limitValue)
+                : formatDecimal(limitValue, 0, 20, true);
+            if (type === 'less_than_equal') {
+                message = 'must be at most ' + limit;
+            } else if (type === 'less_than') {
+                message = 'must be less than ' + limit;
+            } else if (type === 'greater_than_equal') {
+                message = 'must be at least ' + limit;
+            } else {
+                message = 'must be greater than ' + limit;
+            }
+        } else if (type === 'decimal_max_places') {
+            var places = Number(ctx.decimal_places);
+            if (!Number.isFinite(places)) {
+                places = isPercent ? 4 : 2;
+            } else if (isPercent) {
+                places = Math.max(0, places - 2);
+            }
+            message = 'must have at most ' + places + ' decimal place' + (places === 1 ? '' : 's');
+        } else if (type === 'decimal_max_digits') {
+            message = 'must have at most ' + ctx.max_digits + ' digits';
+        } else if (type === 'decimal_whole_digits') {
+            message = 'must have at most ' + ctx.whole_digits + ' digit' +
+                (Number(ctx.whole_digits) === 1 ? '' : 's') + ' before the decimal point';
+        } else if (type === 'int_parsing') {
+            message = 'must be a whole number';
+        } else if (type === 'decimal_parsing' || type === 'float_parsing') {
+            message = 'must be a number';
+        } else if (type === 'missing') {
+            message = 'is required';
+        } else if (type === 'string_type') {
+            message = 'must be text';
+        } else {
+            message = replaceApiFieldNames(rawMessage.replace(/^Value error,\s*/i, ''));
+            if (message) {
+                message = message.charAt(0).toLowerCase() + message.slice(1);
+            }
+        }
+        return { field: label ? field : '', fields: label ? [field] : [], message: message };
     }
 
     async function extractErrors(response) {
@@ -394,25 +677,21 @@
         }
         var detail = body && typeof body === 'object' ? body.detail : null;
         if (detail && !Array.isArray(detail) && typeof detail === 'object' && detail.error) {
+            var detailCode = detail.error.code ? String(detail.error.code) : '';
             var detailMessage = detail.error && detail.error.message
                 ? String(detail.error.message)
                 : 'Request failed (HTTP ' + response.status + ').';
+            if (detailCode.indexOf('DATA_DIR_') === 0) {
+                return [{
+                    field: 'data_dir',
+                    fields: ['data_dir'],
+                    message: detailMessage
+                }];
+            }
             return [{ field: '', message: detailMessage }];
         }
         if (Array.isArray(detail)) {
-            return detail.map(function (item) {
-                var loc = item && Array.isArray(item.loc) ? item.loc : [];
-                var field = '';
-                for (var index = loc.length - 1; index >= 0; index -= 1) {
-                    var part = String(loc[index]);
-                    if (part !== 'body' && part !== 'query' && part !== 'path') {
-                        field = part;
-                        break;
-                    }
-                }
-                var message = item && item.msg ? String(item.msg) : 'Invalid value';
-                return { field: field, message: message };
-            });
+            return detail.map(convertValidationError);
         }
         if (typeof detail === 'string') {
             return [{ field: '', message: detail }];
@@ -499,6 +778,20 @@
         window.history.replaceState(null, '', url.toString());
     }
 
+    function resetDistributionDisplay() {
+        histogramChart = destroyChart(histogramChart);
+        byId('swr-histogram-tbody').replaceChildren();
+        byId('swr-depletion-probability').textContent = '—';
+        byId('swr-preservation-probability').textContent = '—';
+        byId('swr-p10').textContent = '—';
+        byId('swr-p50').textContent = '—';
+        byId('swr-p90').textContent = '—';
+        byId('swr-histogram-chart').setAttribute(
+            'aria-label',
+            'Histogram of terminal wealth for the selected withdrawal rate'
+        );
+    }
+
     function clearResult() {
         currentResult = null;
         resultGeneration += 1;
@@ -508,19 +801,13 @@
             distributionAbort = null;
         }
         curveChart = destroyChart(curveChart);
-        histogramChart = destroyChart(histogramChart);
+        resetDistributionDisplay();
         byId('swr-depletion-value').textContent = '';
         byId('swr-preservation-value').textContent = '';
         byId('swr-depletion-note').textContent = '';
         byId('swr-preservation-note').textContent = '';
         byId('swr-curve-tbody').replaceChildren();
-        byId('swr-histogram-tbody').replaceChildren();
         byId('swr-rate-select').replaceChildren();
-        byId('swr-depletion-probability').textContent = '—';
-        byId('swr-preservation-probability').textContent = '—';
-        byId('swr-p10').textContent = '—';
-        byId('swr-p50').textContent = '—';
-        byId('swr-p90').textContent = '—';
         byId('swr-result').hidden = true;
         var notice = byId('swr-chart-notice');
         notice.hidden = true;
@@ -528,13 +815,29 @@
     }
 
     function updateChartNotice() {
+        var chartsAvailable = hasChartJs();
+        var containers = document.querySelectorAll('.swr-chart-container');
+        for (var index = 0; index < containers.length; index += 1) {
+            containers[index].hidden = !chartsAvailable;
+        }
+        var details = document.querySelectorAll('.swr-details');
+        for (var detailIndex = 0; detailIndex < details.length; detailIndex += 1) {
+            details[detailIndex].open = !chartsAvailable;
+        }
         var notice = byId('swr-chart-notice');
-        if (hasChartJs()) {
+        if (chartsAvailable) {
             notice.hidden = true;
             notice.textContent = '';
         } else {
-            notice.hidden = false;
             notice.textContent = 'Chart.js could not be loaded. The summary and data tables are still available without the charts.';
+            notice.hidden = false;
+        }
+    }
+
+    function showChartContainer(canvas) {
+        var container = canvas.parentElement;
+        if (container && container.classList.contains('swr-chart-container')) {
+            container.hidden = false;
         }
     }
 
@@ -557,8 +860,8 @@
             return;
         }
         if (solution.status === 'none') {
-            var targetPercent = formatDecimal(targetRate, 2, 4, true);
-            valueEl.textContent = 'No rate in the range reaches ' + targetPercent + '%';
+            valueEl.textContent = 'No rate in the range reaches ' +
+                formatPercentUpTo(targetRate, 4);
             noteEl.textContent = '';
             return;
         }
@@ -607,7 +910,7 @@
             ];
             for (var rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
                 var row = document.createElement('tr');
-                appendCell(row, formatPercentRounded(point.withdrawal_rate, 2));
+                appendCell(row, formatRatePercent(point.withdrawal_rate));
                 appendCell(row, rows[rowIndex][0]);
                 appendCell(row, formatPercentRounded(rows[rowIndex][1], 1));
                 appendCell(row, rows[rowIndex][2] + ' of ' + point.total_cohorts + ' cohorts');
@@ -617,7 +920,7 @@
     }
 
     function ratePercentNumber(rate) {
-        return Number(formatDecimal(rate, 2, 4, true));
+        return Number(formatDecimal(rate, 2, 12, true));
     }
 
     function populateRateSelect(result) {
@@ -627,7 +930,7 @@
         for (var index = 0; index < points.length; index += 1) {
             var option = document.createElement('option');
             option.value = String(points[index].withdrawal_rate);
-            option.textContent = formatPercentRounded(points[index].withdrawal_rate, 2);
+            option.textContent = formatRatePercent(points[index].withdrawal_rate);
             select.appendChild(option);
         }
         var closest = null;
@@ -652,7 +955,7 @@
         var depletionColor = cssColor('--accent-blue', '#38bdf8');
         var preservationColor = cssColor('--accent-green', '#22c55e');
         var targetColor = cssColor('--accent-amber', '#f59e0b');
-        var targetY = Number(formatDecimal(result.target_success_rate, 2, 2, true));
+        var targetY = Number(formatDecimal(result.target_success_rate, 2, 4, true));
 
         var datasets = [];
         var xValues = [];
@@ -721,7 +1024,9 @@
         }
 
         curveChart = destroyChart(curveChart);
-        curveChart = new Chart(byId('swr-curve-chart'), {
+        var curveCanvas = byId('swr-curve-chart');
+        showChartContainer(curveCanvas);
+        curveChart = new Chart(curveCanvas, {
             type: 'line',
             data: {
                 datasets: datasets
@@ -766,15 +1071,16 @@
                                     return String(item.dataset.label);
                                 }
                                 var raw = item.raw || {};
-                                return 'Withdrawal rate: ' + formatDecimal(raw.x, 0, 2, false) + '%';
+                                return 'Withdrawal rate: ' + formatRatePercentNumber(raw.x);
                             },
                             label: function (context) {
                                 var raw = context.raw || {};
                                 if (String(context.dataset.label).indexOf('Target') === 0) {
-                                    return 'Target success rate: ' + formatDecimal(targetY, 0, 2, true) + '%';
+                                    return 'Target success rate: ' + formatPercentUpTo(result.target_success_rate, 4);
                                 }
                                 var lines = [
-                                    context.dataset.label + ': ' + formatDecimal(raw.y, 0, 1, false) + '% success'
+                                    context.dataset.label + ': ' +
+                                    formatPercentNumberRounded(raw.y, 1) + ' success'
                                 ];
                                 if (raw.success_count !== undefined && raw.total !== undefined) {
                                     lines.push(raw.success_count + ' of ' + raw.total + ' cohorts');
@@ -791,7 +1097,7 @@
                         ticks: {
                             color: textMuted,
                             callback: function (value) {
-                                return formatDecimal(value, 0, 2, true) + '%';
+                                return formatRatePercentNumber(value);
                             }
                         },
                         grid: { color: gridColor }
@@ -878,7 +1184,7 @@
         var canvas = byId('swr-histogram-chart');
         canvas.setAttribute(
             'aria-label',
-            'Histogram of terminal wealth at ' + formatPercentRounded(data.withdrawal_rate, 2)
+            'Histogram of terminal wealth at ' + formatRatePercent(data.withdrawal_rate)
         );
 
         if (!hasChartJs()) {
@@ -890,6 +1196,7 @@
         var gridColor = cssColor('--chart-grid', 'rgba(255,255,255,0.05)');
         var barBorder = cssColor('--accent-blue', '#38bdf8');
         var barFill = cssColor('--chart-bar-fill', 'rgba(56,189,248,0.5)');
+        showChartContainer(canvas);
         histogramChart = new Chart(canvas, {
             type: 'bar',
             data: {
@@ -968,6 +1275,7 @@
         }
         var controller = typeof AbortController === 'function' ? new AbortController() : null;
         distributionAbort = controller;
+        resetDistributionDisplay();
         try {
             var url = '/api/v1/optimize/' + encodeURIComponent(jobId) +
                 '/distribution?withdrawal_rate=' + encodeURIComponent(rate);
@@ -984,6 +1292,8 @@
                 if (generation !== distributionGeneration) {
                     return;
                 }
+                resetDistributionDisplay();
+                clearAlert();
                 showErrors(errors);
                 return;
             }
@@ -991,6 +1301,7 @@
             if (generation !== distributionGeneration) {
                 return;
             }
+            clearAlert();
             renderDistribution(data);
         } catch (error) {
             if (generation !== distributionGeneration) {
@@ -999,6 +1310,7 @@
             if (error && error.name === 'AbortError') {
                 return;
             }
+            resetDistributionDisplay();
             clearAlert();
             showErrors([{ field: '', message: 'Could not load the terminal wealth distribution.' }]);
         }
@@ -1210,6 +1522,12 @@
                 handleUnknownJob();
                 return;
             }
+            if (response.status === 409) {
+                cancelRequested = false;
+                clearAlert();
+                startPolling(jobId);
+                return;
+            }
             if (!response.ok) {
                 var errors = await extractErrors(response);
                 if (currentJobId !== jobId) {
@@ -1258,6 +1576,38 @@
         };
     }
 
+    function validateForm() {
+        var errors = [];
+        var numericFields = [
+            'equity-allocation',
+            'horizon-years',
+            'initial-wealth',
+            'target-success-rate',
+            'rate-min',
+            'rate-max',
+            'rate-step'
+        ];
+        for (var index = 0; index < numericFields.length; index += 1) {
+            var fieldId = numericFields[index];
+            var apiField = byId(fieldId).getAttribute('data-api-field');
+            var value = readField(fieldId);
+            if (!isPlainDecimal(value)) {
+                errors.push({
+                    field: apiField,
+                    fields: [apiField],
+                    message: 'Enter a number, for example 3.25'
+                });
+            } else if (fieldId === 'horizon-years' && !isPlainWholeNumber(value)) {
+                errors.push({
+                    field: apiField,
+                    fields: [apiField],
+                    message: 'Enter a whole number, for example 30'
+                });
+            }
+        }
+        return errors;
+    }
+
     async function handleSubmit(event) {
         event.preventDefault();
         if (byId('swr-submit').disabled) {
@@ -1267,10 +1617,17 @@
         clearResult();
         hideProgress();
         cancelRequested = false;
+        var validationErrors = validateForm();
+        if (validationErrors.length > 0) {
+            setBusy(false);
+            byId('swr-empty').hidden = true;
+            showErrors(validationErrors);
+            return;
+        }
         setBusy(true);
         byId('swr-empty').hidden = true;
-        var payload = buildPayload();
         try {
+            var payload = buildPayload();
             var response = await fetch('/api/v1/optimize', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -1308,12 +1665,20 @@
         var fields = document.querySelectorAll('[data-api-field]');
         for (var index = 0; index < fields.length; index += 1) {
             fields[index].addEventListener('input', function (event) {
-                event.target.removeAttribute('aria-invalid');
+                var input = event.target;
+                input.removeAttribute('aria-invalid');
+                input.removeAttribute('aria-describedby');
+                var errorEl = byId(input.id + '-error');
+                if (errorEl) {
+                    errorEl.textContent = '';
+                    errorEl.hidden = true;
+                }
             });
         }
         clearErrors();
         clearResult();
         hideProgress();
+        updateChartNotice();
         var params = new URLSearchParams(window.location.search);
         var jobId = params.get('job');
         if (jobId) {
