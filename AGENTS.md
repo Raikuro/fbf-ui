@@ -110,19 +110,39 @@ Stop. Record the state in `HANDOFF.md` and do nothing else first.
 
 ---
 
-## Documentation Authority
+## Documentation
 
 | Question | Authority |
 |----------|-----------|
 | Current code behavior | Code + tests |
-| Intended UI architecture | ARCHITECTURE.md |
-| Decisions and rejected alternatives | docs/DECISIONS.md |
-| CLI to UI capability map | docs/CAPABILITY_MATRIX.md |
-| Visualization catalog | docs/VISUALIZATION_CATALOG.md |
-| Plan by version and phase | docs/ROADMAP.md |
-| Current state and next step | HANDOFF.md |
-| Open work: ideas, tasks, and known defects | improvements/ |
+| Intended UI architecture | `ARCHITECTURE.md` |
+| Decisions and rejected alternatives | `docs/DECISIONS.md` |
+| CLI to UI capability map | `docs/CAPABILITY_MATRIX.md` |
+| Visualization catalog | `docs/VISUALIZATION_CATALOG.md` |
+| Plan by version and phase | `docs/ROADMAP.md` |
+| Current state and next step | `HANDOFF.md` |
+| Open work: ideas, tasks, and known defects | `improvements/` |
+| Installation and use | `README.md` |
 | Way of working and templates | `superagente-web` repository (private) |
+
+Documentation describes only the current state. Git keeps the past. These rules
+stop documents from growing without limit, and they win over the general guides:
+
+* **Rewrite, do not append.** When something changes, edit the text that described
+  it. Do not leave "formerly", "superseded", "retired", or "corrected" notes.
+* **`docs/DECISIONS.md` holds only decisions in force.** Rewrite a changed decision
+  in place, under the same number, and delete one that no longer applies.
+* **`docs/ROADMAP.md` holds only pending phases.** Delete a phase when it is complete.
+* **`HANDOFF.md` holds one current state**, not a list of dated entries.
+* **`improvements/` holds only open cards.** Delete a finished or discarded card.
+* **One home per fact**, given by the table above. Everywhere else, link to it.
+* **Do not add** design or implementation reports, audits, progress snapshots,
+  benchmarks, or session notes. Move the decisions that last to
+  `docs/DECISIONS.md` and delete the rest when the work ends.
+* **Tests must not check the wording of documents.**
+
+A prohibition still in force, an accepted limitation, or a rejected alternative is
+current information: keep it, in one sentence if possible.
 
 ---
 

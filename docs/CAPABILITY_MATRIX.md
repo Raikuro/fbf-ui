@@ -1,29 +1,30 @@
-# CLI-to-UI Capability Traceability Matrix — fbf-ui
+# CLI to UI Capability Map — fbf-ui
 
-This document maps all capabilities exposed by `fbf-cli` to their corresponding `fbf-core` APIs and planned `fbf-ui` features.
+Where each `fbf-cli` capability is available in the UI. Pending phases are described in the
+[roadmap](ROADMAP.md). API routes start with `/api/v1`.
 
----
+| CLI command | UI page | API routes | Status |
+|---|---|---|---|
+| `fbf validate` | `/study/edit` | `/study/validate-form` | available |
+| `fbf run --dry-run` | `/study/edit` | `/study/preview` | available |
+| `fbf run` | `/study/edit` starts the job, `/run` follows it | `/run/execute`, `/run/execute-config`, `/run/status/{job_id}`, `/run/cancel/{job_id}` | available |
+| `fbf optimize` | `/optimize` | `/optimize`, `/optimize/{job_id}` with `/result`, `/distribution`, and `/cancel` | available |
+| `fbf list` | `/persistence`, `/persistence/experiments/{id}` | `/persistence/experiments`, `/persistence/plans/{id}/results` | available |
+| `fbf compare` | `/compare` (placeholder) | none | P13 |
+| `fbf export` | none | none | P14 |
+| `fbf config` | none | none | not planned: the CLI configuration file does not apply to the UI |
 
-## Traceability Mapping
+The UI also offers what the CLI does not:
 
-| CLI Command | Core / Application Capability | Planned UI Feature / Route | Phase |
-|-------------|-------------------------------|----------------------------|-------|
-| `fbf validate <yaml>` | `load_yaml`, `build_study_plan` | Study Validation Panel & `/api/v1/study/validate` | P4 |
-| `fbf config show/template` | `StudyConfiguration.default()` | Config Generator & Structured Editor (`/study/edit`) | P5 |
-| `fbf run --dry-run` | `build_study_plan` (materials & stats) | Dry Run Execution Preview (`/run/preview`) | P6 |
-| `fbf run <yaml>` | `execute_study_plan` | Non-Persistent Simulation Dashboard (`/run/execute`) | P7 |
-| `fbf run --db <db>` | `create_study_repository`, `iter_execute_study_plan` | Persistent Simulation & Experiment Logging (`/run/persistent`) | P9 |
-| `fbf optimize` | `optimize_study_swr` | Interactive SWR Optimizer (`/optimize`, `/api/v1/optimize`) | P12 |
-| `fbf list --db <db>` | `SQLiteRepository.list_experiments_with_plans()` | Database Experiment Browser (`/persistence`) | P8 |
-| `fbf compare <ids>` | Database experiment query & cross-study metric comparison | Visual Strategy & Experiment Comparator (`/compare`) | P13 |
-| `fbf export` | `ResearchExecutionResult` serialization | Multi-format Result Exporter (CSV, JSON, YAML) | P14 |
+- loading a study from an upload, a server path, or pasted YAML at `/study`
+  (`/study/upload`, `/study/parse-path`, `/study/parse-text`), and a form editor at
+  `/study/edit`;
+- charts of a stored result at `/results/{result_id}` (`/persistence/results/{id}` with
+  `/summary`, `/statistics`, `/trajectory`, `/parameters`, and `/cohort-grid`).
 
----
+## Execution and Storage
 
-## Execution & Storage Semantics Matrix
-
-| Workflow | Inputs | Execution Engine | Storage Target | UI Surface |
-|----------|--------|------------------|----------------|------------|
-| **Interactive Research** | Uploaded YAML / Web Form | `execute_study_plan` (Numba execution) | Ephemeral Session | Results Dashboard |
-| **Persistent Study** | Server YAML / DB experiment | `iter_execute_study_plan` (materialized) + incremental `SQLiteRepository` writer | SQLite `.db` file | Persistence Workspace |
-| **SWR Grid Search** | Parameter sweeps | `optimize_study_swr` | Ephemeral session (memory) | SWR curve & terminal wealth histogram |
+| Workflow | Execution | Storage |
+|---|---|---|
+| Study run | background job, `iter_execute_study_plan` | SQLite file `retirement_simulation.db` in the directory where the server starts |
+| SWR optimization | background job, `optimize_study_swr` | memory only (D011) |

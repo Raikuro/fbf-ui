@@ -13,8 +13,8 @@ It provides a graphical web interface to configure studies, validate parameters,
 ```text
 parent/
 ├── fbf-core/    # Simulation engine & research library (stdlib only)
-├── fbf-cli/    # Terminal command-line delivery mechanism
-└── fbf-ui/     # Web interface, orchestration & visualization
+├── fbf-cli/     # Terminal command-line delivery mechanism
+└── fbf-ui/      # Web interface, orchestration & visualization
 ```
 
 `fbf-ui` depends directly on `fbf-core`. It does **not** depend on `fbf-cli` or invoke CLI subprocesses.
@@ -25,9 +25,9 @@ parent/
 
 - **FastAPI Orchestration Backend**: Typed REST API endpoints with health reporting and execution state tracking.
 - **Canonical Configuration Editing**: Seamless YAML loading, validation, and structured configuration DTO mapping via `fbf-core`.
-- **Visualization Catalog**: Decoupled view-model transformation pipeline for historical cohort heatmaps, SWR sensitivity, capital preservation distributions, glidepath comparisons, and strategy analysis.
-- **Persistence Integration**: Seamless browsing and historical analysis of SQLite study databases created by `fbf-core` or `fbf-cli`.
-- **Reproducibility Tracking**: Automated tracking of configuration hashes, dataset directory references, engine versions, and execution parameters.
+- **Charts**: Cohort × horizon heatmap, wealth distribution, failure timeline, and trajectories of stored results; SWR curve and terminal wealth histogram at `/optimize`. See the [catalog](docs/VISUALIZATION_CATALOG.md).
+- **Persistence Integration**: Runs are stored in a local SQLite database, `retirement_simulation.db`, that can be browsed at `/persistence`.
+- **Reproducibility Envelope**: Chart specifications record the engine and UI versions.
 
 ---
 

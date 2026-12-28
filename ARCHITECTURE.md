@@ -82,15 +82,15 @@ For architectural decision rationale, see [docs/DECISIONS.md](./docs/DECISIONS.m
 ### 2.1 API Seam & Frontend Independence (ADR 001)
 * FastAPI provides a strongly typed REST / HTTP API boundary.
 * The API exposes decoupled DTOs (`Pydantic` schemas) rather than raw `fbf-core` domain objects.
-* Initial delivery uses FastAPI + Jinja2 HTML templates and client-side Chart specs (Chart.js / Plotly.js).
-* The API seam guarantees that a rich Single Page Application (SPA in React/Svelte/Vue) can be introduced seamlessly in future phases without modifying application or domain contracts.
+* Pages are Jinja2 HTML templates that call the API and draw with Chart.js, loaded from a CDN.
+* Another frontend can replace the pages without changing the application or domain contracts.
 
 ### 2.2 Application Orchestration Services
-* `StudyService`: Orchestrates YAML parsing (via `load_yaml`), configuration adaptation, and study plan validation (`build_study_plan`).
-* `ExecutionService`: Coordinates dry runs and study plan execution (`execute_study_plan`). Manages progress state machine:
-  `IDLE` → `VALIDATING` → `READY` → `RUNNING` → (`COMPLETED` | `FAILED` | `CANCELLED`).
+* `StudyService`: Orchestrates YAML parsing (via `load_yaml`), configuration adaptation, study plan validation, and plan previews (`build_study_plan`).
+* `ExecutionService`: Runs study plans in background jobs and stores the results in SQLite as they are produced. Its job states are
+  `QUEUED` → `RUNNING` → (`COMPLETED` | `FAILED`), and `CANCELLING` → `CANCELLED` when the user cancels. Optimization jobs use the same states.
 * `OptimizationService`: Runs SWR curves and calls Core's `optimize_study_swr` for maximum safe rates. Shares evaluations between the curve and solver.
-* `PersistenceService`: Manages SQLite repository interactions through `fbf.core.persistence` interfaces (`create_study_repository`).
+* `PersistenceService`: Manages reads of stored experiments and results through `fbf.core.persistence` interfaces.
 
 ### 2.3 Visualization Architecture (ADR 005)
 Visualization logic is decoupled from simulation internals:
@@ -123,36 +123,23 @@ The architecture distinguishes 5 file handling modes:
    * **Dataset Directory**: `data_dir` is the only operational dataset input. It must resolve within the workspace root, exist, and be a directory. `dataset_identifier` is legacy nullable display metadata only and is never used to resolve data.
 3. **Browser Local Filesystem Reference**: Explicit handling of local file references via HTML5 File API / File System Access API where available. Browser paths are never assumed to be transparently accessible to the server process.
 4. **Persisted Configuration**: Study configuration serialized inside an SQLite experiment record.
-5. **SQLite Database Reference**: Path to a local SQLite study database file (`.db` / `.sqlite`) managed by `fbf.core.persistence`.
+5. **SQLite Database**: The file `retirement_simulation.db` in the directory where the server starts, managed by `fbf.core.persistence`.
 
 ---
 
-## 4. Reproducibility Guarantee
+## 4. Reproducibility Envelope
 
-Every simulation execution or result view model produced by `fbf-ui` records a complete **Reproducibility Envelope**:
-
-```json
-{
-  "reproducibility": {
-    "core_version": "0.1.0.dev0",
-    "ui_version": "0.1.0.dev0",
-    "study_configuration_hash": "a1b2c3...",
-    "dataset_identifier": null,
-    "execution_mode": "FAST",
-    "persistence_mode": "EPHEMERAL",
-    "execution_timestamp": "2026-08-26T15:00:00Z"
-  }
-}
-```
+Every chart specification carries a `ReproducibilityEnvelopeDTO`. It records the Core version, the UI version, and the execution mode. The DTO also has fields for the configuration hash, dataset, persistence mode, and timestamp; they stay empty until P14 in the [roadmap](docs/ROADMAP.md).
 
 ---
 
 ## 5. Architectural Contract Discipline
 
-Layer boundaries are enforced automatically by `tests/contract/test_ui_boundaries.py`:
-- `fbf.ui` must not import `fbf.cli`.
-- `fbf.ui` must not execute CLI subprocesses.
-- `fbf.ui` must not duplicate core financial/simulation arithmetic.
-- Presentation code must not access SQLite directly.
-- API endpoints must not contain business/simulation logic.
-- `fbf-core` must not import `fbf.ui`.
+`tests/contract/test_ui_boundaries.py` checks that:
+- `fbf.ui` does not import `fbf.cli`;
+- `fbf.ui` imports Core only through Tier 1 and Tier 2;
+- presentation and API code do not access SQLite directly;
+- no source or test file contains a machine-specific absolute path;
+- `fbf-core` does not import `fbf.ui`.
+
+Reviewers check the other boundary rules in section 1, such as not duplicating financial logic.
