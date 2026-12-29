@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -50,6 +51,7 @@ def test_parse_text_valid(client: TestClient) -> None:
     assert data["allocation_policy_values"] == [0.6, 0.8]
     assert data["withdrawal_policy_values"] == [0.04]
     assert data["horizon_years"] == [30]
+    assert data["source_yaml"] == VALID_STUDY_YAML
 
 
 def test_parse_text_malformed(client: TestClient) -> None:
@@ -185,3 +187,57 @@ def test_validate_form_requires_data_dir(client: TestClient) -> None:
     body = response.json()
     assert body["is_valid"] is False
     assert any("Dataset directory is required" in error for error in body["errors"])
+
+
+def test_export_yaml_returns_yaml_content(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/study/export",
+        json={
+            "name": "Exported Study",
+            "allocation_policy_type": "ConstantAllocationPolicy",
+            "allocation_policy_values": [0.6],
+            "withdrawal_policy_type": "FixedRealWithdrawalPolicy",
+            "withdrawal_policy_values": [0.04],
+            "horizon_years": [30],
+        },
+    )
+
+    assert response.status_code == 200
+    assert "yaml_content" in response.json()
+    assert "final_value_target:" not in response.json()["yaml_content"]
+
+
+def test_export_yaml_returns_invalid_schema_error(client: TestClient) -> None:
+    with patch(
+        "fbf.ui.api.study._service.export_yaml",
+        side_effect=ValueError("unsupported study settings"),
+    ):
+        response = client.post("/api/v1/study/export", json={})
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["error"] == {
+        "code": "INVALID_SCHEMA",
+        "message": "unsupported study settings",
+    }
+
+
+def test_validate_form_reports_refused_edit(client: TestClient) -> None:
+    with patch(
+        "fbf.ui.api.study._service.config_dto_to_canonical_dict",
+        side_effect=ValueError("allocation_policy_values cannot be edited"),
+    ):
+        response = client.post(
+            "/api/v1/study/validate-form",
+            json={
+                "allocation_policy_type": "ConstantAllocationPolicy",
+                "allocation_policy_values": [0.7],
+                "withdrawal_policy_type": "FixedRealWithdrawalPolicy",
+                "withdrawal_policy_values": [0.04],
+                "horizon_years": [30],
+            },
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["is_valid"] is False
+    assert any("allocation_policy_values cannot be edited" in error for error in body["errors"])

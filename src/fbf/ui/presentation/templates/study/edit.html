@@ -1,5 +1,3 @@
-"""Structured configuration editor template files."""
-
 {% extends "base.html" %}
 
 {% block content %}
@@ -14,6 +12,7 @@
 
     <div id="editor-container">
         <div id="editor-form">
+            <p id="source-notice" hidden>The form shows only part of this study; its other settings are kept as they are in the file.</p>
             <form id="study-form" onsubmit="submitForm(event)">
                 <!-- Name Field -->
                 <div class="form-group">
@@ -164,8 +163,15 @@
 </div>
 
 <script>
-    let currentFormData = null;
+    let sourceYaml = null;
+    let datasetIdentifier = null;
+    let loadedTexts = {};
+    let loadRequest = 0;
     let validationTimeout = null;
+    let formRevision = 0;
+    let previewedRevision = null;
+    let validationRequest = 0;
+    let addedPolicyOptions = [];
 
     document.addEventListener('DOMContentLoaded', function() {
         initializeArrayFields();
@@ -173,64 +179,27 @@
     });
 
     function initializeArrayFields() {
-        setupArrayField('allocation-values');
-        setupArrayField('withdrawal-values');
-        setupArrayField('horizon-years');
-        setupArrayField('final-target-values');
-    }
-
-    function setupArrayField(fieldId) {
-        const container = document.getElementById(`${fieldId}-array`);
-        const errorDiv = document.getElementById(`${fieldId}-error`);
-
-        function updateArray() {
-            const inputs = Array.from(container.querySelectorAll('input[type="number"], input[type="text"]'));
-            const values = inputs.map(input => {
-                if (input.type === 'number') {
-                    return parseFloat(input.value) || null;
-                }
-                return input.value;
-            }).filter(v => v !== null && v !== '');
-
-            errorDiv.textContent = '';
-            errorDiv.style.display = 'none';
-
-            if (values.length > 0) {
-                const formData = new FormData(document.getElementById('study-form'));
-                currentFormData = Object.fromEntries(formData.entries());
-                currentFormData[fieldId] = values;
-                validateFormDebounced();
-            }
-        }
-
-        container.addEventListener('input', updateArray);
-        container.addEventListener('change', updateArray);
-
-        const testValue = fieldId === 'horizon-years' ? 30 : 0.6;
-        addArrayItem(container, testValue);
+        addArrayItem(document.getElementById('allocation-values-array'), 0.6);
+        addArrayItem(document.getElementById('withdrawal-values-array'), 0.04);
+        addArrayItem(document.getElementById('horizon-years-array'), 30);
     }
 
     function addArrayItem(container, initialValue) {
         const wrapper = document.createElement('div');
         wrapper.className = 'array-item';
 
-        let inputType = 'number';
-        if (container.id.includes('years') || container.id.includes('target')) {
-            inputType = 'number';
-        } else {
-            inputType = 'number';
-        }
-
         const input = document.createElement('input');
-        input.type = inputType;
+        input.type = 'number';
+        input.step = 'any';
         input.value = initialValue;
-        input.placeholder = inputType === 'number' ? '0.0' : 'value';
+        input.placeholder = '0.0';
 
         const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
         removeBtn.textContent = '×';
         removeBtn.onclick = function() {
             container.removeChild(wrapper);
-            updateArrayFromContainer(container);
+            handleFormChange();
         };
 
         wrapper.appendChild(input);
@@ -240,89 +209,135 @@
 
     function addArrayField(fieldId) {
         const container = document.getElementById(`${fieldId}-array`);
-        const errorDiv = document.getElementById(`${fieldId}-error`);
-        const testValue = fieldId === 'horizon-years' ? 30 : 0.6;
-        addArrayItem(container, testValue);
-        updateArrayFromContainer(container);
-    }
-
-    function updateArrayFromContainer(container) {
-        const inputs = Array.from(container.querySelectorAll('input'));
-        const values = inputs.map(input => {
-            if (input.type === 'number') {
-                return parseFloat(input.value) || null;
-            }
-            return input.value;
-        }).filter(v => v !== null && v !== '');
-
-        const formData = new FormData(document.getElementById('study-form'));
-        currentFormData = Object.fromEntries(formData.entries());
-        currentFormData[container.id.replace('-array', '')] = values;
-        validateFormDebounced();
+        const values = {
+            'allocation-values': 0.6,
+            'withdrawal-values': 0.04,
+            'horizon-years': 30,
+            'final-target-values': 0
+        };
+        addArrayItem(container, values[fieldId]);
+        handleFormChange();
     }
 
     function setupRealTimeValidation() {
         const form = document.getElementById('study-form');
-        const inputs = form.querySelectorAll('input, select, textarea');
-
-        inputs.forEach(input => {
-            input.addEventListener('input', function() {
-                clearFieldError(input.name);
-                if (validationTimeout) clearTimeout(validationTimeout);
-                validationTimeout = setTimeout(validateFormDebounced, 500);
-            });
-
-            input.addEventListener('change', function() {
-                if (validationTimeout) clearTimeout(validationTimeout);
-                validationTimeout = setTimeout(validateFormDebounced, 500);
-            });
-        });
+        // Not 'change': it fires on leaving a field and would swallow a click on Preview.
+        form.addEventListener('input', handleFormChange);
     }
 
-    function validateFormDebounced() {
+    // Controls normalize line breaks, so remember the loaded text while it is unedited.
+    function loadTextValue(id, value) {
+        const control = document.getElementById(id);
+        control.value = value;
+        loadedTexts[id] = { shown: control.value, original: value };
+    }
+
+    function textValue(id) {
+        const value = document.getElementById(id).value;
+        const loaded = loadedTexts[id];
+        return loaded && loaded.shown === value ? loaded.original : value;
+    }
+
+    function buildStudyConfig() {
+        const errorFields = {
+            allocation_policy_values: 'allocation-values',
+            withdrawal_policy_values: 'withdrawal-values',
+            horizon_years: 'horizon-years',
+            final_value_target_values: 'final-target-values'
+        };
+        const arrays = {};
+        let invalid = false;
+        Object.entries(errorFields).forEach(([field, fieldId]) => {
+            const errorDiv = document.getElementById(`${fieldId}-error`);
+            const inputs = Array.from(document.querySelectorAll(`#${fieldId}-array input`));
+            const values = [];
+            let fieldInvalid = false;
+            inputs.forEach(input => {
+                const value = input.value.trim();
+                const number = Number(value);
+                if (!value || !Number.isFinite(number)) {
+                    fieldInvalid = true;
+                    invalid = true;
+                } else {
+                    values.push(number);
+                }
+            });
+            errorDiv.textContent = fieldInvalid
+                ? 'Enter a finite number for every value.' : '';
+            errorDiv.style.display = fieldInvalid ? 'block' : 'none';
+            arrays[field] = values;
+        });
+        if (invalid) {
+            showInvalidConfiguration('Enter a finite number for every array value.');
+            return null;
+        }
+
+        return {
+            name: textValue('study-name') || (sourceYaml ? '' : 'Unnamed Study'),
+            description: textValue('study-description'),
+            version: textValue('study-version'),
+            data_dir: document.getElementById('study-data-dir').value || null,
+            dataset_identifier: datasetIdentifier,
+            allocation_policy_type: document.getElementById('allocation-type').value,
+            allocation_policy_values: arrays.allocation_policy_values,
+            withdrawal_policy_type: document.getElementById('withdrawal-type').value,
+            withdrawal_policy_values: arrays.withdrawal_policy_values,
+            horizon_years: arrays.horizon_years,
+            final_value_target_values: arrays.final_value_target_values.length
+                ? arrays.final_value_target_values : null,
+            source_yaml: sourceYaml
+        };
+    }
+
+    function invalidatePreview() {
+        formRevision += 1;
         if (validationTimeout) clearTimeout(validationTimeout);
+        const executeBtn = document.getElementById('execute-btn');
+        executeBtn.disabled = true;
+        executeBtn.textContent = 'Execute Study';
+        document.getElementById('preview-btn').disabled = true;
+        document.getElementById('study-plan-preview').style.display = 'none';
+    }
+
+    function handleFormChange() {
+        invalidatePreview();
         validationTimeout = setTimeout(validateForm, 500);
     }
 
     function validateForm() {
-        if (!currentFormData) {
-            return;
-        }
-
-        const formData = new FormData(document.getElementById('study-form'));
-        currentFormData = Object.fromEntries(formData.entries());
-
-        const studyConfigDTO = {
-            name: currentFormData.name || "Unnamed Study",
-            description: currentFormData.description || "",
-            version: currentFormData.version || "",
-            data_dir: currentFormData.data_dir || "",
-            allocation_policy_type: currentFormData.allocation_policy_type || "",
-            allocation_policy_values: currentFormData.allocation_values || [],
-            withdrawal_policy_type: currentFormData.withdrawal_policy_type || "",
-            withdrawal_policy_values: currentFormData.withdrawal_values || [],
-            horizon_years: currentFormData.horizon_years || [],
-            final_value_target_values: currentFormData['final-target-values'] || null,
-        };
+        if (validationTimeout) clearTimeout(validationTimeout);
+        const config = buildStudyConfig();
+        if (!config) return;
+        const revision = formRevision;
+        const requestId = ++validationRequest;
 
         fetch('/api/v1/study/validate-form', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify(studyConfigDTO),
+            body: JSON.stringify(config),
         })
-        .then(response => response.json())
-        .then(data => {
+        .then(async response => {
+            const data = await response.json();
+            if (revision !== formRevision || requestId !== validationRequest) return;
+            if (!response.ok) {
+                const problem = Array.isArray(data.detail) ? data.detail[0] : null;
+                showInvalidConfiguration(problem
+                    ? `${problem.loc.slice(1).join('.')}: ${problem.msg}` : 'Validation failed.');
+                return;
+            }
             updateValidationResults(data);
         })
         .catch(error => {
+            if (revision !== formRevision || requestId !== validationRequest) return;
             console.error('Validation error:', error);
-            showValidationError('Validation request failed.');
+            showInvalidConfiguration('Validation request failed.');
         });
     }
 
     function updateValidationResults(data) {
+        document.getElementById('validation-results').style.display = 'block';
         const statusDiv = document.getElementById('validation-status');
         const errorsDiv = document.getElementById('validation-errors');
         const successDiv = document.getElementById('validation-success');
@@ -336,6 +351,7 @@
             successDiv.style.display = 'block';
             unitCountSpan.textContent = data.unit_count;
             previewBtn.disabled = false;
+            executeBtn.disabled = true;
         } else {
             statusDiv.innerHTML = '<span style="color: red;">✗ Invalid Configuration</span>';
             successDiv.style.display = 'none';
@@ -344,7 +360,7 @@
 
             if (data.errors && data.errors.length > 0) {
                 errorsDiv.innerHTML = '<h4>Errors:</h4><ul>' +
-                    data.errors.map(error => `<li>${error}</li>`).join('') +
+                    data.errors.map(error => `<li>${escapeHtml(error)}</li>`).join('') +
                     '</ul>';
                 errorsDiv.style.display = 'block';
             } else {
@@ -355,16 +371,18 @@
 
     function showValidationError(message) {
         const errorsDiv = document.getElementById('validation-errors');
-        errorsDiv.innerHTML = '<h4>Error:</h4><p>' + message + '</p>';
+        errorsDiv.innerHTML = '<h4>Error:</h4><p>' + escapeHtml(message) + '</p>';
         errorsDiv.style.display = 'block';
     }
 
-    function clearFieldError(fieldName) {
-        const errorDiv = document.getElementById(fieldName + '-error');
-        if (errorDiv) {
-            errorDiv.textContent = '';
-            errorDiv.style.display = 'none';
-        }
+    function showInvalidConfiguration(message) {
+        document.getElementById('validation-results').style.display = 'block';
+        document.getElementById('validation-status').innerHTML =
+            '<span style="color: red;">✗ Invalid Configuration</span>';
+        document.getElementById('validation-success').style.display = 'none';
+        document.getElementById('preview-btn').disabled = true;
+        document.getElementById('execute-btn').disabled = true;
+        showValidationError(message);
     }
 
     function submitForm(event) {
@@ -373,16 +391,27 @@
     }
 
     function resetForm() {
+        invalidatePreview();
+        loadRequest += 1;
+        loadedTexts = {};
         document.getElementById('study-form').reset();
+        addedPolicyOptions.forEach(option => option.remove());
+        addedPolicyOptions = [];
+        ['allocation-values', 'withdrawal-values', 'horizon-years', 'final-target-values']
+            .forEach(fieldId => {
+                document.getElementById(`${fieldId}-array`).innerHTML = '';
+                const errorDiv = document.getElementById(`${fieldId}-error`);
+                errorDiv.textContent = '';
+                errorDiv.style.display = 'none';
+            });
         initializeArrayFields();
+        sourceYaml = null;
+        datasetIdentifier = null;
+        document.getElementById('source-notice').hidden = true;
         document.getElementById('validation-results').style.display = 'none';
         document.getElementById('yaml-preview').style.display = 'none';
-        document.getElementById('study-plan-preview').style.display = 'none';
         document.getElementById('execution-status').style.display = 'none';
-        document.getElementById('preview-btn').disabled = true;
-        document.getElementById('execute-btn').disabled = true;
         stopPolling();
-        currentFormData = null;
     }
 
     function loadFromFile() {
@@ -392,9 +421,10 @@
         input.onchange = function(e) {
             const file = e.target.files[0];
             if (file) {
+                const request = ++loadRequest;
                 const reader = new FileReader();
                 reader.onload = function(e) {
-                    const yamlContent = e.target.result;
+                    const yamlContent = String(e.target.result || '');
                     fetch('/api/v1/study/parse-text', {
                         method: 'POST',
                         headers: {
@@ -402,13 +432,17 @@
                         },
                         body: JSON.stringify({ yaml_content: yamlContent }),
                     })
-                    .then(response => response.json())
-                    .then(data => {
+                    .then(async response => {
+                        const data = await response.json();
+                        if (request !== loadRequest) return;
+                        if (!response.ok) {
+                            throw new Error(data.detail?.error?.message || 'Error loading YAML file');
+                        }
                         populateForm(data);
                     })
                     .catch(error => {
                         console.error('Error loading file:', error);
-                        alert('Error loading YAML file');
+                        alert(error.message);
                     });
                 };
                 reader.readAsText(file);
@@ -418,12 +452,20 @@
     }
 
     function populateForm(configDTO) {
-        document.getElementById('study-name').value = configDTO.name;
-        document.getElementById('study-description').value = configDTO.description;
-        document.getElementById('study-version').value = configDTO.version;
-        document.getElementById('study-data-dir').value = configDTO.data_dir || '';
-        document.getElementById('allocation-type').value = configDTO.allocation_policy_type;
-        document.getElementById('withdrawal-type').value = configDTO.withdrawal_policy_type;
+        invalidatePreview();
+        addedPolicyOptions.forEach(option => option.remove());
+        addedPolicyOptions = [];
+        sourceYaml = configDTO.source_yaml || null;
+        datasetIdentifier = configDTO.dataset_identifier || null;
+        document.getElementById('source-notice').hidden = !sourceYaml;
+        loadTextValue('study-name', configDTO.name);
+        loadTextValue('study-description', configDTO.description);
+        loadTextValue('study-version', configDTO.version);
+        if (configDTO.data_dir) {
+            document.getElementById('study-data-dir').value = configDTO.data_dir;
+        }
+        setPolicyValue('allocation-type', configDTO.allocation_policy_type);
+        setPolicyValue('withdrawal-type', configDTO.withdrawal_policy_type);
 
         document.getElementById('allocation-values-array').innerHTML = '';
         document.getElementById('withdrawal-values-array').innerHTML = '';
@@ -434,24 +476,18 @@
             configDTO.allocation_policy_values.forEach(value => {
                 addArrayItem(document.getElementById('allocation-values-array'), value);
             });
-        } else {
-            addArrayItem(document.getElementById('allocation-values-array'), 0.6);
         }
 
         if (configDTO.withdrawal_policy_values && configDTO.withdrawal_policy_values.length > 0) {
             configDTO.withdrawal_policy_values.forEach(value => {
                 addArrayItem(document.getElementById('withdrawal-values-array'), value);
             });
-        } else {
-            addArrayItem(document.getElementById('withdrawal-values-array'), 0.04);
         }
 
         if (configDTO.horizon_years && configDTO.horizon_years.length > 0) {
             configDTO.horizon_years.forEach(year => {
                 addArrayItem(document.getElementById('horizon-years-array'), year);
             });
-        } else {
-            addArrayItem(document.getElementById('horizon-years-array'), 30);
         }
 
         if (configDTO.final_value_target_values) {
@@ -460,85 +496,49 @@
             });
         }
 
-        updateArrayFromContainer(document.getElementById('allocation-values-array'));
-        updateArrayFromContainer(document.getElementById('withdrawal-values-array'));
-        updateArrayFromContainer(document.getElementById('horizon-years-array'));
-        updateArrayFromContainer(document.getElementById('final-target-values-array'));
-
         validateForm();
     }
 
-    function exportYaml() {
-        if (!currentFormData) {
-            alert('Please validate a configuration first');
-            return;
+    function setPolicyValue(selectId, value) {
+        const select = document.getElementById(selectId);
+        let option = Array.from(select.options).find(item => item.value === value);
+        if (!option) {
+            option = document.createElement('option');
+            option.value = value;
+            option.textContent = value;
+            select.appendChild(option);
+            addedPolicyOptions.push(option);
         }
+        select.value = value;
+    }
 
-        const studyConfigDTO = {
-            name: currentFormData.name || "Unnamed Study",
-            description: currentFormData.description || "",
-            version: currentFormData.version || "",
-            data_dir: currentFormData.data_dir || "",
-            allocation_policy_type: currentFormData.allocation_policy_type || "",
-            allocation_policy_values: currentFormData.allocation_values || [],
-            withdrawal_policy_type: currentFormData.withdrawal_policy_type || "",
-            withdrawal_policy_values: currentFormData.withdrawal_values || [],
-            horizon_years: currentFormData.horizon_years || [],
-            final_value_target_values: currentFormData['final-target-values'] || null,
-        };
-
-        fetch('/api/v1/study/validate-form', {
+    function exportYaml() {
+        const config = buildStudyConfig();
+        if (!config) return;
+        fetch('/api/v1/study/export', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(studyConfigDTO),
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(config),
         })
-        .then(response => response.json())
-        .then(data => {
-            if (data.is_valid) {
-                fetch('/api/v1/study/validate-form', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(studyConfigDTO),
-                })
-                .then(response => response.json())
-                .then(data => {
-                    const yaml = generateYamlFromDTO(data);
-                    document.getElementById('yaml-content').textContent = yaml;
-                    document.getElementById('yaml-preview').style.display = 'block';
-                });
-            } else {
-                alert('Cannot export invalid configuration');
+        .then(async response => {
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.detail?.error?.message || 'Export failed');
             }
+            document.getElementById('yaml-content').textContent = data.yaml_content;
+            document.getElementById('yaml-preview').style.display = 'block';
         })
         .catch(error => {
             console.error('Error exporting YAML:', error);
-            alert('Error exporting YAML');
+            alert('Error exporting YAML: ' + error.message);
         });
     }
 
     function previewStudyPlan() {
-        if (!currentFormData) {
-            alert('Please validate a configuration first');
-            return;
-        }
+        const config = buildStudyConfig();
+        if (!config) return;
 
-        const studyConfigDTO = {
-            name: currentFormData.name || "Unnamed Study",
-            description: currentFormData.description || "",
-            version: currentFormData.version || "",
-            data_dir: currentFormData.data_dir || "",
-            allocation_policy_type: currentFormData.allocation_policy_type || "",
-            allocation_policy_values: currentFormData.allocation_values || [],
-            withdrawal_policy_type: currentFormData.withdrawal_policy_type || "",
-            withdrawal_policy_values: currentFormData.withdrawal_values || [],
-            horizon_years: currentFormData.horizon_years || [],
-            final_value_target_values: currentFormData['final-target-values'] || null,
-        };
-
+        const revision = formRevision;
         const previewBtn = document.getElementById('preview-btn');
         previewBtn.disabled = true;
         previewBtn.textContent = 'Loading Preview...';
@@ -548,28 +548,31 @@
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify(studyConfigDTO),
+            body: JSON.stringify(config),
         })
         .then(response => {
             if (!response.ok) {
                 return response.json().then(err => {
-                    throw new Error(err.detail?.message || 'Preview failed');
+                    throw new Error(err.detail?.error?.message || 'Preview failed');
                 });
             }
             return response.json();
         })
         .then(data => {
+            if (revision !== formRevision) return;
             renderPreview(data);
             document.getElementById('study-plan-preview').style.display = 'block';
+            previewedRevision = revision;
             document.getElementById('execute-btn').disabled = false;
         })
         .catch(error => {
+            if (revision !== formRevision) return;
             console.error('Preview error:', error);
             alert('Error generating preview: ' + error.message);
         })
         .finally(() => {
-            previewBtn.disabled = false;
             previewBtn.textContent = 'Preview Study Plan';
+            if (revision === formRevision) previewBtn.disabled = false;
         });
     }
 
@@ -630,6 +633,11 @@
                         `).join('')}
                     </table>
                 </div>
+
+                ${data.other_settings ? `<div class="preview-section">
+                    <h4>Settings Not Shown in the Form</h4>
+                    <pre id="other-settings" style="max-height: 20rem; overflow: auto;">${escapeHtml(data.other_settings)}</pre>
+                </div>` : ''}
             </div>
         `;
     }
@@ -643,24 +651,10 @@
     let executionPollInterval = null;
 
     function executeStudy() {
-        if (!currentFormData) {
-            alert('Please validate and preview a configuration first');
-            return;
-        }
+        const config = buildStudyConfig();
+        if (!config) return;
 
-        const studyConfigDTO = {
-            name: currentFormData.name || "Unnamed Study",
-            description: currentFormData.description || "",
-            version: currentFormData.version || "",
-            data_dir: currentFormData.data_dir || "",
-            allocation_policy_type: currentFormData.allocation_policy_type || "",
-            allocation_policy_values: currentFormData.allocation_values || [],
-            withdrawal_policy_type: currentFormData.withdrawal_policy_type || "",
-            withdrawal_policy_values: currentFormData.withdrawal_values || [],
-            horizon_years: currentFormData.horizon_years || [],
-            final_value_target_values: currentFormData['final-target-values'] || null,
-        };
-
+        const revision = formRevision;
         const execBtn = document.getElementById('execute-btn');
         execBtn.disabled = true;
         execBtn.textContent = 'Starting...';
@@ -668,24 +662,27 @@
         fetch('/api/v1/run/execute-config', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(studyConfigDTO),
+            body: JSON.stringify(config),
         })
         .then(response => {
             if (!response.ok) {
                 return response.json().then(err => {
-                    throw new Error(err.detail?.message || 'Execution failed');
+                    throw new Error(err.detail?.error?.message || 'Execution failed');
                 });
             }
             return response.json();
         })
         .then(data => {
+            const cancelBtn = document.getElementById('exec-cancel-btn');
+            cancelBtn.disabled = false;
+            cancelBtn.textContent = 'Cancel Execution';
             showExecutionStatus(data);
             startPolling(data.job_id);
         })
         .catch(error => {
             console.error('Execution error:', error);
             alert('Error starting execution: ' + error.message);
-            execBtn.disabled = false;
+            execBtn.disabled = revision !== formRevision;
             execBtn.textContent = 'Execute Study';
         });
     }
@@ -732,7 +729,8 @@
                     showExecutionStatus(data);
                     if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(data.status)) {
                         stopPolling();
-                        document.getElementById('execute-btn').disabled = false;
+                        document.getElementById('execute-btn').disabled =
+                            previewedRevision !== formRevision;
                         document.getElementById('execute-btn').textContent = 'Execute Study';
                     }
                 })
@@ -761,7 +759,7 @@
         fetch(`/api/v1/run/cancel/${jobId}`, { method: 'POST' })
             .then(response => {
                 if (!response.ok) return response.json().then(err => {
-                    throw new Error(err.detail?.message || 'Cancel failed');
+                    throw new Error(err.detail?.error?.message || 'Cancel failed');
                 });
                 return response.json();
             })
@@ -776,36 +774,6 @@
             });
     }
 
-    function generateYamlFromDTO(configDTO) {
-        let yaml = 'metadata:\n';
-        yaml += `  name: ${configDTO.name}\n`;
-        if (configDTO.description) yaml += `  description: ${configDTO.description}\n`;
-        if (configDTO.version) yaml += `  version: ${configDTO.version}\n`;
-        yaml += 'allocation_policy:\n';
-        yaml += `  type: ${configDTO.allocation_policy_type}\n`;
-        yaml += '  equity_allocation:\n';
-        configDTO.allocation_policy_values.forEach(val => {
-            yaml += `    - ${val}\n`;
-        });
-        yaml += 'withdrawal_policy:\n';
-        yaml += `  type: ${configDTO.withdrawal_policy_type}\n`;
-        yaml += '  withdrawal_rate:\n';
-        configDTO.withdrawal_policy_values.forEach(val => {
-            yaml += `    - ${val}\n`;
-        });
-        yaml += 'cohorts:\n';
-        yaml += '  horizon_years:\n';
-        configDTO.horizon_years.forEach(year => {
-            yaml += `    - ${year}\n`;
-        });
-        if (configDTO.final_value_target_values) {
-            yaml += 'final_value_target_values:\n';
-            configDTO.final_value_target_values.forEach(val => {
-                yaml += `  - ${val}\n`;
-            });
-        }
-        return yaml;
-    }
 </script>
 
 <style>

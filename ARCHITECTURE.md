@@ -117,7 +117,7 @@ Financial calculations are performed by Core. The UI visualization layer handles
 
 The architecture distinguishes 5 file handling modes:
 
-1. **Uploaded Configuration**: User uploads a `.yaml` file via HTTP POST (`POST /api/v1/study/upload`). Parsed directly into an ephemeral `StudyConfigDTO`.
+1. **Uploaded Configuration**: User uploads a `.yaml` file via HTTP POST (`POST /api/v1/study/upload`). Parsed directly into an ephemeral `StudyConfigDTO`, which keeps the YAML text ([ADR 004](docs/DECISIONS.md)).
 2. **Server Filesystem Reference**: Server reads an existing local configuration file path (`POST /api/v1/study/parse-path`) or an operational dataset directory (`data_dir`) when running in local desktop mode.
    * **Workspace Security Boundary**: Server path references MUST resolve within a designated, configurable workspace root (`StudyService.workspace_root`). Arbitrary machine paths (e.g. `/etc/passwd`, `~/.ssh/`) and path traversal attempts (`../`) escaping the permitted root are strictly forbidden and return HTTP 403.
    * **Dataset Directory**: `data_dir` is the only operational dataset input. It must resolve within the workspace root, exist, and be a directory. `dataset_identifier` is legacy nullable display metadata only and is never used to resolve data.

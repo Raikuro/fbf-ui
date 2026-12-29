@@ -1,6 +1,6 @@
 # 008 - The Study Form Drops Settings without Warning
 
-- **Status:** approved
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** high
 - **Created:** 2026-12-29
@@ -36,5 +36,10 @@ form cannot hold, and name them.
 - Each shipped study of Core gives the same `StudyConfiguration` after the round trip, or is refused.
 
 ## Acceptance criteria
-- [ ] No setting of a study is lost without an error
-- [ ] Automated test
+- [x] No setting of a study is lost without an error
+- [x] Automated test
+
+## Resolution
+The form sends the text of the loaded YAML, and only the edited fields change in it (ADR 004 in
+`docs/DECISIONS.md`). The form also sent every list empty, dropped zeros, and could not export; it was
+corrected with this card. The 14 studies of Core give the same configuration and unit count as Core.

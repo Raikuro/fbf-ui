@@ -45,6 +45,12 @@ class ParseTextRequest(BaseModel):
     yaml_content: str = Field(description="Raw YAML document content.")
 
 
+class ExportYamlResponse(BaseModel):
+    """YAML document generated from a study form DTO."""
+
+    yaml_content: str
+
+
 def _http_error(status_code: int, code: str, message: str) -> HTTPException:
     """Construct standardized HTTPException with ErrorResponse detail payload."""
     return HTTPException(
@@ -130,10 +136,18 @@ def _parse_text_internal(raw_text: str) -> StudyConfigDTO:
 @router.post("/validate-form", response_model=ValidationResultDTO)
 def validate_form_study_config(payload: StudyConfigDTO) -> ValidationResultDTO:
     """Validate StudyConfigDTO form data using Core validation."""
+    return _service.validate_config_dto(payload)
+
+
+@router.post("/export", response_model=ExportYamlResponse)
+def export_study_yaml(payload: StudyConfigDTO) -> ExportYamlResponse:
+    """Export a form DTO as canonical study YAML."""
     try:
-        return _service.validate_config_dto(payload)
+        return ExportYamlResponse(yaml_content=_service.export_yaml(payload))
     except Exception as err:
-        return ValidationResultDTO(is_valid=False, errors=[str(err)])
+        raise _http_error(
+            status.HTTP_400_BAD_REQUEST, "INVALID_SCHEMA", str(err)
+        ) from None
 
 
 @router.post("/preview", response_model=StudyPlanPreviewDTO)

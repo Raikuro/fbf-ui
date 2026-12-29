@@ -84,6 +84,8 @@ Arbitrary local path assumptions are forbidden in web-only browser modes.
 ### Decision
 `fbf-core`'s `StudyConfiguration` remains the single canonical source of truth for backtest configuration. `fbf-ui` exposes Pydantic DTOs (`StudyConfigDTO`) at the API layer, adapting to/from `StudyConfiguration` via `StudyService`.
 
+The form of `/study/edit` shows only part of a study. `StudyConfigDTO.source_yaml` carries the YAML text it was loaded from, and `StudyService` applies to it only the fields that the user changed. An edit that Core would ignore, or that the form cannot express, is refused with the field named, and the DTO refuses unknown fields. The text travels instead of the parsed YAML because JSON alters dates and numbers.
+
 ### Rationale
 Prevents duplicate financial configuration models while preventing presentation/API contracts from coupling directly to internal dataclasses.
 

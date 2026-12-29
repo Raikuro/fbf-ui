@@ -7,8 +7,65 @@ from pathlib import Path
 from typing import Any
 
 from fbf.core.domain.model.money import Currency, Money
-from fbf.core.study.builder import StudyConfiguration, build_study_plan, load_yaml
-from pydantic import BaseModel, Field
+from fbf.core.study.builder import StudyConfiguration, build_study_plan
+from pydantic import BaseModel, ConfigDict, Field
+
+_FORM_FIELDS = (
+    "name",
+    "description",
+    "version",
+    "allocation_policy_type",
+    "allocation_policy_values",
+    "withdrawal_policy_type",
+    "withdrawal_policy_values",
+    "horizon_years",
+    "final_value_target_values",
+)
+
+
+def _parse_yaml_mapping(raw_text: str) -> dict[str, Any]:
+    """Parse YAML text and require a mapping at the document root."""
+    import yaml
+
+    if not raw_text or not raw_text.strip():
+        raise ValueError("YAML content must not be empty.")
+    raw_data = yaml.safe_load(raw_text)
+    if not isinstance(raw_data, dict):
+        raise ValueError("Expected YAML mapping at document root.")
+    return raw_data
+
+
+def _keep_source_values(
+    source: list[Any], baseline: list[float], submitted: list[float]
+) -> list[Any]:
+    """Return the submitted values, keeping the source text of the unchanged ones.
+
+    A quoted number in the YAML can have more digits than a float.
+    """
+    originals = dict(zip(baseline, source, strict=True))
+    return [originals.get(value, value) for value in submitted]
+
+
+def _settings_not_in_form(canonical: dict[str, Any]) -> str | None:
+    """Return as YAML the settings that the study form does not show, if any."""
+    import yaml
+
+    shown = {
+        "metadata": {"name", "description", "version"},
+        "allocation_policy": {"type", "equity_allocation"},
+        "withdrawal_policy": {"type", "withdrawal_rate"},
+        "cohorts": {"horizon_years"},
+    }
+    other: dict[str, Any] = {}
+    for section, value in canonical.items():
+        if section == "final_value_target":
+            continue
+        if section in shown and isinstance(value, dict):
+            value = {k: v for k, v in value.items() if k not in shown[section]}
+            if not value:
+                continue
+        other[section] = value
+    return yaml.safe_dump(other, sort_keys=False, allow_unicode=True) if other else None
 
 
 class PathForbiddenError(Exception):
@@ -29,6 +86,8 @@ class DataDirNotDirectoryError(NotADirectoryError):
 
 class StudyConfigDTO(BaseModel):
     """Decoupled DTO representing canonical StudyConfiguration for the UI API."""
+
+    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(default="Unnamed Study")
     description: str = Field(default="")
@@ -52,6 +111,7 @@ class StudyConfigDTO(BaseModel):
     withdrawal_policy_values: list[float] = Field(default_factory=list)
     horizon_years: list[int] = Field(default_factory=list)
     final_value_target_values: list[float] | None = None
+    source_yaml: str | None = None
 
 
 class ValidationResultDTO(BaseModel):
@@ -91,6 +151,9 @@ class StudyPlanPreviewDTO(BaseModel):
     parameter_axes: list[ParameterAxisDTO]
     experiment_horizon_months: int
     initial_wealth: str
+    other_settings: str | None = Field(
+        default=None, description="YAML of the settings that the form does not show."
+    )
 
 
 def study_configuration_to_dto(
@@ -132,22 +195,12 @@ class StudyService:
 
     def parse_yaml_text(self, raw_text: str) -> StudyConfigDTO:
         """Parse raw YAML text payload into StudyConfigDTO via Core."""
-        try:
-            import yaml
-        except ImportError as err:
-            raise RuntimeError("PyYAML is required for YAML parsing.") from err
-
-        if not raw_text or not raw_text.strip():
-            raise ValueError("YAML content must not be empty.")
-
-        raw_data = yaml.safe_load(raw_text)
-        if not isinstance(raw_data, dict):
-            raise ValueError("Expected YAML mapping at document root.")
-
+        raw_data = _parse_yaml_mapping(raw_text)
         config = StudyConfiguration.from_yaml(raw_data)
-        return study_configuration_to_dto(
+        dto = study_configuration_to_dto(
             config, dataset_identifier=_extract_legacy_dataset_identifier(raw_data)
         )
+        return dto.model_copy(update={"source_yaml": raw_text})
 
     def resolve_permitted_path(self, target_path: str | Path) -> Path:
         """Resolve target path and verify it stays within allowed workspace root."""
@@ -175,11 +228,7 @@ class StudyService:
         if resolved.is_dir():
             raise IsADirectoryError(f"Requested path is a directory: {resolved.name}")
 
-        raw_data = load_yaml(resolved)
-        config = StudyConfiguration.from_yaml(raw_data)
-        return study_configuration_to_dto(
-            config, dataset_identifier=_extract_legacy_dataset_identifier(raw_data)
-        )
+        return self.parse_yaml_text(resolved.read_text(encoding="utf-8"))
 
     def resolve_data_dir(self, data_dir: str | None) -> Path:
         """Resolve and validate the operational dataset directory.
@@ -225,8 +274,44 @@ class StudyService:
             )
 
     def config_dto_to_canonical_dict(self, config_dto: StudyConfigDTO) -> dict[str, Any]:
-        """Convert StudyConfigDTO back to canonical Core configuration dict."""
-        canonical = {
+        """Convert StudyConfigDTO to Core config while retaining unedited source settings."""
+        if config_dto.source_yaml is None:
+            return self._new_canonical_dict(config_dto)
+
+        source = _parse_yaml_mapping(config_dto.source_yaml)
+        baseline_config = StudyConfiguration.from_yaml(source)
+        baseline = study_configuration_to_dto(
+            baseline_config,
+            dataset_identifier=_extract_legacy_dataset_identifier(source),
+        )
+        canonical = dict(source)
+
+        self._apply_metadata_edits(canonical, config_dto, baseline)
+        self._apply_allocation_edits(canonical, config_dto, baseline)
+        self._apply_withdrawal_edits(canonical, config_dto, baseline)
+        self._apply_cohort_edits(canonical, config_dto, baseline)
+        self._apply_target_edits(canonical, config_dto, baseline)
+
+        result_config = StudyConfiguration.from_yaml(canonical)
+        result = study_configuration_to_dto(
+            result_config,
+            dataset_identifier=_extract_legacy_dataset_identifier(canonical),
+        )
+        mismatches = [
+            field
+            for field in _FORM_FIELDS
+            if getattr(result, field) != getattr(config_dto, field)
+        ]
+        if mismatches:
+            raise ValueError(
+                "The form cannot edit fields that Core does not preserve: "
+                + ", ".join(mismatches)
+            )
+        return canonical
+
+    @staticmethod
+    def _new_canonical_dict(config_dto: StudyConfigDTO) -> dict[str, Any]:
+        canonical: dict[str, Any] = {
             "metadata": {
                 "name": config_dto.name,
                 "description": config_dto.description,
@@ -244,17 +329,134 @@ class StudyService:
                 "horizon_years": config_dto.horizon_years,
             },
         }
-
         if config_dto.final_value_target_values is not None:
             canonical["final_value_target"] = config_dto.final_value_target_values
-
         return canonical
+
+    @staticmethod
+    def _apply_metadata_edits(
+        canonical: dict[str, Any], submitted: StudyConfigDTO, baseline: StudyConfigDTO
+    ) -> None:
+        changes = {
+            field: getattr(submitted, field)
+            for field in ("name", "description", "version")
+            if getattr(submitted, field) != getattr(baseline, field)
+        }
+        if changes:
+            metadata = dict(canonical.get("metadata", {}))
+            metadata.update(changes)
+            canonical["metadata"] = metadata
+
+    @staticmethod
+    def _apply_allocation_edits(
+        canonical: dict[str, Any], submitted: StudyConfigDTO, baseline: StudyConfigDTO
+    ) -> None:
+        policy = canonical["allocation_policy"]
+        type_changed = (
+            submitted.allocation_policy_type != baseline.allocation_policy_type
+        )
+        values_changed = (
+            submitted.allocation_policy_values != baseline.allocation_policy_values
+        )
+        if not baseline.allocation_policy_values and (type_changed or values_changed):
+            fields = []
+            if type_changed:
+                fields.append("allocation_policy_type")
+            if values_changed:
+                fields.append("allocation_policy_values")
+            raise ValueError(
+                f"{', '.join(fields)} cannot be edited by the form for this allocation policy."
+            )
+
+        changes: dict[str, Any] = {}
+        if type_changed:
+            changes["type"] = submitted.allocation_policy_type
+        if values_changed:
+            changes["equity_allocation"] = _keep_source_values(
+                policy["equity_allocation"],
+                baseline.allocation_policy_values,
+                submitted.allocation_policy_values,
+            )
+        if changes:
+            policy_copy = dict(policy)
+            policy_copy.update(changes)
+            canonical["allocation_policy"] = policy_copy
+
+    @staticmethod
+    def _apply_withdrawal_edits(
+        canonical: dict[str, Any], submitted: StudyConfigDTO, baseline: StudyConfigDTO
+    ) -> None:
+        policy = canonical["withdrawal_policy"]
+        type_changed = (
+            submitted.withdrawal_policy_type != baseline.withdrawal_policy_type
+        )
+        values_changed = (
+            submitted.withdrawal_policy_values != baseline.withdrawal_policy_values
+        )
+        if canonical.get("experiments") is not None and values_changed:
+            raise ValueError(
+                "withdrawal_policy_values cannot be edited by the form for studies "
+                "with experiments."
+            )
+        changes: dict[str, Any] = {}
+        if type_changed:
+            changes["type"] = submitted.withdrawal_policy_type
+        if values_changed:
+            changes["withdrawal_rate"] = _keep_source_values(
+                policy["withdrawal_rate"],
+                baseline.withdrawal_policy_values,
+                submitted.withdrawal_policy_values,
+            )
+        if changes:
+            policy_copy = dict(policy)
+            policy_copy.update(changes)
+            canonical["withdrawal_policy"] = policy_copy
+
+    @staticmethod
+    def _apply_cohort_edits(
+        canonical: dict[str, Any], submitted: StudyConfigDTO, baseline: StudyConfigDTO
+    ) -> None:
+        if submitted.horizon_years != baseline.horizon_years:
+            cohorts = dict(canonical["cohorts"])
+            cohorts["horizon_years"] = submitted.horizon_years
+            canonical["cohorts"] = cohorts
+
+    @staticmethod
+    def _apply_target_edits(
+        canonical: dict[str, Any], submitted: StudyConfigDTO, baseline: StudyConfigDTO
+    ) -> None:
+        if submitted.final_value_target_values == baseline.final_value_target_values:
+            return
+        if canonical.get("experiments") is not None:
+            raise ValueError(
+                "final_value_target_values cannot be edited by the form for studies "
+                "with experiments."
+            )
+        if submitted.final_value_target_values is None:
+            canonical.pop("final_value_target", None)
+        else:
+            canonical["final_value_target"] = _keep_source_values(
+                canonical.get("final_value_target") or [],
+                baseline.final_value_target_values or [],
+                submitted.final_value_target_values,
+            )
+
+    def export_yaml(self, config_dto: StudyConfigDTO) -> str:
+        """Export a validated canonical study configuration as YAML text."""
+        import yaml
+
+        canonical = self.config_dto_to_canonical_dict(config_dto)
+        StudyConfiguration.from_yaml(canonical)
+        return yaml.safe_dump(canonical, sort_keys=False, allow_unicode=True)
 
     def validate_config_dto(
         self, config_dto: StudyConfigDTO, data_dir: str | None = None
     ) -> ValidationResultDTO:
         """Validate StudyConfigDTO fields using Core validation."""
-        canonical = self.config_dto_to_canonical_dict(config_dto)
+        try:
+            canonical = self.config_dto_to_canonical_dict(config_dto)
+        except Exception as err:
+            return ValidationResultDTO(is_valid=False, errors=[str(err)])
         effective_data_dir = data_dir if data_dir is not None else config_dto.data_dir
         return self.validate_configuration(canonical, effective_data_dir)
 
@@ -315,6 +517,7 @@ class StudyService:
             parameter_axes=parameter_axes,
             experiment_horizon_months=built_study.experiment_definition.horizon_months,
             initial_wealth=str(built_study.experiment_definition.initial_wealth.amount),
+            other_settings=_settings_not_in_form(canonical),
         )
 
 

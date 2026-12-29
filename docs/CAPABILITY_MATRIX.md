@@ -18,7 +18,7 @@ The UI also offers what the CLI does not:
 
 - loading a study from an upload, a server path, or pasted YAML at `/study`
   (`/study/upload`, `/study/parse-path`, `/study/parse-text`), and a form editor at
-  `/study/edit`;
+  `/study/edit`, which exports the edited study as YAML (`/study/export`);
 - charts of a stored result at `/results/{result_id}` (`/persistence/results/{id}` with
   `/summary`, `/statistics`, `/trajectory`, `/parameters`, and `/cohort-grid`).
 
