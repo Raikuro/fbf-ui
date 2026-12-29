@@ -4,7 +4,7 @@
 - **Version:** unassigned
 - **Priority:** high
 - **Created:** 2026-12-28
-- **Related:** improvement 006; fbf-api improvement 004; fbf-core improvement 019
+- **Related:** improvement 006; fbf-api D006; fbf-core improvement 019
 
 ## Motivation
 The UI runs studies in threads of its own server. A restart loses the state of every run.

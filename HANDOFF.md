@@ -10,8 +10,8 @@ always before stopping. It holds one current state, not a log: Git keeps earlier
 - **In progress:** nothing.
 - **Waiting for the owner:** a look at `/study/edit` and `/optimize` in real use, and approval of P13. Every open
   card is approved.
-- **Next step:** [007](improvements/007-api-client.md) can start: `fbf-api` exists. Its search part waits
-  for `fbf-api` card 004. Follow the order of work of the
+- **Next step:** [007](improvements/007-api-client.md) can start: `fbf-api` exists. A search is
+  a study with a grid of rates (`fbf-api` D006). Follow the order of work of the
   repositories in `../fbf-core/docs/ROADMAP.md`. P13 and P14 wait until
   [007](improvements/007-api-client.md) is done, so that they use the new API.
 
