@@ -4,7 +4,7 @@
 - **Version:** unassigned
 - **Priority:** high
 - **Created:** 2026-12-28
-- **Related:** improvement 007; fbf-core improvements 016 and 017
+- **Related:** improvement 007; the `fbf-api` repository
 
 ## Motivation
 Runs will be asynchronous, so the user needs one place to see them all, including those
