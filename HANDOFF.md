@@ -19,10 +19,7 @@ None.
 
 ## Environment notes
 
-- `superagente-web` must be cloned next to this repository.
-- Quotas are in `../AGENT_AVAILABILITY.md`, outside Git. Read it before calling any
-  implementer. Codex's sandbox cannot run the API or browser tests, so the coordinator
-  runs them.
+- Codex's sandbox cannot run the API or browser tests, so the coordinator runs them.
 - The `.venv` uses Python 3.14. This repository has no CI workflow (D009).
 - The browser tests need Playwright with Chromium and internet access, because Chart.js
   loads from a CDN.

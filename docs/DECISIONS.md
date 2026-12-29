@@ -21,8 +21,7 @@ of deleted decisions are not reused.
 | D004 | [ADR 004: Canonical Configuration Model & UI DTO Boundary](#adr-004-canonical-configuration-model--ui-dto-boundary) |
 | D005 | [ADR 005: Visualization Pipeline Architecture](#adr-005-visualization-pipeline-architecture) |
 | D006 | [ADR 006: Dataset Directory Contract](#adr-006-dataset-directory-contract) |
-| D007 | [D007. Adopt the Shared Agent Workflow](#d007-adopt-the-shared-agent-workflow) |
-| D009 | [D009. Run CI Only for Releases and Use Development Versions](#d009-run-ci-only-for-releases-and-use-development-versions) |
+| D009 | [D009. CI Trigger and Development Version](#d009-ci-trigger-and-development-version) |
 | D011 | [D011. Judge SWR and Capital Preservation with Core's Verdicts](#d011-judge-swr-and-capital-preservation-with-cores-verdicts) |
 | D012 | [D012. Show One Parameter Set at a Time in the Cohort Heatmap](#d012-show-one-parameter-set-at-a-time-in-the-cohort-heatmap) |
 
@@ -135,41 +134,13 @@ The deployment must place permitted datasets under the workspace root or configu
 
 ---
 
-## D007. Adopt the Shared Agent Workflow
+## D009. CI Trigger and Development Version
 
-**Decision:** The general way of working lives only in the private repository
-`Raikuro/superagente-web`, cloned next to this one. [`AGENTS.md`](../AGENTS.md)
-references it, holds the rules specific to this repository, and wins where they
-differ. Claude Code coordinates: it reviews diffs, runs the gate, and commits.
-External agent CLIs implement assignments on their free tiers; Claude subagents are
-the last resort.
+**Decision:** This repository has no CI workflow; tests run locally. One added later runs
+only for releases. The three FBF packages stay at `0.1.0.dev0` until the owner releases
+0.1.0.
 
-**Why:** One copy serves every project and computer. The owner wants external CLIs to
-implement.
-
-**Alternatives rejected:** A copy in each repository, because every change must then be
-repeated. A Git submodule, because it needs a pinned commit in every repository and
-breaks public clones. Moving `.claude/agents/` and `tools/` out, because Claude Code
-reads agents from the project and the gate must work in a public clone. Paid tiers.
-
-**Consequence:** Never buy credits, enable paid overage, add a payment method, or
-switch to a paid API key. Public contributors cannot see the general guides, so
-`AGENTS.md` must be enough on its own. The reference is not pinned: a change there
-applies to every project at once. Rewriting history, tagging, and publishing need the
-owner's explicit authorization.
-
----
-
-## D009. Run CI Only for Releases and Use Development Versions
-
-**Decision:** Tests run locally during development and on GitHub only for releases.
-This repository has no CI workflow; one added later follows the same rule. The three
-FBF packages stay at `0.1.0.dev0` until the owner releases 0.1.0.
-
-**Why:** Running CI on every push repeats the local gate and costs agent tokens. A
-development version does not claim to be released.
-
-**Alternatives rejected:** `0.1.0-SNAPSHOT`, because it is not a valid Python version.
+**Why:** The shared way of working (H003 in `superagente-web`) runs CI only for releases.
 
 **Consequence:** Nothing checks Python 3.13 or a clean environment automatically. Check
 both by hand before a release and after a risky dependency or packaging change.
