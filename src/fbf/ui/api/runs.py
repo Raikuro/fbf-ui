@@ -1,0 +1,87 @@
+"""API routes for runs served by fbf-api."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from fastapi import APIRouter, status
+
+from fbf.ui.api.dependencies import Client
+from fbf.ui.orchestration import run_service
+from fbf.ui.orchestration.run_service import (
+    CohortGridDTO,
+    ResultsDTO,
+    ResultStatisticsDTO,
+    RunDTO,
+    RunPageDTO,
+    RunState,
+    TrajectoryDTO,
+)
+from fbf.ui.orchestration.study_service import StudyConfigDTO
+
+router = APIRouter(prefix="/runs", tags=["runs"])
+
+
+@router.post("", response_model=RunDTO, status_code=status.HTTP_201_CREATED)
+def create_run(config: StudyConfigDTO, client: Client) -> RunDTO:
+    """Submit a study to the service."""
+    return run_service.create_run(client, config)
+
+
+@router.get("", response_model=RunPageDTO)
+def list_runs(
+    client: Client,
+    state: RunState | None = None,
+    before: UUID | None = None,
+) -> RunPageDTO:
+    """List one page of runs."""
+    return run_service.list_runs(
+        client, state=state, before=None if before is None else str(before)
+    )
+
+
+@router.get("/{uuid}", response_model=RunDTO)
+def get_run(uuid: UUID, client: Client) -> RunDTO:
+    """Return one run."""
+    return run_service.get_run(client, uuid)
+
+
+@router.post("/{uuid}/cancel", response_model=RunDTO)
+def cancel_run(uuid: UUID, client: Client) -> RunDTO:
+    """Cancel one run."""
+    return run_service.cancel_run(client, uuid)
+
+
+@router.get("/{uuid}/results", response_model=ResultsDTO)
+def get_results(uuid: UUID, client: Client) -> ResultsDTO:
+    """Return the results summary of a run."""
+    return run_service.get_results(client, uuid)
+
+
+@router.get(
+    "/{uuid}/configurations/{index}/statistics",
+    response_model=ResultStatisticsDTO,
+)
+def get_statistics(uuid: UUID, index: int, client: Client) -> ResultStatisticsDTO:
+    """Return aggregated statistics for one configuration."""
+    return run_service.get_statistics(client, uuid, index)
+
+
+@router.get(
+    "/{uuid}/configurations/{index}/cohort-grid",
+    response_model=CohortGridDTO,
+)
+def get_cohort_grid(uuid: UUID, index: int, client: Client) -> CohortGridDTO:
+    """Return the cohort × horizon grid for one configuration."""
+    return run_service.get_cohort_grid(client, uuid, index)
+
+
+@router.get(
+    "/{uuid}/configurations/{index}/trajectories/{cohort_index}",
+    response_model=TrajectoryDTO,
+)
+def get_trajectory(
+    uuid: UUID, index: int, cohort_index: int, client: Client
+) -> TrajectoryDTO:
+    """Return the trajectory of one cohort."""
+    return run_service.get_trajectory(client, uuid, index, cohort_index)

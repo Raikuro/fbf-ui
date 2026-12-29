@@ -1,22 +1,21 @@
-"""Transformers mapping fbf-core execution results to ChartSpecDTO view models."""
+"""Transformers mapping run results to ChartSpecDTO view models."""
 
 from __future__ import annotations
 
 import math
 from collections.abc import Sequence
 
-from fbf.core import __version__ as core_version
-
 from fbf.ui import __version__ as ui_version
 from fbf.ui.orchestration.optimization_service import (
     SwrCriterion,
     SwrCurveResultDTO,
 )
-from fbf.ui.orchestration.persistence_service import (
+from fbf.ui.orchestration.run_service import (
     CohortGridDTO,
     ResultStatisticsDTO,
-    TrajectoryDTO,
+    RunDTO,
 )
+from fbf.ui.percentiles import linear_percentile
 from fbf.ui.visualization.models import (
     ChartDatasetDTO,
     ChartSpecDTO,
@@ -32,16 +31,26 @@ _HISTOGRAM_BINS = 20
 
 
 class ResultVisualizationTransformer:
-    """Transforms raw Core execution results into chart specifications."""
+    """Transforms run results into chart specifications."""
 
-    def _make_envelope(self) -> ReproducibilityEnvelopeDTO:
+    def _make_envelope(self, run: RunDTO | None) -> ReproducibilityEnvelopeDTO:
+        if run is None:
+            return ReproducibilityEnvelopeDTO(
+                core_version="", ui_version=ui_version
+            )
         return ReproducibilityEnvelopeDTO(
-            core_version=core_version,
+            core_version=run.core_version,
             ui_version=ui_version,
-            execution_mode="FAST",
+            definition_hash=run.definition_hash,
+            data_hash=run.data_hash,
+            finished_at=run.finished_at,
         )
 
-    def build_empty_cohort_chart(self, title: str = "Cohort Analysis") -> ChartSpecDTO:
+    def build_empty_cohort_chart(
+        self,
+        title: str = "Cohort Analysis",
+        run: RunDTO | None = None,
+    ) -> ChartSpecDTO:
         """Construct an initial empty cohort chart specification."""
         return ChartSpecDTO(
             chart_type="heatmap",
@@ -50,28 +59,25 @@ class ResultVisualizationTransformer:
             y_axis_label="Horizon (Years)",
             labels=[],
             datasets=[],
-            reproducibility=self._make_envelope(),
+            reproducibility=self._make_envelope(run),
         )
 
     def build_cohort_heatmap(
         self,
         grid: CohortGridDTO,
+        run: RunDTO | None = None,
         title: str = "Cohort × Horizon Heatmap",
     ) -> ChartSpecDTO:
         """Transform a cohort × horizon grid into a heatmap chart specification.
 
-        The heatmap encodes success/failure as integer values (1/0) with
-        tooltip metadata embedded in each cell.  Each dataset represents
-        one horizon, with data as a list of cell dicts containing:
-
-        - ``value``: ``1`` for success, ``0`` for failure
-        - ``tooltip``: human-readable hover string
-
-        Handles empty input deterministically — an empty grid produces an
-        empty chart with no datasets.
+        Each dataset represents one horizon. Cells contain ``value`` as ``1``
+        for success, ``0`` for failure, and ``None`` when there is no data,
+        with a ``tooltip`` string. Empty input produces an empty chart.
         """
         if not grid.cohorts or not grid.horizons:
-            return self.build_empty_cohort_chart(title=title)
+            return self.build_empty_cohort_chart(
+                title=title, run=run
+            )
 
         year_labels = [
             cohort[:4] if len(cohort) >= 4 else cohort
@@ -87,17 +93,26 @@ class ResultVisualizationTransformer:
 
             data: list[dict[str, object]] = []
             for c_idx in range(n_cohorts):
-                success_val = 1 if success_row[c_idx] else 0
+                success_value = success_row[c_idx]
+                if success_value is None:
+                    data.append(
+                        {
+                            "value": None,
+                            "tooltip": f"{year_labels[c_idx]} | {horizon}y | No data",
+                        }
+                    )
+                    continue
+                value = 1 if success_value else 0
                 fm = fm_row[c_idx]
                 tw = tw_row[c_idx]
                 fm_str = str(fm) if fm is not None else "N/A"
                 tw_str = f"{tw:,.0f}" if tw is not None else "N/A"
                 tooltip = (
                     f"{year_labels[c_idx]} | {horizon}y | "
-                    f"{'✓' if success_val else '✗'} | "
+                    f"{'✓' if value else '✗'} | "
                     f"Failure Mo: {fm_str} | Wealth: {tw_str}"
                 )
-                data.append({"value": success_val, "tooltip": tooltip})
+                data.append({"value": value, "tooltip": tooltip})
 
             datasets.append(
                 ChartDatasetDTO(
@@ -115,7 +130,7 @@ class ResultVisualizationTransformer:
             y_axis_label="Horizon (Years)",
             labels=year_labels,
             datasets=datasets,
-            reproducibility=self._make_envelope(),
+            reproducibility=self._make_envelope(run),
         )
 
     def build_swr_curve_chart(
@@ -137,19 +152,16 @@ class ResultVisualizationTransformer:
             y_axis_label="Success Rate (%)",
             labels=[f"{rate:.2f}%" for rate in withdrawal_rates],
             datasets=[dataset],
-            reproducibility=self._make_envelope(),
+            reproducibility=self._make_envelope(None),
         )
 
     def build_wealth_distribution_chart(
         self,
         statistics: ResultStatisticsDTO,
+        run: RunDTO | None = None,
         title: str = "Terminal Wealth Distribution",
     ) -> ChartSpecDTO:
-        """Transform terminal wealth statistics into a bar chart specification.
-
-        Displays the seven percentile statistics (min, p10, p25, median, p75, p90,
-        max) as labeled bars.
-        """
+        """Transform terminal wealth statistics into a bar chart specification."""
         tw = statistics.terminal_wealth
         labels = ["Min", "P10", "P25", "Median", "P75", "P90", "Max"]
         values = [tw.min, tw.p10, tw.p25, tw.median, tw.p75, tw.p90, tw.max]
@@ -166,19 +178,16 @@ class ResultVisualizationTransformer:
             y_axis_label="Terminal Wealth",
             labels=labels,
             datasets=[dataset],
-            reproducibility=self._make_envelope(),
+            reproducibility=self._make_envelope(run),
         )
 
     def build_failure_timeline_chart(
         self,
         statistics: ResultStatisticsDTO,
+        run: RunDTO | None = None,
         title: str = "Failure Timeline",
     ) -> ChartSpecDTO:
-        """Transform failure-month histogram into a bar chart specification.
-
-        When no failures exist, returns a chart with empty data and an
-        appropriate zero-failure label.
-        """
+        """Transform failure-month histogram into a bar chart specification."""
         buckets = statistics.failure_months.histogram
         if not buckets:
             return ChartSpecDTO(
@@ -195,7 +204,7 @@ class ResultVisualizationTransformer:
                         background_color="rgba(239, 68, 68, 0.5)",
                     )
                 ],
-                reproducibility=self._make_envelope(),
+                reproducibility=self._make_envelope(run),
             )
 
         labels = [f"Month {b.month}" for b in buckets]
@@ -213,54 +222,13 @@ class ResultVisualizationTransformer:
             y_axis_label="Count",
             labels=labels,
             datasets=[dataset],
-            reproducibility=self._make_envelope(),
-        )
-
-    def build_trajectory_chart(
-        self,
-        trajectory: TrajectoryDTO,
-        title: str = "Portfolio Trajectory",
-    ) -> ChartSpecDTO:
-        """Transform percentile-banded trajectory into a multi-line chart.
-
-        Each percentile series (e.g. P10, P25, P50, P75, P90) becomes a
-        separate dataset with month labels on the x-axis.
-        """
-        _COLORS: dict[str, str] = {
-            "p10": "#ef4444",
-            "p25": "#f97316",
-            "p50": "#38bdf8",
-            "p75": "#22c55e",
-            "p90": "#a855f7",
-        }
-        _FALLBACK_COLORS = ["#6b7280", "#06b6d4", "#eab308", "#ec4899", "#14b8a6"]
-
-        datasets = []
-        for idx, pctl in enumerate(trajectory.percentiles):
-            key = f"p{pctl:.0f}"
-            color = _COLORS.get(key, _FALLBACK_COLORS[idx % len(_FALLBACK_COLORS)])
-            datasets.append(
-                ChartDatasetDTO(
-                    label=f"P{pctl:.0f}",
-                    data=trajectory.series.get(key, []),
-                    border_color=color,
-                )
-            )
-
-        labels = [str(m) for m in trajectory.months]
-        return ChartSpecDTO(
-            chart_type="line",
-            title=title,
-            x_axis_label="Month",
-            y_axis_label="Portfolio Value",
-            labels=labels,
-            datasets=datasets,
-            reproducibility=self._make_envelope(),
+            reproducibility=self._make_envelope(run),
         )
 
     def build_swr_comparison_chart(
         self,
         result: SwrCurveResultDTO,
+        run: RunDTO | None = None,
         title: str = "SWR Sensitivity Comparison",
     ) -> ChartSpecDTO:
         """Transform an SWR curve result into a two-criterion line chart."""
@@ -328,12 +296,13 @@ class ResultVisualizationTransformer:
             y_axis_label="Success Rate (%)",
             labels=labels,
             datasets=datasets,
-            reproducibility=self._make_envelope(),
+            reproducibility=self._make_envelope(run),
         )
 
     def build_terminal_wealth_histogram(
         self,
         wealth: tuple[float, ...],
+        run: RunDTO | None = None,
         title: str = "Terminal Wealth Distribution",
     ) -> ChartSpecDTO:
         """Build a histogram of cohort terminal wealth with fixed-width bins."""
@@ -353,11 +322,11 @@ class ResultVisualizationTransformer:
                         background_color="rgba(56, 189, 248, 0.5)",
                     )
                 ],
-                reproducibility=self._make_envelope(),
+                reproducibility=self._make_envelope(run),
             )
 
         ordered = sorted(values)
-        upper_limit = _linear_percentile(ordered, 0.95)
+        upper_limit = linear_percentile(ordered, 0.95)
         if upper_limit == 0:
             zero_count = sum(value == 0 for value in values)
             zero_data: list[dict[str, object]] = [
@@ -394,7 +363,7 @@ class ResultVisualizationTransformer:
                         background_color="rgba(56, 189, 248, 0.5)",
                     )
                 ],
-                reproducibility=self._make_envelope(),
+                reproducibility=self._make_envelope(run),
             )
 
         width = upper_limit / _HISTOGRAM_BINS
@@ -455,7 +424,7 @@ class ResultVisualizationTransformer:
                     background_color="rgba(56, 189, 248, 0.5)",
                 )
             ],
-            reproducibility=self._make_envelope(),
+            reproducibility=self._make_envelope(run),
         )
 
     def terminal_wealth_percentiles(
@@ -467,9 +436,9 @@ class ResultVisualizationTransformer:
         if not ordered:
             return TerminalWealthPercentilesDTO(p10=0.0, p50=0.0, p90=0.0)
         return TerminalWealthPercentilesDTO(
-            p10=_linear_percentile(ordered, 0.10),
-            p50=_linear_percentile(ordered, 0.50),
-            p90=_linear_percentile(ordered, 0.90),
+            p10=linear_percentile(ordered, 0.10),
+            p50=linear_percentile(ordered, 0.50),
+            p90=linear_percentile(ordered, 0.90),
         )
 
     def build_summary_card(
@@ -478,12 +447,8 @@ class ResultVisualizationTransformer:
         summary: SummaryCardDTO | None = None,
         title: str = "Result Summary",
     ) -> SummaryCardDTO:
-        """Transform statistics and summary DTOs into a summary card specification.
-
-        The card displays key aggregate metrics derived directly from the
-        pre-computed DTOs.  No calculations are performed — values are
-        formatted and mapped into presentation-oriented entries.
-        """
+        """Transform statistics and summary DTOs into a summary card specification."""
+        del summary
         entries = [
             SummaryCardEntryDTO(
                 key="total_units",
@@ -521,21 +486,6 @@ class ResultVisualizationTransformer:
             ),
         ]
         return SummaryCardDTO(title=title, entries=entries)
-
-
-def _linear_percentile(ordered: Sequence[float], fraction: float) -> float:
-    """Return a percentile using linear interpolation at (n - 1) * p."""
-    if not ordered:
-        return 0.0
-    position = (len(ordered) - 1) * fraction
-    lower_index = math.floor(position)
-    upper_index = math.ceil(position)
-    if lower_index == upper_index:
-        return float(ordered[lower_index])
-    weight = position - lower_index
-    lower_value = float(ordered[lower_index])
-    upper_value = float(ordered[upper_index])
-    return lower_value + (upper_value - lower_value) * weight
 
 
 def _wealth_scale(upper_limit: float) -> tuple[float, str]:

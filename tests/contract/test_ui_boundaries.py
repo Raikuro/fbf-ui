@@ -125,3 +125,28 @@ def test_core_does_not_import_ui() -> None:
                 assert not node.module.startswith("fbf.ui"), (
                     f"Forbidden Core->UI import from '{node.module}' in {py_file}"
                 )
+
+
+def test_ui_does_not_use_removed_backends() -> None:
+    """Verify the UI never runs studies, opens a database, or uses threads."""
+    forbidden = (
+        "sqlite3",
+        "fbf.core.persistence",
+        "fbf.core.execution",
+        "fbf.core.optimization",
+        "concurrent.futures",
+        "threading",
+    )
+    for py_file in _get_python_files(UI_SRC):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            modules: list[str] = []
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                modules = [node.module]
+            for module_name in modules:
+                for prefix in forbidden:
+                    assert not (
+                        module_name == prefix or module_name.startswith(prefix + ".")
+                    ), f"Forbidden import '{module_name}' in {py_file}"

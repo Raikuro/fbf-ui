@@ -6,9 +6,14 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import yaml
+from fbf.core import StudyConfiguration, StudyDefinition, count_configurations
 from fbf.core.domain.model.money import Currency, Money
-from fbf.core.study.builder import StudyConfiguration, build_study_plan
 from pydantic import BaseModel, ConfigDict, Field
+
+from fbf.ui.orchestration.api_client import ApiClient, ServiceError
+
+CORE_ERRORS = (ValueError, TypeError, ArithmeticError, LookupError, yaml.YAMLError)
 
 _FORM_FIELDS = (
     "name",
@@ -25,8 +30,6 @@ _FORM_FIELDS = (
 
 def _parse_yaml_mapping(raw_text: str) -> dict[str, Any]:
     """Parse YAML text and require a mapping at the document root."""
-    import yaml
-
     if not raw_text or not raw_text.strip():
         raise ValueError("YAML content must not be empty.")
     raw_data = yaml.safe_load(raw_text)
@@ -48,8 +51,6 @@ def _keep_source_values(
 
 def _settings_not_in_form(canonical: dict[str, Any]) -> str | None:
     """Return as YAML the settings that the study form does not show, if any."""
-    import yaml
-
     shown = {
         "metadata": {"name", "description", "version"},
         "allocation_policy": {"type", "equity_allocation"},
@@ -72,18 +73,6 @@ class PathForbiddenError(Exception):
     """Raised when a requested path is outside the allowed workspace root."""
 
 
-class DataDirRequiredError(ValueError):
-    """Raised when an operational dataset directory is missing or empty."""
-
-
-class DataDirNotFoundError(FileNotFoundError):
-    """Raised when an operational dataset directory does not exist."""
-
-
-class DataDirNotDirectoryError(NotADirectoryError):
-    """Raised when an operational dataset path is not a directory."""
-
-
 class StudyConfigDTO(BaseModel):
     """Decoupled DTO representing canonical StudyConfiguration for the UI API."""
 
@@ -92,19 +81,6 @@ class StudyConfigDTO(BaseModel):
     name: str = Field(default="Unnamed Study")
     description: str = Field(default="")
     version: str = Field(default="")
-    data_dir: str | None = Field(
-        default=None,
-        description=(
-            "Operational dataset directory. Constrained to the workspace root. "
-            "Excluded from generated study YAML."
-        ),
-    )
-    dataset_identifier: str | None = Field(
-        default=None,
-        description=(
-            "Deprecated legacy dataset label. Display-only; never used to resolve data."
-        ),
-    )
     allocation_policy_type: str = Field(default="")
     allocation_policy_values: list[float] = Field(default_factory=list)
     withdrawal_policy_type: str = Field(default="")
@@ -135,31 +111,22 @@ class StudyPlanPreviewDTO(BaseModel):
     study_name: str
     description: str
     version: str
-    data_dir: str
-    dataset_identifier: str | None
     allocation_policy_type: str
     allocation_values: list[float]
     withdrawal_policy_type: str
     withdrawal_values: list[float]
     horizon_years: list[int]
     final_value_target_values: list[float] | None = None
-    num_cohorts: int
     num_parameter_configs: int
     total_simulation_units: int
-    cohort_date_start: str
-    cohort_date_end: str
     parameter_axes: list[ParameterAxisDTO]
-    experiment_horizon_months: int
     initial_wealth: str
     other_settings: str | None = Field(
         default=None, description="YAML of the settings that the form does not show."
     )
 
 
-def study_configuration_to_dto(
-    config: StudyConfiguration,
-    dataset_identifier: str | None = None,
-) -> StudyConfigDTO:
+def study_configuration_to_dto(config: StudyConfiguration) -> StudyConfigDTO:
     """Convert canonical fbf-core StudyConfiguration into StudyConfigDTO."""
     targets = (
         [float(v) for v in config.final_value_target_values]
@@ -170,7 +137,6 @@ def study_configuration_to_dto(
         name=config.name,
         description=config.description,
         version=config.version,
-        dataset_identifier=dataset_identifier,
         allocation_policy_type=config.allocation_policy_type,
         allocation_policy_values=[float(v) for v in config.allocation_policy_values],
         withdrawal_policy_type=config.withdrawal_policy_type,
@@ -197,9 +163,7 @@ class StudyService:
         """Parse raw YAML text payload into StudyConfigDTO via Core."""
         raw_data = _parse_yaml_mapping(raw_text)
         config = StudyConfiguration.from_yaml(raw_data)
-        dto = study_configuration_to_dto(
-            config, dataset_identifier=_extract_legacy_dataset_identifier(raw_data)
-        )
+        dto = study_configuration_to_dto(config)
         return dto.model_copy(update={"source_yaml": raw_text})
 
     def resolve_permitted_path(self, target_path: str | Path) -> Path:
@@ -230,49 +194,6 @@ class StudyService:
 
         return self.parse_yaml_text(resolved.read_text(encoding="utf-8"))
 
-    def resolve_data_dir(self, data_dir: str | None) -> Path:
-        """Resolve and validate the operational dataset directory.
-
-        Dataset directories are server filesystem references. They use the same
-        workspace boundary as study YAML paths, must exist, and must be directories.
-        """
-        if data_dir is None or not data_dir.strip():
-            raise DataDirRequiredError("Dataset directory is required.")
-
-        resolved = self.resolve_permitted_path(data_dir)
-        if not resolved.exists():
-            raise DataDirNotFoundError(
-                f"Dataset directory not found: {resolved}"
-            )
-        if not resolved.is_dir():
-            raise DataDirNotDirectoryError(
-                f"Dataset path is not a directory: {resolved}"
-            )
-        return resolved
-
-    def validate_configuration(
-        self, raw_config: dict[str, Any], data_dir: str | None = None
-    ) -> ValidationResultDTO:
-        """Validate raw dictionary config by attempting to build a study plan."""
-        try:
-            resolved_data_dir = self.resolve_data_dir(data_dir)
-            config = StudyConfiguration.from_yaml(raw_config)
-            initial_wealth = Money(Decimal("1000000.00"), Currency.EUR)
-            built_study = build_study_plan(
-                config, data_dir=str(resolved_data_dir), initial_wealth=initial_wealth
-            )
-            return ValidationResultDTO(
-                is_valid=True,
-                unit_count=len(built_study.plan.units),
-                errors=[],
-            )
-        except Exception as err:
-            return ValidationResultDTO(
-                is_valid=False,
-                unit_count=0,
-                errors=[str(err)],
-            )
-
     def config_dto_to_canonical_dict(self, config_dto: StudyConfigDTO) -> dict[str, Any]:
         """Convert StudyConfigDTO to Core config while retaining unedited source settings."""
         if config_dto.source_yaml is None:
@@ -280,10 +201,7 @@ class StudyService:
 
         source = _parse_yaml_mapping(config_dto.source_yaml)
         baseline_config = StudyConfiguration.from_yaml(source)
-        baseline = study_configuration_to_dto(
-            baseline_config,
-            dataset_identifier=_extract_legacy_dataset_identifier(source),
-        )
+        baseline = study_configuration_to_dto(baseline_config)
         canonical = dict(source)
 
         self._apply_metadata_edits(canonical, config_dto, baseline)
@@ -293,10 +211,7 @@ class StudyService:
         self._apply_target_edits(canonical, config_dto, baseline)
 
         result_config = StudyConfiguration.from_yaml(canonical)
-        result = study_configuration_to_dto(
-            result_config,
-            dataset_identifier=_extract_legacy_dataset_identifier(canonical),
-        )
+        result = study_configuration_to_dto(result_config)
         mismatches = [
             field
             for field in _FORM_FIELDS
@@ -443,37 +358,53 @@ class StudyService:
 
     def export_yaml(self, config_dto: StudyConfigDTO) -> str:
         """Export a validated canonical study configuration as YAML text."""
-        import yaml
-
         canonical = self.config_dto_to_canonical_dict(config_dto)
         StudyConfiguration.from_yaml(canonical)
         return yaml.safe_dump(canonical, sort_keys=False, allow_unicode=True)
 
-    def validate_config_dto(
-        self, config_dto: StudyConfigDTO, data_dir: str | None = None
-    ) -> ValidationResultDTO:
-        """Validate StudyConfigDTO fields using Core validation."""
-        try:
-            canonical = self.config_dto_to_canonical_dict(config_dto)
-        except Exception as err:
-            return ValidationResultDTO(is_valid=False, errors=[str(err)])
-        effective_data_dir = data_dir if data_dir is not None else config_dto.data_dir
-        return self.validate_configuration(canonical, effective_data_dir)
-
-    def preview_study_plan(
-        self, config_dto: StudyConfigDTO, data_dir: str | None = None
-    ) -> StudyPlanPreviewDTO:
-        """Build study plan and return detailed preview information."""
-        effective_data_dir = data_dir if data_dir is not None else config_dto.data_dir
-        resolved_data_dir = self.resolve_data_dir(effective_data_dir)
+    def definition_text(
+        self, config_dto: StudyConfigDTO, initial_wealth: Decimal = Decimal("1000000")
+    ) -> str:
+        """Build the canonical definition text that fbf-api expects."""
         canonical = self.config_dto_to_canonical_dict(config_dto)
         config = StudyConfiguration.from_yaml(canonical)
-        initial_wealth = Money(Decimal("1000000.00"), Currency.EUR)
-        built_study = build_study_plan(
-            config,
-            data_dir=str(resolved_data_dir),
-            initial_wealth=initial_wealth,
+        return self._definition_text_from_config(config, initial_wealth)
+
+    @staticmethod
+    def _definition_text_from_config(
+        config: StudyConfiguration, initial_wealth: Decimal
+    ) -> str:
+        definition = StudyDefinition(
+            config, Money(initial_wealth, Currency.EUR)
         )
+        return definition.to_text()
+
+    def validate_config_dto(
+        self, config_dto: StudyConfigDTO, client: ApiClient
+    ) -> ValidationResultDTO:
+        """Validate StudyConfigDTO fields by asking the service to estimate it."""
+        try:
+            text = self.definition_text(config_dto)
+        except CORE_ERRORS as err:
+            return ValidationResultDTO(is_valid=False, errors=[str(err)])
+        try:
+            estimate = client.estimate(text)
+        except ServiceError as err:
+            if err.status in (400, 413, 422):
+                return ValidationResultDTO(is_valid=False, errors=[err.message])
+            raise
+        return ValidationResultDTO(
+            is_valid=True, unit_count=estimate["simulations"], errors=[]
+        )
+
+    def preview_study_plan(
+        self, config_dto: StudyConfigDTO, client: ApiClient
+    ) -> StudyPlanPreviewDTO:
+        """Estimate the study and return detailed preview information."""
+        canonical = self.config_dto_to_canonical_dict(config_dto)
+        config = StudyConfiguration.from_yaml(canonical)
+        text = self._definition_text_from_config(config, Decimal("1000000"))
+        estimate = client.estimate(text)
 
         parameter_axes = [
             ParameterAxisDTO(
@@ -498,34 +429,18 @@ class StudyService:
             )
 
         return StudyPlanPreviewDTO(
-            study_name=built_study.experiment_definition.name,
-            description=built_study.experiment_definition.description,
-            version=config_dto.version,
-            data_dir=str(resolved_data_dir),
-            dataset_identifier=config_dto.dataset_identifier,
+            study_name=config.name,
+            description=config.description,
+            version=config.version,
             allocation_policy_type=config_dto.allocation_policy_type,
             allocation_values=config_dto.allocation_policy_values,
             withdrawal_policy_type=config_dto.withdrawal_policy_type,
             withdrawal_values=config_dto.withdrawal_policy_values,
             horizon_years=config_dto.horizon_years,
             final_value_target_values=config_dto.final_value_target_values,
-            num_cohorts=len(built_study.cohorts),
-            num_parameter_configs=len(built_study.param_configs),
-            total_simulation_units=len(built_study.plan.units),
-            cohort_date_start=built_study.cohorts[0].start_date.isoformat(),
-            cohort_date_end=built_study.cohorts[-1].start_date.isoformat(),
+            num_parameter_configs=count_configurations(config),
+            total_simulation_units=estimate["simulations"],
             parameter_axes=parameter_axes,
-            experiment_horizon_months=built_study.experiment_definition.horizon_months,
-            initial_wealth=str(built_study.experiment_definition.initial_wealth.amount),
+            initial_wealth=str(Decimal("1000000.00")),
             other_settings=_settings_not_in_form(canonical),
         )
-
-
-
-def _extract_legacy_dataset_identifier(raw_data: dict[str, Any]) -> str | None:
-    """Return a legacy ``dataset.identifier`` label for display, if present."""
-    dataset_block = raw_data.get("dataset")
-    if not isinstance(dataset_block, dict):
-        return None
-    identifier = dataset_block.get("identifier")
-    return identifier if isinstance(identifier, str) and identifier else None

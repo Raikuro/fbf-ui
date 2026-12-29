@@ -1,0 +1,106 @@
+"""A fake fbf-api over real HTTP."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from email.message import Message
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.parse import parse_qsl, urlsplit
+
+UUID = "11111111-1111-4111-8111-111111111111"
+
+
+@dataclass(frozen=True)
+class ReceivedRequest:
+    method: str
+    path: str
+    query: dict[str, str]
+    headers: Message
+    body: bytes
+
+
+class FakeService(ThreadingHTTPServer):
+    """Give the answers of a test, and keep the requests received."""
+
+    daemon_threads = True
+
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), _Handler)
+        self.url = f"http://127.0.0.1:{self.server_port}"
+        self.requests: list[ReceivedRequest] = []
+        self.headers: dict[str, str] = {}
+        self.answers: dict[tuple[str, str], list[tuple[int, Any]]] = {}
+
+    def answer(self, method: str, path: str, body: Any, status: int = 200) -> None:
+        """Add an answer to a route. The last one is repeated."""
+        self.answers.setdefault((method, path), []).append((status, body))
+
+    def refuse(self, method: str, path: str, status: int, message: str) -> None:
+        """Add an error in the envelope of the service."""
+        self.answer(
+            method,
+            path,
+            {"error": {"code": "some_code", "message": message}},
+            status,
+        )
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server: FakeService
+
+    def _serve(self) -> None:
+        parts = urlsplit(self.path)
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.server.requests.append(
+            ReceivedRequest(
+                self.command,
+                parts.path,
+                dict(parse_qsl(parts.query)),
+                self.headers,
+                body,
+            )
+        )
+        answers = self.server.answers[(self.command, parts.path)]
+        status, answer = answers.pop(0) if len(answers) > 1 else answers[0]
+        if answer is None:
+            return
+        raw = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(raw)))
+        for name, value in self.server.headers.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(raw)
+
+    do_GET = do_POST = _serve
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+def run_answer(**changes: Any) -> dict[str, Any]:
+    """Return the answer of a run that has just been created, with some changes."""
+    return {
+        "uuid": UUID,
+        "study_name": "Test study",
+        "definition_hash": "d" * 64,
+        "data_hash": "e" * 64,
+        "core_version": "0.1.0.dev0",
+        "state": "queued",
+        "units": 1739,
+        "batches_total": 8,
+        "batches_completed": 0,
+        "estimate": {
+            "units": 1739,
+            "run_bytes": 300 * 2**20,
+            "batch_units": 218,
+            "batch_bytes": 200 * 2**20,
+        },
+        "workers": 4,
+        "created_at": "2026-12-29T10:00:00+00:00",
+        "started_at": None,
+        "finished_at": None,
+        "error": None,
+    } | changes

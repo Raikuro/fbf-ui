@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fbf.ui.orchestration.persistence_service import (
+from fbf.ui.orchestration.run_service import (
     CohortGridDataDTO,
     CohortGridDTO,
 )
@@ -16,7 +16,7 @@ from fbf.ui.visualization import ResultVisualizationTransformer
 def _make_cohort_grid(
     cohorts: list[str] | None = None,
     horizons: list[int] | None = None,
-    success: list[list[bool]] | None = None,
+    success: list[list[bool | None]] | None = None,
     failure_month: list[list[int | None]] | None = None,
     terminal_wealth: list[list[float]] | None = None,
 ) -> CohortGridDTO:
@@ -44,18 +44,18 @@ def _make_cohort_grid(
             for r in range(n_cohorts)
         ]
     return CohortGridDTO(
-        result_id="test-result",
+        run_id="test-result",
         cohorts=cohorts,
         horizons=horizons,
-        parameters={"equity_allocation": 0.5, "withdrawal_rate": 0.04},
+        parameters={"equity_allocation": "0.5", "withdrawal_rate": "0.04"},
         grid=CohortGridDataDTO(
             success=success,
             failure_month=failure_month,
             terminal_wealth=terminal_wealth,
         ),
         total_units=n_cohorts * n_horizons,
-        success_count=sum(1 for row in success for v in row if v),
-        failure_count=sum(1 for row in success for v in row if not v),
+        success_count=sum(1 for row in success for v in row if v is True),
+        failure_count=sum(1 for row in success for v in row if v is False),
     )
 
 
@@ -327,11 +327,33 @@ class TestOrderingPreservation:
 
 
 class TestReproducibilityEnvelope:
-    def test_execution_mode(self) -> None:
+    def test_run_identity(self) -> None:
+        from fbf.ui.orchestration.run_service import RunDTO
+
+        run = RunDTO(
+            uuid="run-1",
+            study_name="Test",
+            state="completed",
+            units=10,
+            batches_total=1,
+            batches_completed=1,
+            progress_percentage=100.0,
+            definition_hash="d" * 64,
+            data_hash="e" * 64,
+            core_version="0.1.0",
+            created_at="2026-01-01T00:00:00+00:00",
+            started_at="2026-01-01T00:00:00+00:00",
+            finished_at="2026-01-01T00:01:00+00:00",
+            error=None,
+        )
         transformer = ResultVisualizationTransformer()
         grid = _make_cohort_grid()
-        chart = transformer.build_cohort_heatmap(grid)
-        assert chart.reproducibility.execution_mode == "FAST"
+        chart = transformer.build_cohort_heatmap(grid, run)
+        assert chart.reproducibility is not None
+        assert chart.reproducibility.core_version == "0.1.0"
+        assert chart.reproducibility.definition_hash == "d" * 64
+        assert chart.reproducibility.data_hash == "e" * 64
+        assert chart.reproducibility.finished_at == "2026-01-01T00:01:00+00:00"
 
 
 # ===========================================================================
@@ -352,3 +374,19 @@ class TestSingleCohortSingleHorizon:
         cell = chart.datasets[0].data[0]
         assert cell["value"] == 1
         assert "tooltip" in cell
+
+
+class TestNullCells:
+    def test_null_success_is_no_data_not_failure(self) -> None:
+        transformer = ResultVisualizationTransformer()
+        grid = _make_cohort_grid(
+            cohorts=["2000-01-01", "2001-01-01"],
+            horizons=[30],
+            success=[[True], [None]],
+            failure_month=[[None], [None]],
+            terminal_wealth=[[500000.0], [None]],
+        )
+        chart = transformer.build_cohort_heatmap(grid)
+        cell = chart.datasets[0].data[1]
+        assert cell["value"] is None
+        assert "No data" in cell["tooltip"]

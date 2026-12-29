@@ -20,7 +20,7 @@ from fbf.ui.visualization import (
 
 def _make_result() -> SwrCurveResultDTO:
     return SwrCurveResultDTO(
-        job_id="job-1",
+        run_id="job-1",
         equity_allocation=1.0,
         horizon_years=30,
         initial_wealth=1_000_000.0,

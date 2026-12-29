@@ -1,0 +1,3 @@
+# Settings for fbf-ui. Set the address of fbf-api.
+[api]
+url = "http://127.0.0.1:8765"

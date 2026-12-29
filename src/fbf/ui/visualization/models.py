@@ -12,11 +12,9 @@ class ReproducibilityEnvelopeDTO(BaseModel):
 
     core_version: str
     ui_version: str
-    study_configuration_hash: str = ""
-    dataset_identifier: str | None = None
-    execution_mode: str = ""
-    persistence_mode: str = ""
-    execution_timestamp: str = ""
+    definition_hash: str = ""
+    data_hash: str = ""
+    finished_at: str | None = None
 
 
 class ChartDatasetDTO(BaseModel):
