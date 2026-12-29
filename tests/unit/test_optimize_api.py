@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal
+from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
+from fbf.core import StudyDefinition
+from fbf.core.domain import Currency, Money
 from support import UUID, FakeService, run_answer
 
 RATES = [Decimal(index) / Decimal("1000") for index in range(101)]
@@ -102,10 +107,16 @@ def test_start_optimization_submits_search_study(
     assert response.status_code == 201
     assert response.json()["uuid"] == UUID
     body = service.requests[0].body.decode()
-    assert "SWR Optimization" in body
-    assert "FixedRealWithdrawalPolicy" in body
-    assert "0.001" in body
-    assert "0.1" in body
+    definition = StudyDefinition.from_text(body)
+    config = definition.config
+    assert config.name == "SWR Optimization"
+    assert config.allocation_policy_type == "ConstantAllocationPolicy"
+    assert config.allocation_policy_values == (Decimal("0.75"),)
+    assert config.withdrawal_policy_type == "FixedRealWithdrawalPolicy"
+    assert list(config.withdrawal_policy_values) == RATES
+    assert list(config.horizon_years) == [30]
+    assert list(config.final_value_target_values or ()) == [0, 1]
+    assert definition.initial_wealth == Money(Decimal("500000"), Currency.EUR)
 
 
 def test_start_optimization_rejects_extra_fields(client: TestClient) -> None:
@@ -185,24 +196,123 @@ def test_optimize_requires_completed_run(
     assert response.json()["detail"]["error"]["code"] == "RESULT_NOT_READY"
 
 
-def test_optimize_rejects_incomplete_or_wrong_results(
+def test_optimize_request_limits_and_unknown_fields(
+    client: TestClient, service: FakeService
+) -> None:
+    bad_payloads = [
+        {"equity_allocation": "-0.01", "horizon_years": 30},
+        {"equity_allocation": "1.01", "horizon_years": 30},
+        {"equity_allocation": "0.75", "horizon_years": 0},
+        {"equity_allocation": "0.75", "horizon_years": 61},
+        {"equity_allocation": "0.75", "horizon_years": 30, "rate_min": 0.01},
+        {"equity_allocation": "NaN", "horizon_years": 30},
+        {"equity_allocation": "1e-999999999", "horizon_years": 30},
+        {"equity_allocation": "0." + "1" * 40, "horizon_years": 30},
+        {"equity_allocation": "0.75", "horizon_years": 30, "initial_wealth": "0"},
+        {"equity_allocation": "0.75", "horizon_years": 30, "initial_wealth": "1e13"},
+    ]
+    for payload in bad_payloads:
+        response = client.post("/api/v1/optimize", json=payload)
+        assert response.status_code == 422, payload
+    assert service.requests == []
+
+
+def test_distribution_accepts_decimal_written_with_extra_zero(
     client: TestClient, service: FakeService
 ) -> None:
     service.answer("GET", f"/runs/{UUID}", run_answer(state="completed"))
+    service.answer("GET", f"/runs/{UUID}/results", _results())
     service.answer(
         "GET",
-        f"/runs/{UUID}/results",
-        {"complete": False, "configurations": _results()["configurations"]},
+        f"/runs/{UUID}/outcomes",
+        {"complete": True, "outcomes": [_outcome()], "next": None},
     )
-    response = client.get(f"/api/v1/optimize/{UUID}/result")
-    assert response.status_code == 409
-    assert response.json()["detail"]["error"]["code"] == "NOT_A_RATE_SEARCH"
+    response = client.get(
+        f"/api/v1/optimize/{UUID}/distribution",
+        params={"withdrawal_rate": "0.0400"},
+    )
+    assert response.status_code == 200
+    assert response.json()["withdrawal_rate"] == 0.04
 
-    wrong = _results()
-    configurations = wrong["configurations"]
+
+def _answer_search(
+    service: FakeService, results: dict[str, Any], rates: dict[str, Any] | None = None
+) -> None:
+    service.answer("GET", f"/runs/{UUID}", run_answer(state="completed"))
+    service.answer("GET", f"/runs/{UUID}/results", results)
+    service.answer("GET", f"/runs/{UUID}/highest-rates", rates or _highest_rates())
+    service.answer("GET", f"/runs/{UUID}/definition", _definition())
+
+
+def test_points_are_in_order_and_keep_each_criterion(
+    client: TestClient, service: FakeService
+) -> None:
+    results = _results()
+    configurations = results["configurations"]
     assert isinstance(configurations, list)
-    configurations[0]["parameters"]["equity_allocation"] = "0.5"
-    service.answer("GET", f"/runs/{UUID}/results", wrong)
-    response = client.get(f"/api/v1/optimize/{UUID}/result")
-    assert response.status_code == 409
-    assert response.json()["detail"]["error"]["code"] == "NOT_A_RATE_SEARCH"
+    configurations.reverse()
+    for item in configurations:  # as the service writes them
+        item["parameters"]["final_value_target"] += ".0"
+    _answer_search(service, results)
+
+    points = client.get(f"/api/v1/optimize/{UUID}/result").json()["result"]["points"]
+
+    assert [point["withdrawal_rate"] for point in points] == [float(rate) for rate in RATES]
+    assert {point["depletion_success_rate"] for point in points} == {0.5}
+    assert [point["preservation_success_rate"] for point in points] == [1.0] * 41 + [0.5] * 60
+
+
+def test_all_the_rates_reach_the_target(client: TestClient, service: FakeService) -> None:
+    rates: dict[str, Any] = _highest_rates()
+    rates["rates"][0] |= {"withdrawal_rate": "0.1", "next_rate": None, "successes": 9}
+    _answer_search(service, _results(), rates)
+    solution = client.get(f"/api/v1/optimize/{UUID}/result").json()["result"]["solutions"][0]
+    assert solution == {
+        "criterion": "depletion",
+        "status": "at_range_maximum",
+        "withdrawal_rate": 0.1,
+        "success_rate": 0.9,
+    }
+
+
+def test_the_target_is_a_parameter_of_the_result(
+    client: TestClient, service: FakeService
+) -> None:
+    _answer_search(service, _results())
+    path = f"/api/v1/optimize/{UUID}/result?target_success_rate="
+    for bad in ("0", "1.01", "NaN", "0.1234567"):
+        assert client.get(path + bad).status_code == 422
+    assert service.requests == []
+    assert client.get(path + "0.875").json()["result"]["target_success_rate"] == 0.875
+    (asked,) = [item for item in service.requests if item.path.endswith("/highest-rates")]
+    assert asked.query == {"target": "0.875"}
+
+
+def _change(index: int, name: str, value: object) -> Callable[[list[Any]], None]:
+    def change(configurations: list[Any]) -> None:
+        configurations[index]["parameters"][name] = value
+
+    return change
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param(_change(0, "equity_allocation", "0.5"), id="two allocations"),
+        pytest.param(_change(0, "horizon_years", 40), id="two horizons"),
+        pytest.param(_change(0, "expense_ratio", "0.01"), id="another parameter varies"),
+        pytest.param(lambda items: items.pop(), id="a rate without one criterion"),
+        pytest.param(lambda items: items.__delitem__(slice(1, None, 2)), id="one criterion"),
+        pytest.param(lambda items: items.clear(), id="no configurations"),
+    ],
+)
+def test_a_run_that_is_not_a_search(
+    client: TestClient, service: FakeService, change: Callable[[list[Any]], None]
+) -> None:
+    results: dict[str, Any] = _results()
+    change(results["configurations"])
+    _answer_search(service, results)
+    for path in ("result", "distribution?withdrawal_rate=0.04"):
+        response = client.get(f"/api/v1/optimize/{UUID}/{path}")
+        assert response.status_code == 409
+        assert response.json()["detail"]["error"]["code"] == "NOT_A_RATE_SEARCH"

@@ -83,3 +83,14 @@ def test_preview_service_error_keeps_envelope(
 def test_preview_invalid_payload(client: TestClient) -> None:
     response = client.post("/api/v1/study/preview", json="not a dict")
     assert response.status_code == 422
+
+
+def test_preview_service_stopped_is_503(
+) -> None:
+    from fbf.ui.main import create_app
+    from fbf.ui.settings import Settings
+
+    with TestClient(create_app(Settings(api_url="http://127.0.0.1:1"))) as stopped:
+        response = stopped.post("/api/v1/study/preview", json=PAYLOAD)
+    assert response.status_code == 503
+    assert response.json()["detail"]["error"]["code"] == "service_unavailable"

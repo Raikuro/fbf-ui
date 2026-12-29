@@ -172,3 +172,48 @@ def test_path_forbidden() -> None:
 def test_definition_text_uses_initial_wealth() -> None:
     text = StudyService().definition_text(_config(), Decimal("1234.50"))
     assert "1234.5" in text
+
+
+def test_config_dto_to_canonical_dict_with_optional_targets() -> None:
+    canonical = StudyService().config_dto_to_canonical_dict(
+        _config(final_value_target_values=[100000.0])
+    )
+    assert canonical["final_value_target"] == [100000.0]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"allocation_policy_type": "INVALID_TYPE"},
+        {"horizon_years": [0]},
+    ],
+)
+def test_invalid_config_is_rejected_by_core(changes: dict[str, Any]) -> None:
+    service = StudyService()
+    result = service.validate_config_dto(
+        _config(**changes),
+        ApiClient("http://127.0.0.1:1"),
+    )
+    assert result.is_valid is False
+    assert result.errors
+
+
+def test_canonical_dict_is_reversible() -> None:
+    dto = StudyConfigDTO(
+        name="Test Study",
+        description="Test description",
+        version="1.0",
+        allocation_policy_type="ConstantAllocationPolicy",
+        allocation_policy_values=[0.6, 0.7],
+        withdrawal_policy_type="FixedRealWithdrawalPolicy",
+        withdrawal_policy_values=[0.04],
+        horizon_years=[30, 40],
+        final_value_target_values=[100000.0],
+    )
+    canonical = StudyService().config_dto_to_canonical_dict(dto)
+    assert canonical["metadata"]["name"] == dto.name
+    assert canonical["metadata"]["description"] == dto.description
+    assert canonical["allocation_policy"]["equity_allocation"] == dto.allocation_policy_values
+    assert canonical["withdrawal_policy"]["withdrawal_rate"] == dto.withdrawal_policy_values
+    assert canonical["cohorts"]["horizon_years"] == dto.horizon_years
+    assert canonical["final_value_target"] == dto.final_value_target_values
