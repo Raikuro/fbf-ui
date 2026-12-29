@@ -1,6 +1,6 @@
 # 008 - The Study Form Drops Settings without Warning
 
-- **Status:** proposed
+- **Status:** approved
 - **Version:** unassigned
 - **Priority:** high
 - **Created:** 2026-12-29
