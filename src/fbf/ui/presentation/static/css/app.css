@@ -513,6 +513,7 @@ footer {
 
 .metadata-list dd {
     color: var(--text-main);
+    overflow-wrap: anywhere;
     margin-bottom: 0.5rem;
 }
 
