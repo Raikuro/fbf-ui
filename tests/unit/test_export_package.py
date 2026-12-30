@@ -117,6 +117,7 @@ debt:
   ltv_limit: 0.7
   loan_draw_rate: 0.03
   ltv_enforcement: false
+  ltv_is_failure: false
   repays: false
   interest_rate_is_real: true
   ffr: {spread: 0.01, inflation_adjustment: 0.02}
@@ -158,6 +159,17 @@ cohorts:
   cohort_horizon_years: 10
   start_date: '2000-01-01'
   end_date: '2020-01-01'
+""",
+    """\
+metadata: {name: Loans to invest}
+allocation_policy: {type: ConstantAllocationPolicy, equity_allocation: [1.2, 1.5]}
+withdrawal_policy: {type: FixedRealWithdrawalPolicy, withdrawal_rate: [0.04]}
+cohorts: {horizon_years: [30]}
+loans:
+  - {amount: 0.3, interest_rate: 0.025, interest_rate_is_real: true, repayment: instalments,
+     term_years: 30, ltv_enforcement: false, ltv_is_failure: false}
+  - {amount: 0.2, interest_rate: 0.04, repayment: at_end,
+     ltv_enforcement: true, ltv_is_failure: false, ltv_limit: 0.5}
 """,
 )
 
@@ -201,7 +213,9 @@ cohorts: {horizon_years: [30]}
     for raw_yaml in _STUDY_YAMLS:
         config = _definition(raw_yaml)["config"]
         non_default.update(
-            key for key, value in config.items() if value != baseline[key]
+            key
+            for key, value in config.items()
+            if key not in baseline or value != baseline[key]
         )
 
     assert non_default == {field.name for field in fields(StudyConfiguration)}
@@ -221,6 +235,17 @@ def test_study_yaml_covers_every_nested_field() -> None:
     experiments = next(text for text in _STUDY_YAMLS if "experiments:" in text)
     for item in _definition(experiments)["config"]["experiments"]:
         assert set(item) == {"id", "withdrawal_rate", "final_value_target"}
+    loans = next(text for text in _STUDY_YAMLS if "loans:" in text)
+    assert set(_definition(loans)["config"]["loans"][0]) == {
+        "amount",
+        "interest_rate",
+        "interest_rate_is_real",
+        "repayment",
+        "term_years",
+        "ltv_enforcement",
+        "ltv_is_failure",
+        "ltv_limit",
+    }
 
 
 def test_decimal_precision_is_retained_and_exact_rate_is_numeric() -> None:

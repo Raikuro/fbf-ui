@@ -20,6 +20,7 @@ from fbf.ui.orchestration.run_service import (
     find_configuration,
     initial_wealth,
 )
+from fbf.ui.orchestration.study_yaml import OPTIONAL_SETTINGS
 
 
 @dataclass(frozen=True)
@@ -227,7 +228,7 @@ def _settings_differ(definitions: list[dict[str, Any]]) -> list[str]:
         "experiments",
         "explicit_configurations",
     }
-    configs = [definition["config"] for definition in definitions]
+    configs = [OPTIONAL_SETTINGS | definition["config"] for definition in definitions]
     names = set().union(*(config.keys() for config in configs))
     differing: list[str] = []
     for name in names:

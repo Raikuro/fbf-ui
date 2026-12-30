@@ -41,9 +41,7 @@ _TIMEOUT_MS = _DEADLINE_SECONDS * 1000
 _REFUSED_STUDY = _STUDY.replace(
     "start_date: 1960-01-01", "start_date: 1800-01-01"
 ).replace("end_date: 1970-12-01", "end_date: 1801-12-01")
-_UNSUPPORTED_STUDY = _STUDY.replace(
-    "equity_allocation: [0.60, 0.75]", "equity_allocation: [1.5]"
-)
+_UNSUPPORTED_STUDY = _STUDY + "\ndebt: {ltv_limit: 0.5}\n"
 
 
 def _free_port() -> int:

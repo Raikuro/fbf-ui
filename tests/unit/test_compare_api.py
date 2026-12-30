@@ -463,6 +463,11 @@ def _definition(wealth: str = "1000000", **config: Any) -> dict[str, Any]:
         ({"core_version": "2.0"}, _definition(expense_ratio="0.01"), "core_version"),
         ({}, _definition("2000000", expense_ratio="0.01"), "initial_wealth"),
         ({}, _definition(expense_ratio="0.02"), "settings"),
+        (
+            {},
+            _definition(expense_ratio="0.01", loans=[], debt_ltv_is_failure=False),
+            "settings",
+        ),
     ],
 )
 def test_each_difference_has_its_warning(
@@ -534,6 +539,29 @@ def test_missing_definition_key_with_value_is_settings(
         "code": "settings",
         "message": "The runs use different settings: expense_ratio.",
     }]
+
+
+def test_a_definition_without_optional_settings_has_their_defaults(
+    client: TestClient, service: FakeService
+) -> None:
+    results = _results([_configuration(0, {})])
+    _install_completed_runs(
+        service,
+        [run_answer(state="completed"), run_answer(uuid=OTHER_UUID, state="completed")],
+        {UUID: results, OTHER_UUID: results},
+    )
+    service.answer("GET", f"/runs/{UUID}/definition", _definition())
+    service.answer(
+        "GET",
+        f"/runs/{OTHER_UUID}/definition",
+        _definition(loans=[{"amount": "0.5"}], debt_ltv_is_failure=True),
+    )
+
+    response = client.get("/api/v1/compare", params=[("c", f"{UUID}:0"), ("c", f"{OTHER_UUID}:0")])
+
+    assert [warning["message"] for warning in response.json()["warnings"]] == [
+        "The runs use different settings: loans."
+    ]
 
 
 def test_different_currencies_is_400(

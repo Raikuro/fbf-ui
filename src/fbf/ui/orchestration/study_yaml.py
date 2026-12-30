@@ -27,6 +27,10 @@ def _number(value: Any) -> Any:
     return value
 
 
+# Core leaves these settings out of a definition that has none of them.
+OPTIONAL_SETTINGS: dict[str, Any] = {"loans": [], "debt_ltv_is_failure": True}
+
+
 def _present(target: dict[str, Any], key: str, value: Any) -> None:
     if value is not None:
         target[key] = value
@@ -38,7 +42,7 @@ def study_yaml(definition: dict[str, Any]) -> str:
     It is the inverse of ``StudyConfiguration.from_yaml``. The caller compares the hashes, because
     Core can have settings that this function does not know.
     """
-    config = definition["config"]
+    config = OPTIONAL_SETTINGS | definition["config"]
     yaml_config: dict[str, Any] = {
         "metadata": {
             "name": config["name"],
@@ -150,6 +154,7 @@ def study_yaml(definition: dict[str, Any]) -> str:
         _present(debt, key, _number(config[f"debt_{key}"]))
     for key, default in (
         ("ltv_enforcement", True),
+        ("ltv_is_failure", True),
         ("repays", True),
         ("interest_rate_is_real", False),
     ):
@@ -169,5 +174,10 @@ def study_yaml(definition: dict[str, Any]) -> str:
         debt["ffr"] = debt_ffr
     if debt:
         yaml_config["debt"] = debt
+    if config["loans"]:
+        yaml_config["loans"] = [
+            {key: _number(value) for key, value in loan.items() if value is not None}
+            for loan in config["loans"]
+        ]
 
     return yaml.safe_dump(yaml_config, sort_keys=False, allow_unicode=True)
