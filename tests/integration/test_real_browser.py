@@ -5,10 +5,10 @@ from __future__ import annotations
 import contextlib
 import socket
 import threading
-import time
 import zipfile
 from collections.abc import Iterator
 from decimal import ROUND_HALF_UP, Decimal
+from itertools import combinations
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -127,9 +127,7 @@ def _load_study(page: Page, app_server: SimpleNamespace, text: str) -> None:
 def _start_execution(page: Page) -> str:
     page.locator("#execute-btn").click()
     expect(page.locator("#exec-job-id")).not_to_have_text("-", timeout=_TIMEOUT_MS)
-    uuid = page.locator("#exec-job-id").inner_text().strip()
-    assert uuid != "-"
-    return uuid
+    return page.locator("#exec-job-id").inner_text().strip()
 
 
 def _definitions(page: Page, selector: str) -> dict[str, str]:
@@ -147,69 +145,38 @@ def _definitions(page: Page, selector: str) -> dict[str, str]:
     )
 
 
-def _expected_money(value: str | None, currency: str | None) -> str:
-    if value is None:
-        return "-"
-    rounded = Decimal(value).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-    text = f"{rounded:,}"
-    return f"{text} {currency}" if currency else text
+def _expected_money(value: str, currency: str) -> str:
+    return f"{Decimal(value).quantize(Decimal('1'), rounding=ROUND_HALF_UP):,} {currency}"
+
+
+def _from_service(service: RealService, path: str) -> Any:
+    """Ask the service directly: the UI could give its page and its API the same wrong figure."""
+    response = httpx2.get(service.url + path, timeout=_DEADLINE_SECONDS)
+    assert response.status_code == 200, response.text
+    return response.json()
 
 
 def _expected_rate(config: dict[str, Any]) -> str:
-    rate = config["success_rate"]
-    if rate is None:
-        return "-"
-    percent = (Decimal(str(rate)) * 100).quantize(
-        Decimal("0.1"), rounding=ROUND_HALF_UP
-    )
-    return f"{percent}%"
+    percent = Decimal(config["successes"]) * 100 / config["simulations"]
+    return f"{percent.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)}%"
 
 
-def _expected_summary(
-    config: dict[str, Any], currency: str | None
-) -> dict[str, str]:
-    simulations = int(config["simulations"])
-    successes = int(config["successes"])
+def _expected_summary(config: dict[str, Any]) -> dict[str, str]:
+    simulations, successes = config["simulations"], config["successes"]
+    currency = config["currency"]
     return {
         "Simulations": str(simulations),
         "Successful": str(successes),
-        "Failed": str(max(0, simulations - successes)),
+        "Failed": str(simulations - successes),
         "Success Rate": _expected_rate(config),
-        "Lowest Final Wealth": _expected_money(
-            config["lowest_final_wealth"], currency
-        ),
-        "Median Final Wealth": _expected_money(
-            config["median_final_wealth"], currency
-        ),
-        "Highest Final Wealth": _expected_money(
-            config["highest_final_wealth"], currency
-        ),
+        "Lowest Final Wealth": _expected_money(config["lowest_final_wealth"], currency),
+        "Median Final Wealth": _expected_money(config["median_final_wealth"], currency),
+        "Highest Final Wealth": _expected_money(config["highest_final_wealth"], currency),
     }
 
 
-def _compare_figures(config: dict[str, Any], currency: str | None) -> list[str]:
-    summary = _expected_summary(config, currency)
-    return [
-        summary["Simulations"],
-        summary["Success Rate"],
-        summary["Lowest Final Wealth"],
-        summary["Median Final Wealth"],
-        summary["Highest Final Wealth"],
-    ]
-
-
-def _run_state(ui: httpx2.Client, uuid: str, state: str) -> dict[str, Any]:
-    end = time.monotonic() + _DEADLINE_SECONDS
-    while True:
-        run = _get(ui, f"/runs/{uuid}")
-        if run["state"] == state:
-            return cast(dict[str, Any], run)
-        assert time.monotonic() < end, run
-        time.sleep(0.2)
-
-
 def test_load_preview_run_and_results(
-    page: Page, app_server: SimpleNamespace
+    page: Page, app_server: SimpleNamespace, service: RealService
 ) -> None:
     _load_study(page, app_server, _STUDY)
     page.locator("#preview-btn").click()
@@ -226,8 +193,7 @@ def test_load_preview_run_and_results(
     expect(page.locator("#exec-status")).to_have_text(
         "completed", timeout=_TIMEOUT_MS
     )
-    api: httpx2.Client = app_server.api
-    run = _get(api, f"/runs/{uuid}")
+    run = _from_service(service, f"/runs/{uuid}")
     assert preview_units == str(run["units"])
     expect(page.locator("#exec-results-link")).to_be_visible(timeout=_TIMEOUT_MS)
     page.locator("#exec-results-link").click()
@@ -235,8 +201,8 @@ def test_load_preview_run_and_results(
         f"{app_server.url}/results/{uuid}", timeout=_TIMEOUT_MS
     )
     expect(page.locator("#summary-grid")).to_be_visible(timeout=_TIMEOUT_MS)
-    results = _get(api, f"/runs/{uuid}/results")
-    configurations = results["configurations"]
+    configurations = _from_service(service, f"/runs/{uuid}/results")["configurations"]
+    assert configurations
     expect(page.locator("#p11-param-select option")).to_have_count(
         len(configurations), timeout=_TIMEOUT_MS
     )
@@ -245,33 +211,20 @@ def test_load_preview_run_and_results(
         page.locator("#p11-param-select").select_option(str(index))
         expect(page.locator("#p11-param-select")).to_have_value(str(index))
         actual = _definitions(page, "#summary-grid dl")
-        expected = _expected_summary(config, results["currency"])
+        expected = _expected_summary(config)
         for label, value in expected.items():
             assert actual[label] == value, (index, label, actual[label], value)
 
 
 def test_compare_two_configurations(
-    page: Page, app_server: SimpleNamespace, completed_run: str
+    page: Page, app_server: SimpleNamespace, service: RealService, completed_run: str
 ) -> None:
-    api: httpx2.Client = app_server.api
-    results = _get(api, f"/runs/{completed_run}/results")
-    configurations = results["configurations"]
-    currency = results["currency"]
-    pair: tuple[int, int] | None = None
-    for left in range(len(configurations)):
-        for right in range(left + 1, len(configurations)):
-            first = _compare_figures(configurations[left], currency)
-            second = _compare_figures(configurations[right], currency)
-            if first != second:
-                pair = (
-                    configurations[left]["configuration_index"],
-                    configurations[right]["configuration_index"],
-                )
-                break
-        if pair is not None:
-            break
-    assert pair is not None
-    first_index, second_index = pair
+    configurations = _from_service(service, f"/runs/{completed_run}/results")["configurations"]
+    first_index, second_index = next(
+        (first["configuration_index"], second["configuration_index"])
+        for first, second in combinations(configurations, 2)
+        if _expected_summary(first) != _expected_summary(second)
+    )
 
     page.goto(f"{app_server.url}/results/{completed_run}?configuration={first_index}")
     expect(page.locator("#summary-grid")).to_be_visible(timeout=_TIMEOUT_MS)
@@ -319,9 +272,8 @@ def test_compare_two_configurations(
 
 
 def test_export_and_load_again(
-    page: Page, app_server: SimpleNamespace, completed_run: str
+    page: Page, app_server: SimpleNamespace, service: RealService, completed_run: str
 ) -> None:
-    api: httpx2.Client = app_server.api
     page.goto(f"{app_server.url}/runs/{completed_run}")
     button = page.locator("#export-package-btn")
     expect(button).to_be_visible(timeout=_TIMEOUT_MS)
@@ -340,8 +292,8 @@ def test_export_and_load_again(
     expect(page.locator("#exec-status")).to_have_text(
         "completed", timeout=_TIMEOUT_MS
     )
-    original = _get(api, f"/runs/{completed_run}")
-    new = _get(api, f"/runs/{new_uuid}")
+    original = _from_service(service, f"/runs/{completed_run}")
+    new = _from_service(service, f"/runs/{new_uuid}")
     assert new["definition_hash"] == original["definition_hash"]
 
 
@@ -409,8 +361,8 @@ def test_cancel_a_queued_run(
             "cancelled", timeout=_TIMEOUT_MS
         )
         expect(page.locator("#results-link")).to_be_hidden()
-        run = _run_state(api, uuid, "cancelled")
-        assert run["batches_completed"] == 0
+        run = _from_service(service, f"/runs/{uuid}")
+        assert (run["state"], run["batches_completed"]) == ("cancelled", 0)
         page.goto(f"{app_server.url}/results/{uuid}")
         expect(page.locator("#result-state")).to_be_visible(timeout=_TIMEOUT_MS)
         expect(page.locator("#result-state-value")).to_have_text("cancelled")
@@ -446,7 +398,7 @@ def test_the_service_stops_while_the_page_follows_a_run(
         message = response.json()["detail"]["error"]["message"]
         error_box = page.locator("#run-page-error")
         expect(error_box).to_be_visible(timeout=_TIMEOUT_MS)
-        assert error_box.text_content() == message
+        expect(error_box).to_have_text(message, timeout=_TIMEOUT_MS)
         service.start_serve()
         service.wait_until(
             lambda: api.get(f"/api/v1/runs/{uuid}").status_code == 200,
