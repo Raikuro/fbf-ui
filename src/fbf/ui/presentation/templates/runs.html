@@ -13,6 +13,7 @@
         No runs yet. Start one from the <a href="/study/edit">Study Editor</a>.
     </p>
     <div id="runs-error" class="error-box" role="alert" style="display:none;"></div>
+    <div id="runs-action-error" class="error-box" role="alert" style="display:none;"></div>
     <div id="runs-table-wrap" class="data-table-wrap" style="display:none;">
         <table class="data-table" id="runs-table">
             <thead>
@@ -21,7 +22,9 @@
                     <th>State</th>
                     <th>Progress</th>
                     <th>Simulations</th>
-                    <th>Created</th>
+                    <th>Started</th>
+                    <th>Duration</th>
+                    <th>Actions</th>
                 </tr>
             </thead>
             <tbody id="runs-body"></tbody>
@@ -32,6 +35,7 @@
     </div>
 </div>
 
+<script src="/static/js/runs.js"></script>
 <script>
 const RUNS_LOADING = document.getElementById('runs-loading');
 const RUNS_EMPTY = document.getElementById('runs-empty');
@@ -39,50 +43,12 @@ const RUNS_ERROR = document.getElementById('runs-error');
 const RUNS_TABLE_WRAP = document.getElementById('runs-table-wrap');
 const RUNS_BODY = document.getElementById('runs-body');
 const RUNS_LOAD_MORE = document.getElementById('runs-load-more');
-
-let runsNext = null;
+const RUNS_ACTION_ERROR = document.getElementById('runs-action-error');
 let runsLoading = false;
-
-function show(el, visible) {
-    el.style.display = visible ? 'block' : 'none';
-}
-
-async function readErrorMessage(response, fallback) {
-    try {
-        const data = await response.json();
-        const detail = data && data.detail;
-        if (detail && detail.error && detail.error.message) {
-            return String(detail.error.message);
-        }
-        if (Array.isArray(detail) && detail.length) {
-            const first = detail[0];
-            if (first && first.msg) {
-                const where = Array.isArray(first.loc) && first.loc.length > 1
-                    ? first.loc.slice(1).join('.') + ': '
-                    : '';
-                return where + String(first.msg);
-            }
-        }
-        if (typeof detail === 'string' && detail) return detail;
-    } catch (error) {
-        // Use the fallback when the response is not JSON.
-    }
-    return fallback || 'Failed to load runs';
-}
-
-function formatDateTime(value) {
-    if (!value) return '-';
-    return String(value).substring(0, 19).replace('T', ' ');
-}
-
-function formatProgress(value) {
-    if (typeof value !== 'number' || Number.isNaN(value)) return '-';
-    return value.toFixed(1) + '%';
-}
-
-function stateClass(state) {
-    return 'status-badge status-' + String(state || 'queued');
-}
+let loadedPages = 1;
+let refreshTimer = null;
+let listVersion = 0;
+const inFlightActions = new Set();
 
 function makeCell(text) {
     const td = document.createElement('td');
@@ -90,80 +56,254 @@ function makeCell(text) {
     return td;
 }
 
+function formatDuration(started, finished) {
+    if (!started) return '-';
+    const start = new Date(started).getTime();
+    const end = finished ? new Date(finished).getTime() : Date.now();
+    if (Number.isNaN(start) || Number.isNaN(end)) return '-';
+    let seconds = Math.max(0, Math.floor((end - start) / 1000));
+    const hours = Math.floor(seconds / 3600);
+    seconds %= 3600;
+    const minutes = Math.floor(seconds / 60);
+    seconds %= 60;
+    if (hours > 0) return hours + ' h ' + String(minutes).padStart(2, '0') + ' min';
+    if (minutes > 0) return minutes + ' min ' + String(seconds).padStart(2, '0') + ' s';
+    return seconds + ' s';
+}
+
 function makeRunRow(run) {
     const tr = document.createElement('tr');
+    tr.dataset.runId = run.uuid;
 
     const studyCell = document.createElement('td');
     const link = document.createElement('a');
     link.href = '/runs/' + encodeURIComponent(run.uuid);
-    link.textContent = run.study_name;
     studyCell.appendChild(link);
+    const errorText = document.createElement('div');
+    errorText.className = 'run-row-error';
+    studyCell.appendChild(errorText);
     tr.appendChild(studyCell);
-
-    const stateCell = document.createElement('td');
-    const badge = document.createElement('span');
-    badge.className = stateClass(run.state);
-    badge.textContent = run.state || '-';
-    stateCell.appendChild(badge);
-    tr.appendChild(stateCell);
-
-    tr.appendChild(makeCell(formatProgress(run.progress_percentage)));
-    tr.appendChild(makeCell(run.units));
-    tr.appendChild(makeCell(formatDateTime(run.created_at)));
+    tr.appendChild(makeCell(''));
+    tr.appendChild(makeCell(''));
+    tr.appendChild(makeCell(''));
+    tr.appendChild(makeCell(''));
+    tr.appendChild(makeCell(''));
+    tr.appendChild(makeCell(''));
+    updateRunRow(tr, run);
     return tr;
 }
 
-async function loadRuns(before) {
-    if (runsLoading) return;
-    runsLoading = true;
-    const append = before != null;
-    if (append) {
-        RUNS_LOAD_MORE.disabled = true;
-        RUNS_LOAD_MORE.textContent = 'Loading...';
-    } else {
-        show(RUNS_EMPTY, false);
-        show(RUNS_ERROR, false);
-        show(RUNS_TABLE_WRAP, false);
-        show(RUNS_LOADING, true);
-        RUNS_BODY.replaceChildren();
-        show(RUNS_LOAD_MORE, false);
+function updateRunRow(tr, run) {
+    tr._run = run;
+    tr.dataset.runId = run.uuid;
+    const cells = tr.children;
+    const studyLink = cells[0].querySelector('a');
+    studyLink.href = '/runs/' + encodeURIComponent(run.uuid);
+    studyLink.textContent = run.study_name;
+    const errorText = cells[0].querySelector('.run-row-error');
+    errorText.textContent = run.error || '';
+    show(errorText, Boolean(run.error));
+
+    const badge = cells[1].querySelector('.status-badge') || document.createElement('span');
+    if (!badge.parentNode) cells[1].replaceChildren(badge);
+    badge.className = 'status-badge status-' + String(run.state || 'queued');
+    badge.textContent = run.state || '-';
+    cells[2].textContent = formatProgress(run.progress_percentage);
+    cells[3].textContent = String(run.units);
+    cells[4].textContent = formatDateTime(run.started_at);
+    cells[5].textContent = formatDuration(run.started_at, run.finished_at);
+
+    let actions = cells[6].querySelector('.run-row-actions');
+    if (!actions) {
+        actions = document.createElement('div');
+        actions.className = 'run-row-actions';
+        cells[6].replaceChildren(actions);
+    }
+    renderActions(actions, run);
+}
+
+function renderActions(container, run) {
+    const allowed = allowedRunActions(run.state);
+    const busy = inFlightActions.has(run.uuid);
+    let view = container.querySelector('[data-action="view"]');
+    let pause = container.querySelector('[data-action="pause"]');
+    let resume = container.querySelector('[data-action="resume"]');
+    let cancel = container.querySelector('[data-action="cancel"]');
+
+    if (run.state === 'completed') {
+        if (!view) {
+            view = document.createElement('a');
+            view.dataset.action = 'view';
+            view.className = 'swr-button';
+            view.textContent = 'View results';
+        }
+        view.href = '/results/' + encodeURIComponent(run.uuid);
+        view.setAttribute('aria-label', 'View results for ' + run.study_name);
+        if (!view.parentNode) container.appendChild(view);
+    } else if (view) {
+        view.remove();
     }
 
-    try {
-        const url = '/api/v1/runs' + (before != null ? '?before=' + encodeURIComponent(before) : '');
+    pause = setActionButton(container, pause, 'pause', 'Pause', run.study_name);
+    resume = setActionButton(container, resume, 'resume', 'Resume', run.study_name);
+    cancel = setActionButton(container, cancel, 'cancel', 'Cancel', run.study_name);
+    [pause, resume, cancel].forEach(button => {
+        if (button) button.disabled = busy;
+    });
+    if (pause) show(pause, allowed.pause);
+    if (resume) show(resume, allowed.resume);
+    if (cancel) show(cancel, allowed.cancel);
+}
+
+function setActionButton(container, button, action, label, studyName) {
+    if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.action = action;
+        button.className = 'swr-button swr-button-secondary';
+        container.appendChild(button);
+    }
+    button.textContent = label;
+    button.setAttribute('aria-label', label + ' ' + studyName);
+    return button;
+}
+
+function findRow(uuid) {
+    return Array.from(RUNS_BODY.children).find(row => row.dataset.runId === uuid);
+}
+
+// A row that is already in its place is not moved, because moving it would lose the focus.
+function replaceRuns(runs) {
+    const uuids = new Set(runs.map(run => run.uuid));
+    const rows = new Map();
+    for (const row of Array.from(RUNS_BODY.children)) {
+        if (uuids.has(row.dataset.runId)) {
+            rows.set(row.dataset.runId, row);
+        } else {
+            row.remove();
+        }
+    }
+    runs.forEach((run, index) => {
+        let row = rows.get(run.uuid);
+        if (row) {
+            updateRunRow(row, run);
+        } else {
+            row = makeRunRow(run);
+        }
+        const inPlace = RUNS_BODY.children[index] || null;
+        if (inPlace !== row) RUNS_BODY.insertBefore(row, inPlace);
+    });
+    show(RUNS_TABLE_WRAP, runs.length > 0);
+    show(RUNS_EMPTY, runs.length === 0);
+}
+
+async function fetchPages() {
+    const runs = [];
+    let next = null;
+    for (let page = 0; page < loadedPages; page += 1) {
+        const url = '/api/v1/runs' + (next ? '?before=' + encodeURIComponent(next) : '');
         const response = await fetch(url);
         if (!response.ok) {
             throw new Error(await readErrorMessage(response, 'Failed to load runs'));
         }
-        const page = await response.json();
-        const runs = Array.isArray(page.runs) ? page.runs : [];
-        const fragment = document.createDocumentFragment();
-        runs.forEach(run => fragment.appendChild(makeRunRow(run)));
-        RUNS_BODY.appendChild(fragment);
-
-        const hasRows = RUNS_BODY.children.length > 0;
-        show(RUNS_TABLE_WRAP, hasRows);
-        show(RUNS_EMPTY, !hasRows);
-        runsNext = page.next || null;
-        show(RUNS_LOAD_MORE, runsNext != null);
-    } catch (error) {
-        RUNS_ERROR.textContent = error && error.message ? error.message : 'Failed to load runs';
-        show(RUNS_TABLE_WRAP, RUNS_BODY.children.length > 0);
-        show(RUNS_EMPTY, false);
-        show(RUNS_ERROR, true);
-        show(RUNS_LOAD_MORE, runsNext != null);
-    } finally {
-        runsLoading = false;
-        show(RUNS_LOADING, false);
-        RUNS_LOAD_MORE.disabled = false;
-        RUNS_LOAD_MORE.textContent = 'Load more';
+        const answer = await response.json();
+        runs.push(...answer.runs);
+        next = answer.next;
+        if (!next) break;
     }
+    return { runs, next };
+}
+
+async function refreshRuns() {
+    if (runsLoading || document.hidden) return;
+    clearTimeout(refreshTimer);
+    runsLoading = true;
+    const requested = listVersion;
+    let answer = null;
+    let failure = null;
+    try {
+        answer = await fetchPages();
+    } catch (error) {
+        failure = error;
+    }
+    runsLoading = false;
+    // An action or "Load more" came after the request: this answer is out of date.
+    if (requested !== listVersion) {
+        scheduleRefresh(0);
+        return;
+    }
+    show(RUNS_LOADING, false);
+    RUNS_LOAD_MORE.disabled = false;
+    RUNS_LOAD_MORE.textContent = 'Load more';
+    if (failure) {
+        const message = failure.message || 'Failed to load runs';
+        // Writing the same text again would announce it again.
+        if (RUNS_ERROR.textContent !== message) RUNS_ERROR.textContent = message;
+        show(RUNS_ERROR, true);
+        scheduleRefresh(5000);
+        return;
+    }
+    RUNS_ERROR.textContent = '';
+    show(RUNS_ERROR, false);
+    replaceRuns(answer.runs);
+    show(RUNS_LOAD_MORE, answer.next != null);
+    scheduleRefresh(3000);
+}
+
+function scheduleRefresh(delay) {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refreshRuns, delay);
+}
+
+async function performAction(row, action) {
+    const uuid = row.dataset.runId;
+    if (inFlightActions.has(uuid)) return;
+    inFlightActions.add(uuid);
+    updateRunRow(row, row._run);
+    RUNS_ACTION_ERROR.textContent = '';
+    show(RUNS_ACTION_ERROR, false);
+    let run = null;
+    try {
+        run = await postRunAction(uuid, action);
+    } catch (error) {
+        RUNS_ACTION_ERROR.textContent = error.message || 'Failed to ' + action + ' run';
+        show(RUNS_ACTION_ERROR, true);
+    }
+    inFlightActions.delete(uuid);
+    listVersion += 1;
+    const current = findRow(uuid);
+    if (current) {
+        updateRunRow(current, run || current._run);
+        // The button that had the focus was disabled, and may be gone.
+        if (document.activeElement === document.body) {
+            const button = Array.from(current.querySelectorAll('button'))
+                .find(item => item.style.display !== 'none');
+            (button || current.querySelector('a')).focus();
+        }
+    }
+    refreshRuns();
 }
 
 RUNS_LOAD_MORE.addEventListener('click', () => {
-    if (runsNext != null) loadRuns(runsNext);
+    loadedPages += 1;
+    listVersion += 1;
+    RUNS_LOAD_MORE.disabled = true;
+    RUNS_LOAD_MORE.textContent = 'Loading...';
+    refreshRuns();
 });
 
-loadRuns(null);
+RUNS_BODY.addEventListener('click', event => {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    const action = button.dataset.action;
+    if (action === 'cancel' && !window.confirm('Cancel this run? This action is final.')) return;
+    performAction(button.closest('tr'), action);
+});
+
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshRuns();
+});
+
+refreshRuns();
 </script>
 {% endblock %}

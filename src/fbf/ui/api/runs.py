@@ -52,6 +52,18 @@ def cancel_run(uuid: UUID, client: Client) -> RunDTO:
     return run_service.cancel_run(client, uuid)
 
 
+@router.post("/{uuid}/pause", response_model=RunDTO)
+def pause_run(uuid: UUID, client: Client) -> RunDTO:
+    """Pause one run."""
+    return run_service.pause_run(client, uuid)
+
+
+@router.post("/{uuid}/resume", response_model=RunDTO)
+def resume_run(uuid: UUID, client: Client) -> RunDTO:
+    """Resume one run."""
+    return run_service.resume_run(client, uuid)
+
+
 @router.get("/{uuid}/results", response_model=ResultsDTO)
 def get_results(uuid: UUID, client: Client) -> ResultsDTO:
     """Return the results summary of a run."""

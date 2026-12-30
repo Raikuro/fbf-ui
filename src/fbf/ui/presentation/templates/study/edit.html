@@ -594,6 +594,8 @@
                     <table class="preview-table">
                         <tr><td>Parameter Configs</td><td>${data.num_parameter_configs}</td></tr>
                         <tr><td>Total Simulation Units</td><td><strong>${data.total_simulation_units}</strong></td></tr>
+                        <tr><td>Estimated Memory</td><td id="preview-memory">${formatPreviewMemory(data)}</td></tr>
+                        <tr><td>Execution</td><td id="preview-batches">${formatPreviewBatches(data)}</td></tr>
                     </table>
                 </div>
 
@@ -633,6 +635,24 @@
         const div = document.createElement('div');
         div.textContent = text;
         return div.innerHTML;
+    }
+
+    function formatPreviewMemory(data) {
+        const gib = 1024 * 1024 * 1024;
+        const mib = 1024 * 1024;
+        const total = Number(data.memory_bytes) || 0;
+        const worker = Number(data.worker_bytes) || 0;
+        const workers = Number(data.workers) || 0;
+        const formatSize = bytes => bytes >= gib
+            ? (bytes / gib).toFixed(1) + ' GiB'
+            : (bytes / mib).toFixed(1) + ' MiB';
+        if (workers <= 1) return formatSize(total);
+        return formatSize(total) + ' (' + workers + ' workers, ' + formatSize(worker) + ' each)';
+    }
+
+    function formatPreviewBatches(data) {
+        const batches = Number(data.batches) || 0;
+        return batches === 1 ? 'In one batch' : 'In ' + batches + ' batches';
     }
 
     function updateExecuteButton() {

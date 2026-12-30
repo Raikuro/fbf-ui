@@ -9,7 +9,8 @@ Where each `fbf-cli` capability is available in the UI. Pending phases are descr
 | `fbf run` | `/study/edit` sends it, `/runs/{id}` follows it | `POST /runs`, `/runs/{id}` | available |
 | `fbf status` | `/runs/{id}` | `/runs/{id}` | available |
 | `fbf cancel` | `/runs/{id}` | `/runs/{id}/cancel` | available |
-| `fbf pause`, `fbf resume` | none | none | [improvement 006](../improvements/006-run-board.md) |
+| `fbf pause` | `/runs`, `/runs/{id}` | `/runs/{id}/pause` | available |
+| `fbf resume` | `/runs`, `/runs/{id}` | `/runs/{id}/resume` | available |
 | `fbf optimize`, `fbf highest-rates` | `/optimize` | `/optimize`, `/optimize/{id}/result`, `/optimize/{id}/distribution` | available, for one portfolio and one horizon |
 | `fbf list` | `/runs` | `/runs` | available |
 | `fbf results` | `/results/{id}`, one configuration at a time | `/runs/{id}/results` | available |

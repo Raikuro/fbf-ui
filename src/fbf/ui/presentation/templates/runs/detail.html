@@ -26,11 +26,14 @@
     <div id="run-error" class="error-box" role="alert" style="display:none; margin-top:1rem;"></div>
     <div id="run-action-error" class="error-box" role="alert" style="display:none; margin-top:1rem;"></div>
     <div class="page-actions">
+        <button type="button" id="pause-run-btn" class="swr-button swr-button-secondary" style="display:none;">Pause run</button>
+        <button type="button" id="resume-run-btn" class="swr-button swr-button-secondary" style="display:none;">Resume run</button>
         <button type="button" id="cancel-run-btn" class="swr-button swr-button-secondary" style="display:none;">Cancel run</button>
         <a id="results-link" class="swr-button" style="display:none; text-decoration:none;" href="#">View results</a>
     </div>
 </div>
 
+<script src="/static/js/runs.js"></script>
 <script>
 const RUN_ID = {{ run_id | tojson }};
 
@@ -43,58 +46,17 @@ const RUN_PROGRESS_BAR = document.getElementById('run-progress-bar');
 const RUN_PROGRESS_FILL = document.getElementById('run-progress-fill');
 const RUN_ERROR = document.getElementById('run-error');
 const RUN_ACTION_ERROR = document.getElementById('run-action-error');
+const PAUSE_BUTTON = document.getElementById('pause-run-btn');
+const RESUME_BUTTON = document.getElementById('resume-run-btn');
 const CANCEL_BUTTON = document.getElementById('cancel-run-btn');
 const RESULTS_LINK = document.getElementById('results-link');
 
 let pollTimer = null;
 let requestInFlight = false;
 let stopped = false;
-let cancelling = false;
+let actionInFlight = null;
+let actionEpoch = 0;
 
-function show(el, visible) {
-    el.style.display = visible ? 'block' : 'none';
-}
-
-function terminal(state) {
-    return ['completed', 'failed', 'cancelled'].includes(state);
-}
-
-function active(state) {
-    return ['queued', 'running', 'paused'].includes(state);
-}
-
-async function readErrorMessage(response, fallback) {
-    try {
-        const data = await response.json();
-        const detail = data && data.detail;
-        if (detail && detail.error && detail.error.message) {
-            return String(detail.error.message);
-        }
-        if (Array.isArray(detail) && detail.length) {
-            const first = detail[0];
-            if (first && first.msg) {
-                const where = Array.isArray(first.loc) && first.loc.length > 1
-                    ? first.loc.slice(1).join('.') + ': '
-                    : '';
-                return where + String(first.msg);
-            }
-        }
-        if (typeof detail === 'string' && detail) return detail;
-    } catch (error) {
-        // Use the fallback when the response is not JSON.
-    }
-    return fallback || 'Request failed';
-}
-
-function formatDateTime(value) {
-    if (!value) return '-';
-    return String(value).substring(0, 19).replace('T', ' ');
-}
-
-function formatProgress(value) {
-    if (typeof value !== 'number' || Number.isNaN(value)) return '0.0%';
-    return value.toFixed(1) + '%';
-}
 
 function addMetadata(label, value) {
     const dt = document.createElement('dt');
@@ -144,11 +106,16 @@ function renderRun(run) {
         show(RUN_ERROR, false);
     }
 
-    show(CANCEL_BUTTON, active(run.state));
-    if (!cancelling) {
-        CANCEL_BUTTON.disabled = false;
-        CANCEL_BUTTON.textContent = 'Cancel run';
-    }
+    const allowed = allowedRunActions(run.state);
+    show(PAUSE_BUTTON, allowed.pause);
+    show(RESUME_BUTTON, allowed.resume);
+    show(CANCEL_BUTTON, allowed.cancel);
+    PAUSE_BUTTON.disabled = actionInFlight !== null;
+    RESUME_BUTTON.disabled = actionInFlight !== null;
+    CANCEL_BUTTON.disabled = actionInFlight !== null;
+    PAUSE_BUTTON.textContent = 'Pause run';
+    RESUME_BUTTON.textContent = 'Resume run';
+    CANCEL_BUTTON.textContent = 'Cancel run';
 
     if (run.state === 'completed') {
         RESULTS_LINK.href = '/results/' + encodeURIComponent(run.uuid);
@@ -157,7 +124,7 @@ function renderRun(run) {
         show(RESULTS_LINK, false);
     }
 
-    if (!terminal(run.state)) {
+    if (!['completed', 'failed', 'cancelled'].includes(run.state)) {
         schedule(1000);
     } else {
         clearTimeout(pollTimer);
@@ -182,8 +149,10 @@ function showPageError(message) {
 async function fetchRun() {
     if (requestInFlight || stopped) return;
     requestInFlight = true;
+    const epoch = actionEpoch;
     try {
         const response = await fetch('/api/v1/runs/' + encodeURIComponent(RUN_ID));
+        if (epoch !== actionEpoch) return;
         if (response.status === 404) {
             stopped = true;
             clearTimeout(pollTimer);
@@ -197,44 +166,55 @@ async function fetchRun() {
             throw new Error(await readErrorMessage(response, 'Failed to load run'));
         }
         const run = await response.json();
+        if (epoch !== actionEpoch) return;
         showPageError('');
         show(RUN_PAGE_ERROR, false);
         renderRun(run);
     } catch (error) {
-        if (stopped) return;
+        if (stopped || epoch !== actionEpoch) return;
         const message = error && error.message ? error.message : 'Failed to load run';
         show(RUN_LOADING, false);
         showPageError(message);
         schedule(5000);
     } finally {
         requestInFlight = false;
+        // The answer was discarded, and the poll after the action may have found this request open.
+        if (epoch !== actionEpoch && !actionInFlight) schedule(0);
     }
 }
 
-CANCEL_BUTTON.addEventListener('click', async () => {
-    if (cancelling) return;
-    cancelling = true;
-    CANCEL_BUTTON.disabled = true;
-    CANCEL_BUTTON.textContent = 'Cancelling...';
+async function performRunAction(action) {
+    if (actionInFlight) return;
+    if (action === 'cancel' && !window.confirm('Cancel this run? This action is final.')) return;
+    actionInFlight = action;
+    actionEpoch += 1;
+    clearTimeout(pollTimer);
     show(RUN_ACTION_ERROR, false);
+    PAUSE_BUTTON.disabled = true;
+    RESUME_BUTTON.disabled = true;
+    CANCEL_BUTTON.disabled = true;
+    document.getElementById(action + '-run-btn').textContent = 'Sending...';
     try {
-        const response = await fetch('/api/v1/runs/' + encodeURIComponent(RUN_ID) + '/cancel', {
-            method: 'POST',
-        });
-        if (!response.ok) {
-            throw new Error(await readErrorMessage(response, 'Failed to cancel run'));
-        }
-        const run = await response.json();
-        cancelling = false;
+        const run = await postRunAction(RUN_ID, action);
+        actionEpoch += 1;
+        actionInFlight = null;
         renderRun(run);
     } catch (error) {
-        cancelling = false;
-        CANCEL_BUTTON.disabled = false;
-        CANCEL_BUTTON.textContent = 'Cancel run';
-        RUN_ACTION_ERROR.textContent = error && error.message ? error.message : 'Failed to cancel run';
+        actionEpoch += 1;
+        actionInFlight = null;
+        RUN_ACTION_ERROR.textContent = error && error.message ? error.message : 'Failed to ' + action + ' run';
         show(RUN_ACTION_ERROR, true);
+        PAUSE_BUTTON.disabled = false;
+        RESUME_BUTTON.disabled = false;
+        CANCEL_BUTTON.disabled = false;
+        document.getElementById(action + '-run-btn').textContent = action[0].toUpperCase() + action.slice(1) + ' run';
+        schedule(0);
     }
-});
+}
+
+PAUSE_BUTTON.addEventListener('click', () => performRunAction('pause'));
+RESUME_BUTTON.addEventListener('click', () => performRunAction('resume'));
+CANCEL_BUTTON.addEventListener('click', () => performRunAction('cancel'));
 
 fetchRun();
 </script>

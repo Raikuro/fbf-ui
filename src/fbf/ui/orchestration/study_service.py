@@ -119,6 +119,10 @@ class StudyPlanPreviewDTO(BaseModel):
     final_value_target_values: list[float] | None = None
     num_parameter_configs: int
     total_simulation_units: int
+    batches: int
+    workers: int
+    worker_bytes: int
+    memory_bytes: int
     parameter_axes: list[ParameterAxisDTO]
     initial_wealth: str
     other_settings: str | None = Field(
@@ -440,6 +444,10 @@ class StudyService:
             final_value_target_values=config_dto.final_value_target_values,
             num_parameter_configs=count_configurations(config),
             total_simulation_units=estimate["simulations"],
+            batches=estimate["batches"],
+            workers=min(estimate["workers"], estimate["batches"]),
+            worker_bytes=estimate["batch_bytes"],
+            memory_bytes=min(estimate["workers"], estimate["batches"]) * estimate["batch_bytes"],
             parameter_axes=parameter_axes,
             initial_wealth=str(Decimal("1000000.00")),
             other_settings=_settings_not_in_form(canonical),

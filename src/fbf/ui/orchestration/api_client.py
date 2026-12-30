@@ -213,6 +213,12 @@ class ApiClient:
     def cancel(self, uuid: UUID | str) -> RunAnswer:
         return cast(RunAnswer, self._request("POST", f"/runs/{uuid}/cancel"))
 
+    def pause(self, uuid: UUID | str) -> RunAnswer:
+        return cast(RunAnswer, self._request("POST", f"/runs/{uuid}/pause"))
+
+    def resume(self, uuid: UUID | str) -> RunAnswer:
+        return cast(RunAnswer, self._request("POST", f"/runs/{uuid}/resume"))
+
     def results(self, uuid: UUID | str) -> ResultsAnswer:
         return cast(ResultsAnswer, self._request("GET", f"/runs/{uuid}/results"))
 

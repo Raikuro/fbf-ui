@@ -500,9 +500,25 @@ footer {
     color: #94a3b8;
 }
 
+.status-cancelled,
 .state-cancelled {
     background-color: rgba(148, 163, 184, 0.15);
     color: #94a3b8;
+}
+
+.run-row-error {
+    color: var(--accent-red);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    margin-top: 0.35rem;
+}
+
+.run-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
 }
 
 .metadata-list dt {
