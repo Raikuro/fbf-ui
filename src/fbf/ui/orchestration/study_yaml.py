@@ -12,6 +12,8 @@ def _number(value: Any) -> Any:
     """Convert an exactly representable decimal string to a YAML number."""
     if isinstance(value, list):
         return [_number(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _number(item) for key, item in value.items()}
     if not isinstance(value, str):
         return value
     try:
@@ -165,13 +167,16 @@ def study_yaml(definition: dict[str, Any]) -> str:
         debt["on_track"] = {
             key: _number(value) for key, value in on_track.items()
         }
-    debt_ffr: dict[str, Any] = {}
-    _present(debt_ffr, "spread", _number(config["ffr_spread"]))
-    _present(
-        debt_ffr, "inflation_adjustment", _number(config["ffr_inflation_adjustment"])
-    )
-    if debt_ffr:
-        debt["ffr"] = debt_ffr
+    if config["ffr_spread"] is not None:
+        debt["variable_rate"] = {
+            "reference": "federal_funds",
+            "spread": _number(config["ffr_spread"]),
+        }
+        _present(
+            debt["variable_rate"],
+            "inflation_adjustment",
+            _number(config["ffr_inflation_adjustment"]),
+        )
     if debt:
         yaml_config["debt"] = debt
     if config["loans"]:

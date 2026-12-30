@@ -120,7 +120,7 @@ debt:
   ltv_is_failure: false
   repays: false
   interest_rate_is_real: true
-  ffr: {spread: 0.01, inflation_adjustment: 0.02}
+  variable_rate: {reference: federal_funds, spread: 0.01, inflation_adjustment: 0.02}
 """,
     """\
 metadata: {name: Debt lists}
@@ -168,6 +168,17 @@ cohorts: {horizon_years: [30]}
 loans:
   - {amount: 0.3, interest_rate: 0.025, interest_rate_is_real: true, repayment: instalments,
      term_years: 30, ltv_enforcement: false, ltv_is_failure: false}
+  - {amount: 0.2, interest_rate: 0.04, repayment: at_end,
+     ltv_enforcement: true, ltv_is_failure: false, ltv_limit: 0.5}
+""",
+    """\
+metadata: {name: Loans with a variable rate}
+allocation_policy: {type: ConstantAllocationPolicy, equity_allocation: [1.2, 1.5]}
+withdrawal_policy: {type: FixedRealWithdrawalPolicy, withdrawal_rate: [0.04]}
+cohorts: {horizon_years: [30]}
+loans:
+  - {amount: 0.3, variable_rate: {reference: federal_funds, spread: 0.01}, repayment: instalments,
+     term_years: 30, review_months: 12, ltv_enforcement: false, ltv_is_failure: false}
   - {amount: 0.2, interest_rate: 0.04, repayment: at_end,
      ltv_enforcement: true, ltv_is_failure: false, ltv_limit: 0.5}
 """,
@@ -246,6 +257,14 @@ def test_study_yaml_covers_every_nested_field() -> None:
         "ltv_is_failure",
         "ltv_limit",
     }
+    variable = next(text for text in _STUDY_YAMLS if "review_months:" in text)
+    first, second = _definition(variable)["config"]["loans"]
+    assert set(first) - set(_definition(loans)["config"]["loans"][0]) == {
+        "variable_rate",
+        "review_months",
+    }
+    assert set(first["variable_rate"]) == {"reference", "spread"}
+    assert second["variable_rate"] is None
 
 
 def test_decimal_precision_is_retained_and_exact_rate_is_numeric() -> None:
