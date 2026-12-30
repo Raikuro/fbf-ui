@@ -32,6 +32,9 @@
         <label for="p11-param-select" class="p11-label">Configuration:</label>
         <select id="p11-param-select" class="p11-select"></select>
     </div>
+    <p style="margin-top:0.75rem;">
+        <a id="compare-configuration-link" class="link-button" href="#">Compare this configuration</a>
+    </p>
 </div>
 
 <div class="card" id="summary-card" style="display:none;">
@@ -101,6 +104,7 @@ const ERROR_MESSAGE = document.getElementById('error-message');
 const CHART_NOTICE = document.getElementById('chart-notice');
 const CONFIGURATION_CARD = document.getElementById('configuration-card');
 const P11_SELECT = document.getElementById('p11-param-select');
+const COMPARE_CONFIGURATION_LINK = document.getElementById('compare-configuration-link');
 const SUMMARY_CARD = document.getElementById('summary-card');
 const SUMMARY_GRID = document.getElementById('summary-grid');
 const STATISTICS_ERROR = document.getElementById('statistics-error');
@@ -708,6 +712,8 @@ async function loadNotableTrajectories(gen, configurationIndex, statistics, sign
 function loadConfiguration(config) {
     if (!config) return;
     selectedConfiguration = config;
+    COMPARE_CONFIGURATION_LINK.href = '/compare?c='
+        + encodeURIComponent(RUN_ID + ':' + String(config.configuration_index));
     const gen = ++generation;
     if (activeController) activeController.abort();
     activeController = new AbortController();

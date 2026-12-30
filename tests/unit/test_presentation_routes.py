@@ -95,13 +95,14 @@ def test_navigation_has_no_results_entry(client: TestClient) -> None:
     assert 'href="/results"' not in nav
 
 
-def test_only_compare_keeps_placeholder_and_no_completed_phase_text(
+def test_no_page_keeps_placeholder_or_completed_phase_text(
     client: TestClient,
 ) -> None:
     pages = (
         "/",
         "/study/edit",
         "/runs",
+        "/compare",
         "/optimize",
         "/runs/11111111-1111-4111-8111-111111111111",
         "/results/11111111-1111-4111-8111-111111111111",
@@ -112,9 +113,6 @@ def test_only_compare_keeps_placeholder_and_no_completed_phase_text(
         for text in ("placeholder-badge", "Scaffolding", "Phase P"):
             assert text not in response.text, f"{text} found on {path}"
 
-    compare = client.get("/compare")
-    assert compare.status_code == 200
-    assert "placeholder-badge" in compare.text
 
 
 def test_removed_run_and_persistence_routes(client: TestClient) -> None:

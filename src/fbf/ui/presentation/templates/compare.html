@@ -2,13 +2,93 @@
 
 {% block content %}
 <div class="page-header">
-    <h1 class="page-title">Strategy Comparator Workspace</h1>
-    <p class="page-description">Compare backtest strategies and study outcomes side by side</p>
+    <h1 class="page-title">Strategy Comparator</h1>
+    <p class="page-description">Compare completed-run configurations side by side.</p>
 </div>
 
 <div class="card">
-    <h2 class="card-title">Multi-Study Comparison</h2>
-    <p>Side-by-side metric comparisons, differential heatmaps, and strategy evaluations will be available in future implementation phases.</p>
-    <div class="placeholder-badge">Scaffolding Placeholder — Strategy comparison available in Phase P13</div>
+    <h2 class="card-title">Configurations</h2>
+    <div id="compare-chosen-loading" class="text-muted" style="display:none;">Loading configurations...</div>
+    <div id="compare-chosen"></div>
+    <p id="compare-no-runs" class="text-muted" style="display:none;">No completed runs. Open the <a href="/study/edit">Study Editor</a>.</p>
+    <p id="compare-address-notice" class="notice-box" role="status" style="display:none;"></p>
+    <div class="compare-picker">
+        <div id="compare-picker-controls" class="swr-controls">
+            <label for="compare-run-select">Run</label>
+            <select id="compare-run-select"><option disabled selected>Loading...</option></select>
+            <label for="compare-config-select">Configuration</label>
+            <select id="compare-config-select"><option disabled selected>Loading...</option></select>
+            <button type="button" id="compare-add" class="swr-button" disabled>Add</button>
+        </div>
+        <button type="button" id="compare-load-more" class="swr-button swr-button-secondary" style="display:none;">Load more runs</button>
+        <p id="compare-picker-limit" class="text-muted" style="display:none;">Six configurations is the limit.</p>
+    </div>
+    <p id="compare-empty" class="text-muted" style="display:none;">Choose at least two configurations.</p>
+    <div id="compare-picker-error" class="error-box" role="alert" style="display:none;"></div>
 </div>
+
+<div id="compare-warnings" class="notice-box" role="status" style="display:none;"></div>
+<div id="compare-chart-notice" class="notice-box" role="status" style="display:none;"></div>
+
+<div class="card" id="figures-card" style="display:none;">
+    <h2 class="card-title">Figures</h2>
+    <div id="figures-loading" class="text-muted" style="display:none;">Loading figures...</div>
+    <div id="figures-error" class="error-box" role="alert" style="display:none;"></div>
+    <div id="figures-table-wrap" class="data-table-wrap"></div>
+</div>
+
+<div class="card" id="curve-card" style="display:none;">
+    <h2 class="card-title">Success curve</h2>
+    <div id="curve-error" class="error-box" role="alert" style="display:none;"></div>
+    <div class="swr-controls">
+        <label for="curve-base-select">Based on</label>
+        <select id="curve-base-select"></select>
+        <span id="curve-x-group">
+            <label for="curve-x-select">Parameter</label>
+            <select id="curve-x-select"></select>
+        </span>
+        <span id="curve-line-group">
+            <label for="curve-line-select">One line for each</label>
+            <select id="curve-line-select"></select>
+        </span>
+    </div>
+    <p id="curve-loading" class="text-muted" style="display:none;">Loading curve...</p>
+    <p id="curve-no-numeric" class="text-muted" style="display:none;">No numeric parameter changes in this run.</p>
+    <p id="curve-fixed" class="text-muted"></p>
+    <div id="curve-chart-wrap" class="compare-chart compare-chart-wide" style="display:none;">
+        <canvas id="curve-chart" role="img" aria-label="Line chart of success rate by parameter"></canvas>
+    </div>
+    <details id="curve-details" class="swr-details" style="display:none;">
+        <summary>Data of the curve</summary>
+        <div id="curve-data-wrap" class="data-table-wrap"></div>
+    </details>
+</div>
+
+<div class="card" id="start-months-card" style="display:none;">
+    <h2 class="card-title">Start months that differ</h2>
+    <div id="start-months-error" class="error-box" role="alert" style="display:none;"></div>
+    <p id="start-months-loading" class="text-muted" style="display:none;">Loading start months...</p>
+    <p id="start-months-empty" class="text-muted" style="display:none;"></p>
+    <div id="start-months-table-wrap" class="data-table-wrap"></div>
+    <div id="start-months-detail"></div>
+</div>
+
+<div class="card" id="trajectory-card" style="display:none;">
+    <h2 class="card-title">Wealth from one start month</h2>
+    <div class="swr-controls">
+        <label for="trajectory-month-select">Start month</label>
+        <select id="trajectory-month-select"></select>
+    </div>
+    <p id="trajectory-loading" class="text-muted" style="display:none;">Loading trajectories...</p>
+    <div id="trajectory-error" class="error-box" role="alert" style="display:none;"></div>
+    <div id="trajectory-chart-wrap" class="compare-chart compare-chart-wide" style="display:none;">
+        <canvas id="trajectory-chart" role="img" aria-label="Line chart of portfolio wealth over months"></canvas>
+    </div>
+</div>
+
+<div id="compare-chart-notice" class="notice-box" role="status" style="display:none;"></div>
+
+<script src="/static/js/runs.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="/static/js/compare.js"></script>
 {% endblock %}

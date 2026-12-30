@@ -131,17 +131,6 @@ main {
     color: var(--accent-blue);
 }
 
-.placeholder-badge {
-    display: inline-block;
-    background-color: var(--tag-bg);
-    border: 1px solid var(--border-color);
-    color: var(--text-muted);
-    font-size: 0.85rem;
-    padding: 0.25rem 0.6rem;
-    border-radius: 0.25rem;
-    margin-top: 0.75rem;
-}
-
 footer {
     background-color: var(--bg-nav);
     border-top: 1px solid var(--border-color);
@@ -635,4 +624,96 @@ footer {
 
 .load-form {
     margin-top: 1rem;
+}
+
+.compare-chosen-list {
+    list-style: none;
+    display: grid;
+    gap: 0.75rem;
+    margin: 0.25rem 0 1rem;
+}
+
+.compare-chosen-item {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.75rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.compare-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid var(--compare-color);
+    border-radius: 999px;
+    color: var(--compare-color);
+    font-weight: 700;
+}
+
+.compare-config-meta {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.compare-config-meta a {
+    color: var(--accent-blue);
+}
+
+.compare-uuid {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+.compare-picker {
+    min-width: 0;
+}
+
+.compare-picker select,
+.compare-picker .swr-controls select {
+    max-width: 100%;
+}
+
+.compare-chart {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    height: 320px;
+}
+
+.compare-chart-wide {
+    height: 380px;
+}
+
+.compare-chart canvas {
+    max-width: 100%;
+}
+
+.start-month-detail {
+    margin-top: 0.75rem;
+    color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+    .compare-chosen-item {
+        grid-template-columns: 2rem minmax(0, 1fr);
+    }
+
+    .compare-chosen-item .swr-button {
+        grid-column: 2;
+        justify-self: start;
+    }
+
+    .compare-picker .swr-controls,
+    .compare-picker .swr-controls select {
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .compare-chart {
+        height: 260px;
+    }
 }
