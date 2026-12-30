@@ -56,7 +56,7 @@ ApiClient ──HTTP──► fbf-api        Visualization (chart specifications
 * `optimization_service`: sends a rate search as a study, and reads its curve and highest rates ([D011](docs/DECISIONS.md)).
 
 ### 2.3 Visualization Architecture
-`fbf.ui.visualization` turns the DTOs into chart specifications, separate from the pages that draw them ([ADR 005](docs/DECISIONS.md)).
+`fbf.ui.visualization` builds specifications for charts with derived data, such as bins, units, or marks. Charts that only draw DTO figures, such as those of `/results/{run_id}`, are built in their page ([ADR 005](docs/DECISIONS.md)).
 
 ---
 
@@ -68,7 +68,7 @@ How a study reaches the UI, and the limit of the paths of the server, are in [AD
 
 ## 4. Reproducibility Envelope
 
-Every chart specification carries a `ReproducibilityEnvelopeDTO`: the UI version and, when it comes from a run, the Core version that ran it, `definition_hash`, `data_hash`, and the time it finished.
+Every chart specification carries a `ReproducibilityEnvelopeDTO`: the UI version and, when it comes from a run, the Core version that ran it, `definition_hash`, `data_hash`, and the time it finished. The page of the run shows the `definition_hash` and `data_hash`.
 
 ---
 

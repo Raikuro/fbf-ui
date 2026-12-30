@@ -12,7 +12,7 @@ reused. The next number is 010.
 
 | No. | Improvement | Status | Priority | Version |
 |---|---|---|---|---|
-| 005 | [Chart transformers that no page uses](005-unused-chart-transformers.md) | approved | low | unassigned |
+| 005 | [Chart transformers that no page uses](005-unused-chart-transformers.md) | done | low | unassigned |
 
 Pending phases P13 to P15 are described in
 [`docs/ROADMAP.md`](../docs/ROADMAP.md). Create a card for a phase when work on it

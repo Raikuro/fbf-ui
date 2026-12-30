@@ -1,6 +1,6 @@
 # 005 - Chart Transformers That No Page Uses
 
-- **Status:** approved
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** low
 - **Created:** 2026-12-28
@@ -29,4 +29,9 @@ The browser tests of the result page must still pass.
 
 ## Acceptance criteria
 
-- [ ] Each chart has one implementation, used by its page.
+- [x] Each chart has one implementation, used by its page.
+
+## Resolution
+
+The builders that ran only in tests are deleted. The page of results draws its charts from figures that the server
+calculated, and its browser tests now check their values (ADR 005).

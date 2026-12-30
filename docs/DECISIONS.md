@@ -101,19 +101,17 @@ Prevents duplicate financial configuration models while preventing presentation/
 Financial visualizations (cohort heatmaps, SWR curves, glidepath comparisons) require data transformation before rendering.
 
 ### Decision
-All financial calculations belong to `fbf-core`, and the UI reads their results from `fbf-api`. `fbf.ui.visualization` turns them into chart view models and chart specifications. The UI may count, sort, group, and take percentiles of the outcomes that it received; it never judges success or calculates a rate.
+All financial calculations belong to `fbf-core`, and the UI reads their results from `fbf-api`. A chart whose data must be derived (bins, units, marks) is a specification built by `fbf.ui.visualization`, as those of `/optimize`; a chart that only draws the figures of a DTO, as those of `/results/{run_id}`, is built in its page from that DTO. Each chart has one implementation. The UI may count, sort, group, and take percentiles of the outcomes that it received; it never judges success or calculates a rate.
 
 ```text
 fbf-api answer
         │
         ▼
 UI DTOs (run_service, optimization_service)
-        │
-        ▼
-Chart Specification (JSON)
-        │
-        ▼
-Client Renderer (Chart.js)
+        ├── DTO figures ──► Results page ──────────────────┐
+        └── Derived data ─► fbf.ui.visualization ─► Spec ──┤
+                                                           ▼
+                                               Client Renderer (Chart.js)
 ```
 
 Financial calculations MUST NOT be implemented inside JS chart code or presentation view templates.

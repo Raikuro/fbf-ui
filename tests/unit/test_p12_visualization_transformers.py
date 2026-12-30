@@ -12,6 +12,7 @@ from fbf.ui.orchestration.optimization_service import (
     SwrCurveResultDTO,
     SwrSolutionDTO,
 )
+from fbf.ui.orchestration.run_service import RunDTO
 from fbf.ui.visualization import (
     ResultVisualizationTransformer,
     TerminalWealthPercentilesDTO,
@@ -75,6 +76,25 @@ def _make_result() -> SwrCurveResultDTO:
     )
 
 
+def _make_run() -> RunDTO:
+    return RunDTO(
+        uuid="r1",
+        study_name="Test",
+        state="completed",
+        units=100,
+        batches_total=1,
+        batches_completed=1,
+        progress_percentage=100.0,
+        definition_hash="d" * 64,
+        data_hash="e" * 64,
+        core_version="0.1.0",
+        created_at="2026-01-01T00:00:00+00:00",
+        started_at="2026-01-01T00:00:00+00:00",
+        finished_at="2026-01-01T00:01:00+00:00",
+        error=None,
+    )
+
+
 def test_swr_comparison_chart_structure() -> None:
     chart = ResultVisualizationTransformer().build_swr_comparison_chart(
         _make_result()
@@ -113,6 +133,21 @@ def test_swr_comparison_chart_structure() -> None:
     }
     assert chart.datasets[2].data == [{"x": 3.5, "y": 90.0}]
     assert chart.datasets[3].data == [{"x": 3.25, "y": 40.0}]
+
+
+def test_envelope_has_the_identity_of_the_run() -> None:
+    run = _make_run()
+    transformer = ResultVisualizationTransformer()
+    for chart in (
+        transformer.build_swr_comparison_chart(_make_result(), run),
+        transformer.build_terminal_wealth_histogram((1.0, 2.0), run),
+    ):
+        envelope = chart.reproducibility
+        assert envelope is not None
+        assert envelope.core_version == run.core_version
+        assert envelope.definition_hash == run.definition_hash
+        assert envelope.data_hash == run.data_hash
+        assert envelope.finished_at == run.finished_at
 
 
 def test_terminal_wealth_histogram_bins_and_labels() -> None:

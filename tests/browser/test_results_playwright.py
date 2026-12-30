@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import socket
 import threading
 import urllib.request
@@ -286,6 +287,11 @@ def _wait_for_chart(page: Page, canvas_id: str) -> None:
     )
 
 
+def _wait_for_trajectories(page: Page) -> None:
+    """Wait for the last requests of the page, so that none reaches the service in the next test."""
+    _wait_for_chart(page, "trajectory-chart")
+
+
 def _wait_for_selector(page: Page) -> None:
     page.wait_for_function(
         "document.querySelector('#p11-param-select').options.length > 1",
@@ -474,6 +480,80 @@ def test_wealth_and_failure_charts_render(
     )
     assert failure["labels"] == ["Month 120"]
     assert failure["values"] == [1]
+
+
+def test_wealth_chart_values_match_percentiles(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    _open(page, app_server)
+    _wait_for_trajectories(page)
+    labels = _chart_labels(page, "wealth-chart")
+    values = _datasets(page, "wealth-chart")[0]["data"]
+
+    assert labels == ["Min", "P10", "P25", "Median", "P75", "P90", "Max"]
+    assert values == pytest.approx(
+        [200000, 240000, 300000, 400000, 500000, 560000, 600000]
+    )
+
+
+def test_failure_chart_shows_both_failure_months(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    page.goto(f"{app_server.url}/results/{RUN_ID}?configuration=2")
+    _wait_for_trajectories(page)
+    labels = _chart_labels(page, "failure-chart")
+    values = _datasets(page, "failure-chart")[0]["data"]
+
+    assert labels == ["Month 120", "Month 132"]
+    assert values == [1, 1]
+
+
+def test_failure_chart_shows_no_failures(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    outcomes = copy.deepcopy(CONFIG_DATA[0]["outcomes"])
+    for outcome in outcomes:
+        outcome["success"] = True
+        outcome["failure_month"] = None
+        outcome["failure_state"] = None
+    outcomes_path = f"/runs/{RUN_ID}/outcomes"
+    fake_service.query_answers.pop(
+        (
+            "GET",
+            outcomes_path,
+            (("configuration_index", "0"), ("limit", "10000")),
+        ),
+        None,
+    )
+    fake_service.answer_query(
+        "GET",
+        outcomes_path,
+        {"configuration_index": "0", "limit": "10000"},
+        {"complete": True, "outcomes": outcomes, "next": None},
+    )
+
+    _open(page, app_server)
+    _wait_for_trajectories(page)
+    assert _chart_labels(page, "failure-chart") == ["No Failures"]
+    assert _datasets(page, "failure-chart")[0]["data"] == [0]
+    expect(page.locator("#error-card")).to_be_hidden()
+    expect(page.locator("#statistics-error")).to_be_hidden()
+
+
+def test_wealth_chart_tooltip_shows_currency(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    _open(page, app_server)
+    _wait_for_trajectories(page)
+    _wait_for_chart(page, "wealth-chart")
+    tooltip = page.evaluate(
+        """() => {
+            const chart = Chart.getChart(document.getElementById('wealth-chart'));
+            const callback = chart.options.plugins.tooltip.callbacks.label;
+            return callback({parsed: {y: 600000}});
+        }"""
+    )
+    assert tooltip == "600,000 EUR"
 
 
 # ===========================================================================

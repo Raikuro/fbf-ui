@@ -29,7 +29,7 @@ class ChartDatasetDTO(BaseModel):
 class ChartSpecDTO(BaseModel):
     """Framework-agnostic chart specification consumable by frontend renderers."""
 
-    chart_type: str  # e.g., "line", "bar", "heatmap", "scatter"
+    chart_type: str  # e.g., "line" or "bar"
     title: str
     x_axis_label: str
     y_axis_label: str
@@ -44,19 +44,3 @@ class TerminalWealthPercentilesDTO(BaseModel):
     p10: float
     p50: float
     p90: float
-
-
-class SummaryCardEntryDTO(BaseModel):
-    """A single key-value pair in a summary card."""
-
-    key: str
-    label: str
-    value: str
-    unit: str = ""
-
-
-class SummaryCardDTO(BaseModel):
-    """Presentation-oriented summary card specification for the results dashboard."""
-
-    title: str
-    entries: list[SummaryCardEntryDTO]
