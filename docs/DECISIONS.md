@@ -132,14 +132,15 @@ The UI cannot run a study with data that the service does not have.
 
 ## D009. CI Trigger and Development Version
 
-**Decision:** This repository has no CI workflow; tests run locally. One added later runs
-only for releases. The three FBF packages stay at `0.1.0.dev0` until the owner releases
-0.1.0.
+**Decision:** `.github/workflows/ci.yml` runs on `v*` tags and by manual start, not on
+pushes or pull requests. It runs the whole gate, with the browser tests and a real `fbf-api`, and
+checks the built package. The FBF packages stay at `0.1.0.dev0` until the owner releases 0.1.0.
 
-**Why:** The shared way of working (H003 in `superagente-web`) runs CI only for releases.
+**Why:** The shared way of working (H003 in `superagente-web`) runs CI only for releases,
+because the local gate already checks each change.
 
-**Consequence:** Nothing checks Python 3.13 or a clean environment automatically. Check
-both by hand before a release and after a risky dependency or packaging change.
+**Consequence:** Between releases nothing checks Python 3.13 or a clean environment
+automatically. Start the workflow by hand after a risky dependency or packaging change.
 
 ---
 

@@ -43,6 +43,7 @@ dev = [
     "mypy",
     "types-PyYAML",
     "httpx2",
+    "playwright",
 ]
 
 [project.scripts]

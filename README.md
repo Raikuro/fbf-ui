@@ -47,6 +47,9 @@ source .venv/bin/activate
 
 # Install fbf-core in editable mode first, followed by fbf-ui with dev dependencies
 pip install -e ../fbf-core -e .[dev]
+
+# Install the browser that the tests use
+playwright install chromium
 ```
 
 ### 3. Quality Gate Commands

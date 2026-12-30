@@ -1,0 +1,94 @@
+name: CI
+
+# Tests run locally during development; this workflow is the release check.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fbf-ui
+
+      # The packages are not on PyPI yet, so CI uses their main branches. The integration test starts
+      # fbf-api, and the service reads the data of Core.
+      - uses: actions/checkout@v4
+        with:
+          repository: Raikuro/fbf-core
+          path: fbf-core
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Raikuro/fbf-api
+          path: fbf-api
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: |
+          for repository in fbf-ui fbf-api; do
+            python -m venv "$repository/.venv"
+            "$repository/.venv/bin/pip" install -e "fbf-core[numba]" -e "./$repository[dev]"
+          done
+
+      - name: Install the browser of the tests
+        run: fbf-ui/.venv/bin/playwright install --with-deps chromium
+
+      - name: Download the research data of Core
+        run: python fbf-core/tools/fetch_data.py
+
+      - name: Quality gate
+        working-directory: fbf-ui
+        run: tools/check.sh
+
+      # Without the service this test is skipped, and the gate would pass.
+      - name: Check that the integration test was run
+        working-directory: fbf-ui
+        run: grep -E "[0-9]+ passed" build/test-logs/*test_real_service.py*.log
+
+      - name: Keep the logs of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: fbf-ui/build/test-logs
+
+  packaging:
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install build tools
+        run: pip install build twine
+
+      - name: Build package
+        run: python -m build
+
+      - name: Check distribution metadata
+        run: twine check dist/*
+
+      - name: Install the built wheel in a fresh environment
+        run: |
+          python -m venv /tmp/smoke-test
+          /tmp/smoke-test/bin/pip install "fbf-core[numba] @ git+https://github.com/Raikuro/fbf-core@main"
+          /tmp/smoke-test/bin/pip install dist/*.whl
+
+      - name: Check that the installed server gives its pages and its static files
+        working-directory: /tmp
+        run: |
+          /tmp/smoke-test/bin/fbf-ui &
+          for path in / /study/edit /runs /optimize /static/css/app.css /static/js/runs.js; do
+            curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused \
+              --output /dev/null "http://127.0.0.1:8000$path"
+          done
