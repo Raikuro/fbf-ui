@@ -9,6 +9,14 @@ window.FbfExport = (function () {
         box.style.display = message ? 'block' : 'none';
     }
 
+    function errorMessage(text, fallback) {
+        try {
+            return JSON.parse(text).detail.error.message || fallback;
+        } catch (error) {
+            return fallback;
+        }
+    }
+
     async function fetchRun(runId) {
         let response;
         try {
@@ -16,11 +24,8 @@ window.FbfExport = (function () {
         } catch (error) {
             throw new Error('The UI server does not answer.');
         }
-        const answer = await response.json().catch(() => null);
-        if (response.ok && answer) return answer;
-        const detail = answer && answer.detail;
-        throw new Error(detail && detail.error && detail.error.message
-            ? detail.error.message : 'The run could not be read.');
+        if (response.ok) return response.json();
+        throw new Error(errorMessage(await response.text(), 'The run could not be read.'));
     }
 
     // Do the work with the buttons disabled. A disabled button loses the focus.
@@ -37,6 +42,19 @@ window.FbfExport = (function () {
         }
     }
 
+    // The frame loads only if the answer is not a file: then it is an error, and the page stays.
+    function download(url, errorBox) {
+        const frame = document.createElement('iframe');
+        frame.hidden = true;
+        frame.src = url;
+        frame.addEventListener('load', () => {
+            const text = frame.contentDocument ? frame.contentDocument.body.textContent : '';
+            showError(errorBox, errorMessage(text, 'The package could not be exported.'));
+            frame.remove();
+        });
+        document.body.append(frame);
+    }
+
     function packageButton(button, errorBox, runId) {
         button.addEventListener('click', () => withButtons([button], button, errorBox, async () => {
             // The errors that can be known before are shown here. The browser writes the file by itself.
@@ -44,7 +62,7 @@ window.FbfExport = (function () {
             if (run.state !== 'completed') {
                 throw new Error('Only a completed run can be exported. This one is ' + run.state + '.');
             }
-            window.location.href = '/api/v1/runs/' + encodeURIComponent(runId) + '/package';
+            download('/api/v1/runs/' + encodeURIComponent(runId) + '/package', errorBox);
         }));
     }
 
@@ -110,7 +128,9 @@ window.FbfExport = (function () {
         context.font = titleFont;
         const titleLines = wrapText(context, title, width);
         context.font = footerFont;
-        const footerLines = identities.flatMap((identity, position) => {
+        const shown = Object.entries(data.details)
+            .map(([name, value]) => name + ': ' + value).join(' | ');
+        const footerLines = wrapText(context, shown, width).concat(identities.flatMap((identity, position) => {
             const item = data.runs[position];
             return [
                 (item.label ? item.label + ': ' : '') + identity.study_name,
@@ -120,7 +140,7 @@ window.FbfExport = (function () {
                 'Study hash ' + identity.definition_hash,
                 'Data hash ' + identity.data_hash,
             ].flatMap(text => wrapText(context, text, width));
-        });
+        }));
 
         const titleHeight = titleLines.length * 20 * scale + margin;
         const footerHeight = footerLines.length * 13 * scale + margin;
@@ -159,7 +179,8 @@ window.FbfExport = (function () {
     }
 
     // `read` returns what the chart shows now, or null:
-    // {chart, name, columns, rows, runs: [{run, configuration, label}]}.
+    // {chart, name, details, columns, rows, runs: [{run, configuration, label}]}.
+    // The details are what the page has selected, by name. The image has no other place that says it.
     // With several runs, the first column of each row is the label of its run.
     function chartButtons(canvas, read) {
         const container = canvas.parentElement;

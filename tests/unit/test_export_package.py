@@ -146,7 +146,7 @@ dataset:
   historical_data_cutoff: '2020-12-31'
   projection:
     end_date: '2050-12-31'
-    phase_months: 120
+    phase_months: 60
     equity: {annual_real_return: 0.05, annual_real_return_after: 0.03}
     bonds: {annual_real_return: 0.02, annual_real_return_after: 0.01}
     inflation: {mode: constant, annual_rate: 0.025}
@@ -205,6 +205,22 @@ cohorts: {horizon_years: [30]}
         )
 
     assert non_default == {field.name for field in fields(StudyConfiguration)}
+
+
+def test_study_yaml_covers_every_nested_field() -> None:
+    projected = next(text for text in _STUDY_YAMLS if "projection:" in text)
+    default = _definition(_STUDY_YAMLS[0] + "dataset: {}\n")["config"]["projection_config"]
+    changed = _definition(projected)["config"]["projection_config"]
+    for name in ("inflation", "ffr"):
+        assert all(changed[name][key] != value for key, value in default[name].items())
+    assert all(changed[key] != value for key, value in default.items())
+
+    on_track = next(text for text in _STUDY_YAMLS if "on_track:" in text)
+    rule = _definition(on_track)["config"]["debt_on_track"]
+    assert set(rule) == {"portfolio_return", "loan_rate", "final_value_target"}
+    experiments = next(text for text in _STUDY_YAMLS if "experiments:" in text)
+    for item in _definition(experiments)["config"]["experiments"]:
+        assert set(item) == {"id", "withdrawal_rate", "final_value_target"}
 
 
 def test_decimal_precision_is_retained_and_exact_rate_is_numeric() -> None:
@@ -485,6 +501,22 @@ def test_different_initial_capital_includes_definition_json() -> None:
     )
     assert archive.read("definition.json") == serialized
     assert manifest["files"]["definition.json"]["sha256"] == hashlib.sha256(serialized).hexdigest()
+
+
+@pytest.mark.parametrize("amount", ["1000000", "2500000"])
+def test_a_setting_that_the_yaml_loses_is_said(amount: str) -> None:
+    definition = _definition(_STUDY_YAMLS[4], amount=amount)
+    # Core reads these rates, but the YAML of a study with experiments cannot give them.
+    definition["config"]["withdrawal_policy_values"] = ["0.03"]
+    serialized = json.dumps(definition, sort_keys=True, indent=2).encode()
+    client = PackageClient(definition, [_configuration(0, {}, 0)])
+    client.run_answer["definition_hash"] = hashlib.sha256(serialized).hexdigest()
+    _, archive = _zip(client)
+    manifest = json.loads(archive.read("manifest.json"))
+
+    assert manifest["study_repeats_run"] is False
+    assert manifest["study_note"] == "study.yaml cannot express every setting of this study."
+    assert archive.read("definition.json") == serialized
 
 
 def test_core_unreadable_definition_omits_study_yaml() -> None:

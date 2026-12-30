@@ -169,17 +169,16 @@ def _study_texts(
         text = study_yaml(definition)
         config = StudyConfiguration.from_yaml(yaml.safe_load(text))
         texts["study.yaml"] = text
-        repeated = StudyDefinition(config, Money(DEFAULT_INITIAL_WEALTH, Currency.EUR))
-        if repeated.definition_hash == run["definition_hash"]:
+        default = Money(DEFAULT_INITIAL_WEALTH, Currency.EUR)
+        if StudyDefinition(config, default).definition_hash == run["definition_hash"]:
             return texts, None
-        capital = definition["initial_wealth"]
-        if Money(Decimal(capital["amount"]), Currency(capital["currency"])) != (
-            repeated.initial_wealth
-        ):
+        wealth = definition["initial_wealth"]
+        capital = Money(Decimal(wealth["amount"]), Currency(wealth["currency"]))
+        if StudyDefinition(config, capital).definition_hash == run["definition_hash"]:
             note = (
-                f"The initial capital of this run is {capital['amount']} {capital['currency']}, "
+                f"The initial capital of this run is {wealth['amount']} {wealth['currency']}, "
                 f"and the UI runs a study with {DEFAULT_INITIAL_WEALTH} EUR. To repeat the run: "
-                f"fbf run --initial-capital {capital['amount']} study.yaml"
+                f"fbf run --initial-capital {wealth['amount']} study.yaml"
             )
         else:
             note = "study.yaml cannot express every setting of this study."

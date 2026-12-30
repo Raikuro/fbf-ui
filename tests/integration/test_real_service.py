@@ -5,11 +5,13 @@ It needs Docker and an installed checkout of fbf-api next to this repository, or
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import socket
 import subprocess
 import time
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -155,6 +157,31 @@ def test_a_study_from_its_yaml_to_its_charts(ui: TestClient) -> None:
     assert grid["horizons"] == [30, 60]
     filled = sum(cell is not None for row in grid["grid"]["success"] for cell in row)
     assert filled == grid["total_units"]
+
+
+def _package(ui: TestClient, uuid: str) -> dict[str, str]:
+    response = ui.get(f"/api/v1/runs/{uuid}/package")
+    assert response.status_code == 200, response.text
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        return {name: archive.read(name).decode() for name in archive.namelist()}
+
+
+def test_an_exported_study_repeats_its_run(ui: TestClient) -> None:
+    form = _post(ui, "/study/parse-text", {"yaml_content": _STUDY + "expense_ratio: 0.0005\n"})
+    uuid = _post(ui, "/runs", form, 201)["uuid"]
+    _completed(ui, uuid)
+    first = _package(ui, uuid)
+    manifest = json.loads(first["manifest.json"])
+    assert manifest["study_repeats_run"], manifest
+    assert manifest["files"]["outcomes.csv"]["rows"] == _get(ui, f"/runs/{uuid}")["units"]
+
+    form = _post(ui, "/study/parse-text", {"yaml_content": first["study.yaml"]})
+    again = _post(ui, "/runs", form, 201)
+    assert again["definition_hash"] == manifest["definition_hash"]
+    _completed(ui, again["uuid"])
+    second = _package(ui, again["uuid"])
+    for name in ("study.yaml", "summary.csv", "outcomes.csv"):
+        assert second[name] == first[name]
 
 
 def test_run_can_be_paused_resumed_and_is_listed_once(ui: TestClient) -> None:

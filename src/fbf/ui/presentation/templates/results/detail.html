@@ -388,6 +388,7 @@ function renderWealthChart(statistics) {
     wealthExportData = {
         chart: wealthChart,
         name: 'terminal-wealth',
+        details: selectedConfiguration.parameters,
         columns: ['statistic', 'final_wealth', 'currency'],
         rows: labels.map((label, index) => [label, values[index], currency]),
         runs: [{ run: RUN_ID, configuration: selectedConfiguration.configuration_index, label: null }],
@@ -439,6 +440,7 @@ function renderFailureChart(statistics) {
     failureExportData = {
         chart: failureChart,
         name: 'failure-months',
+        details: selectedConfiguration.parameters,
         columns: ['failure_month', 'cohorts'],
         rows: buckets.map(bucket => [bucket.month, bucket.count]),
         runs: [{ run: RUN_ID, configuration: selectedConfiguration.configuration_index, label: null }],
@@ -555,6 +557,7 @@ function renderTrajectoryChart() {
     trajectoryExportData = {
         chart: trajectoryChart,
         name: 'trajectories',
+        details: selectedConfiguration.parameters,
         columns: ['cohort', 'cohort_date', 'month', 'date', 'wealth', 'currency'],
         rows: trajectoryRows,
         runs: [{ run: RUN_ID, configuration: selectedConfiguration.configuration_index, label: null }],
@@ -690,6 +693,7 @@ function renderCohortHeatmap(gridData) {
     heatmapExportData = {
         chart: cohortHeatmap,
         name: 'cohort-heatmap',
+        details: Object.fromEntries(fixedNames.map(name => [name, fixedParameters[name]])),
         columns: ['cohort_date', 'horizon_years', 'success', 'failure_month', 'final_wealth', 'currency'].concat(fixedNames),
         rows: heatmapRows,
         runs: [{ run: RUN_ID, configuration: null, label: null }],

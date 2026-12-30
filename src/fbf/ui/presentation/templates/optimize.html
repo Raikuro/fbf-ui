@@ -1176,6 +1176,11 @@
         curveExportData = {
             chart: curveChart,
             name: 'swr-curve',
+            details: {
+                equity_allocation: result.equity_allocation,
+                horizon_years: result.horizon_years,
+                target_success_rate: result.target_success_rate
+            },
             columns: ['withdrawal_rate', 'cohorts', 'not_depleted', 'not_depleted_rate', 'preserved', 'preserved_rate'],
             rows: curveRows,
             runs: [{ run: result.run_id, configuration: null, label: null }]
@@ -1327,6 +1332,7 @@
         histogramExportData = {
             chart: histogramChart,
             name: 'terminal-wealth-histogram',
+            details: { withdrawal_rate: data.withdrawal_rate },
             columns: ['withdrawal_rate', 'bin', 'cohorts', 'share'],
             rows: bins.map(function (bin, index) {
                 return [

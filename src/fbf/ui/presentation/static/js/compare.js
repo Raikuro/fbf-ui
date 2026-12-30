@@ -684,6 +684,7 @@ function renderCurveChart(answer) {
     curveExportData = {
         chart: curveChart,
         name: 'success-curve',
+        details: answer.fixed,
         columns: curveColumns,
         rows: curveRows,
         runs: [{ run: selections[Number(CURVE_BASE.value)].run, configuration: null, label: null }],
@@ -948,6 +949,7 @@ async function loadTrajectories(month) {
         trajectoryExportData = {
             chart: trajectoryChart,
             name: 'start-month-trajectories',
+            details: { start_month: month },
             columns: ['configuration', 'start_month', 'month', 'date', 'wealth', 'currency'],
             rows: trajectoryRows,
             runs: trajectoryRuns,
