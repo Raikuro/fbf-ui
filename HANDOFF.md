@@ -3,13 +3,13 @@
 Where things stand now. The coordinator rewrites this file at the end of each block and
 always before stopping. It holds one current state, not a log: Git keeps earlier ones.
 
-- **Done last:** card 006. `/runs` is a live board of every run, also those of the CLI, with pause, resume, and cancel
-  (D014), and the page of a run has the same actions. The preview of `/study/edit` shows the memory and the batches.
+- **Done last:** card 004. No page announces a finished feature as future. `/study` redirects to `/study/edit`, which
+  loads a study from a file, a path of the server, or pasted YAML, and `/results` redirects to `/runs`.
 - **In progress:** nothing.
-- **Waiting for the owner:** a look at `/study/edit`, `/runs`, `/results`, and `/optimize` in real use, and approval of P13.
-- **Next step:** [004](improvements/004-stale-page-texts.md), the texts of the pages, or
-  [005](improvements/005-unused-chart-transformers.md), the unused charts. Follow the order of work of the
-  repositories in `../fbf-core/docs/ROADMAP.md`.
+- **Waiting for the owner:** a look at `/study/edit`, `/runs`, `/results/{id}`, and `/optimize` in real use, and approval
+  of P13.
+- **Next step:** [005](improvements/005-unused-chart-transformers.md), the unused charts. Follow the order of work of
+  the repositories in `../fbf-core/docs/ROADMAP.md`.
 
 ## Known test failures
 

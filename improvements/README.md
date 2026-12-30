@@ -12,7 +12,6 @@ reused. The next number is 010.
 
 | No. | Improvement | Status | Priority | Version |
 |---|---|---|---|---|
-| 004 | [Pages announce finished features as future](004-stale-page-texts.md) | done | medium | unassigned |
 | 005 | [Chart transformers that no page uses](005-unused-chart-transformers.md) | approved | low | unassigned |
 
 Pending phases P13 to P15 are described in
