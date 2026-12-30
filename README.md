@@ -2,32 +2,32 @@
 
 `fbf-ui` is the web-based user interface, application orchestration server, and interactive visualization engine for the **FIRE Backtesting Framework (FBF)**.
 
-It provides a graphical web interface to configure studies, validate parameters, run dry runs and simulations, optimize Safe Withdrawal Rates (SWR), browse persisted study databases, and explore interactive financial charts.
+It provides web pages to edit studies, run them, find safe withdrawal rates (SWR), and explore their results in charts. The service `fbf-api` runs and stores the studies.
 
 ---
 
 ## Ecosystem Architecture
 
-`fbf-ui` is a standalone repository within the FBF ecosystem, positioned alongside `fbf-core` and `fbf-cli`:
+`fbf-ui` is a standalone repository within the FBF ecosystem, next to `fbf-core`, `fbf-api`, and `fbf-cli`:
 
 ```text
 parent/
-├── fbf-core/    # Simulation engine & research library (stdlib only)
+├── fbf-core/    # Simulation engine & research library
+├── fbf-api/     # Service that runs and stores the studies
 ├── fbf-cli/     # Terminal command-line delivery mechanism
-└── fbf-ui/      # Web interface, orchestration & visualization
+└── fbf-ui/      # Web interface & visualization
 ```
 
-`fbf-ui` depends directly on `fbf-core`. It does **not** depend on `fbf-cli` or invoke CLI subprocesses.
+`fbf-ui` is a client of `fbf-api`, as `fbf-cli` is, and uses `fbf-core` only to read and write studies.
 
 ---
 
 ## Features
 
-- **FastAPI Orchestration Backend**: Typed REST API endpoints with health reporting and execution state tracking.
 - **Canonical Configuration Editing**: Seamless YAML loading, validation, and structured configuration DTO mapping via `fbf-core`.
 - **Charts**: Cohort × horizon heatmap, wealth distribution, failure timeline, and trajectories of stored results; SWR curve and terminal wealth histogram at `/optimize`. See the [catalog](docs/VISUALIZATION_CATALOG.md).
-- **Persistence Integration**: Runs are stored in a local SQLite database, `retirement_simulation.db`, that can be browsed at `/persistence`.
-- **Reproducibility Envelope**: Chart specifications record the engine and UI versions.
+- **Runs**: `/runs` lists those of the service, also the ones sent with the CLI. They continue if the UI stops.
+- **Reproducibility**: A run records the hash of its study and of its data, and the version of Core.
 
 ---
 
@@ -36,6 +36,7 @@ parent/
 ### 1. Prerequisites
 - Python ≥ 3.13
 - Sibling checkout of `fbf-core`
+- [`fbf-api`](https://github.com/Raikuro/fbf-api) running, to validate and run studies. Its README says how to start it.
 
 ### 2. Environment Installation
 
@@ -62,6 +63,9 @@ Rules for contributors and agents are in [AGENTS.md](AGENTS.md). The current sta
 [improvements/](improvements/README.md).
 
 ### 4. Running the Web Server
+
+The address of the service is in [`fbf-ui.toml`](fbf-ui.toml), or in the file that `FBF_UI_CONFIG` names.
+Restart the UI after changing it.
 
 ```bash
 # Run via console entry point

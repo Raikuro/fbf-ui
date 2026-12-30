@@ -125,6 +125,9 @@ function renderRun(run) {
     addMetadata('Created', formatDateTime(run.created_at));
     addMetadata('Started', formatDateTime(run.started_at));
     addMetadata('Finished', formatDateTime(run.finished_at));
+    addMetadata('Core Version', run.core_version);
+    addMetadata('Study Hash', run.definition_hash);
+    addMetadata('Data Hash', run.data_hash);
 
     const percentage = Math.max(0, Math.min(100, Number(run.progress_percentage) || 0));
     RUN_PROGRESS_TEXT.textContent = 'Progress: ' + formatProgress(run.progress_percentage)

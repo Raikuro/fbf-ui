@@ -341,6 +341,8 @@ def test_runs_page_links_to_detail_and_results(
     row_link.click()
     expect(page).to_have_url(f"{app_server.url}/runs/{RUN_ID}")
     expect(page.locator("#run-card")).to_be_visible()
+    expect(page.locator("#run-metadata")).to_contain_text("d" * 64)
+    expect(page.locator("#run-metadata")).to_contain_text("e" * 64)
     expect(page.locator("#results-link")).to_have_attribute("href", f"/results/{RUN_ID}")
     page.locator("#results-link").click()
     expect(page).to_have_url(f"{app_server.url}/results/{RUN_ID}")

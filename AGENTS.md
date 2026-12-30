@@ -1,7 +1,7 @@
 # AGENTS.md — fbf-ui Agent Guide
 
 This is the standalone `fbf-ui` repository.
-It contains the web application interface, application orchestration services, API routes, presentation layer, and interactive visualization engine for the FIRE Backtesting Framework.
+It contains the web pages of the FIRE Backtesting Framework, their API routes, and their charts. It is a client of the service `fbf-api`, which runs and stores the studies.
 
 ---
 
@@ -19,11 +19,11 @@ It contains the web application interface, application orchestration services, A
 
 ## Absolute Rules
 
-1. **Never import `fbf.cli` or invoke CLI subprocesses.** `fbf-ui` is a parallel peer delivery component to `fbf-cli`. It interacts exclusively with `fbf-core`.
-2. **Never import Core Tier 3 internals.** UI production code may only import Core via Tier 1 facade (`fbf.core`) or documented Tier 2 modules (`fbf.core.study`, `fbf.core.execution`, `fbf.core.optimization`, `fbf.core.persistence`, `fbf.core.domain`).
+1. **Never import `fbf.cli` or invoke CLI subprocesses.** `fbf-ui` is a parallel peer delivery component to `fbf-cli`. Never import `fbf.api` either: talk to the service over HTTP.
+2. **Never import Core Tier 3 internals.** UI production code may only import Core via Tier 1 facade (`fbf.core`) or documented Tier 2 modules (`fbf.core.study`, `fbf.core.domain`), and only to read, edit, and write studies.
 3. **Never duplicate financial or simulation logic.** All financial arithmetic, SWR solving, portfolio calculations, and policy execution belong strictly in `fbf-core`.
-4. **Presentation/API code must never execute raw SQL.** Direct SQL execution in presentation or web router code is forbidden. Database interactions MUST pass through `fbf.core.persistence` repository interfaces.
-5. **fbf-core Modification Gate:** The agent must **immediately stop and request explicit user authorization** if completing a UI task requires modifying any code, API, dependency, or configuration in `fbf-core`. Never introduce a UI workaround to bypass a missing core capability.
+4. **Never run a study, open a database, or keep runs or results in the server.** They belong to `fbf-api` (ADR 002).
+5. **Modification Gate:** The agent must **immediately stop and request explicit user authorization** if completing a UI task requires modifying any code, API, dependency, or configuration in `fbf-core` or `fbf-api`. Never introduce a UI workaround to bypass a capability that they lack.
 6. **No machine-specific absolute paths** (`/tmp/`, `/home/`, `/Users/`, `C:\`) in `src/` or `tests/`.
 7. **Core must not import UI.** Never reference `fbf.ui` inside `fbf-core`.
 
@@ -45,6 +45,10 @@ log per file to `build/test-logs/` and retries failures once. Both scripts test
 this checkout's `src/`, even though the shared `.venv` has an editable install
 of the primary checkout. A bare `pytest` in a worktree would test the primary
 checkout instead.
+
+`tests/integration/test_real_service.py` starts `fbf-api` and an empty PostgreSQL in Docker, from the installed
+checkout `../fbf-api` or the one in `FBF_API_DIR`, and is skipped without it. The other tests use the fake service of
+`tests/support.py`.
 
 For interface changes, also check in the running application:
 

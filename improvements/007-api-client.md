@@ -1,9 +1,10 @@
 # 007 - Use fbf-api to Run Studies
 
-- **Status:** approved
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** high
 - **Created:** 2026-12-28
+- **Resolution:** commits of the branch `v0.1-api-client`
 - **Related:** improvement 006; fbf-api D006; fbf-core improvement 019
 
 ## Motivation
@@ -26,9 +27,9 @@ at a time, because they will be calculated on request.
 - The existing browser tests of the result page.
 
 ## Acceptance criteria
-- [ ] The UI server keeps no runs or results in memory
-- [ ] The UI does not open a database
-- [ ] ADR 002 says that the UI depends on `fbf-api`, not directly on Core
-- [ ] ADR 003 and ADR 005 no longer include a local SQLite database
-- [ ] ADR 006 gives data the identity that fbf-core improvement 014 defines
-- [ ] D011 no longer keeps results in the memory of the server
+- [x] The UI server keeps no runs or results in memory
+- [x] The UI does not open a database
+- [x] ADR 002 says that the UI depends on `fbf-api`, not directly on Core
+- [x] ADR 003 and ADR 005 no longer include a local SQLite database
+- [x] ADR 006 gives data the identity that fbf-core improvement 014 defines
+- [x] D011 no longer keeps results in the memory of the server

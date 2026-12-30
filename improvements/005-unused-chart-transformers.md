@@ -9,9 +9,9 @@
 ## Motivation
 
 The API uses only `build_swr_comparison_chart` and `build_terminal_wealth_histogram` of
-`ResultVisualizationTransformer`. The charts at `/results/{result_id}` are built again in
+`ResultVisualizationTransformer`. The charts at `/results/{run_id}` are built again in
 JavaScript in `results/detail.html`, so the wealth distribution, failure timeline,
-trajectory, heatmap, summary card, and single-series SWR curve builders run only in tests.
+heatmap, summary card, and single-series SWR curve builders run only in tests.
 Those tests do not protect what the user sees.
 
 ## Proposal

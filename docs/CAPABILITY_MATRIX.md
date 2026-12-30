@@ -6,25 +6,23 @@ Where each `fbf-cli` capability is available in the UI. Pending phases are descr
 | CLI command | UI page | API routes | Status |
 |---|---|---|---|
 | `fbf validate` | `/study/edit` | `/study/validate-form` | available |
-| `fbf run --dry-run` | `/study/edit` | `/study/preview` | available |
-| `fbf run` | `/study/edit` starts the job, `/run` follows it | `/run/execute`, `/run/execute-config`, `/run/status/{job_id}`, `/run/cancel/{job_id}` | available |
-| `fbf optimize` | `/optimize` | `/optimize`, `/optimize/{job_id}` with `/result`, `/distribution`, and `/cancel` | available |
-| `fbf list` | `/persistence`, `/persistence/experiments/{id}` | `/persistence/experiments`, `/persistence/plans/{id}/results` | available |
+| `fbf run` | `/study/edit` sends it, `/runs/{id}` follows it | `POST /runs`, `/runs/{id}` | available |
+| `fbf status` | `/runs/{id}` | `/runs/{id}` | available |
+| `fbf cancel` | `/runs/{id}` | `/runs/{id}/cancel` | available |
+| `fbf pause`, `fbf resume` | none | none | [improvement 006](../improvements/006-run-board.md) |
+| `fbf optimize`, `fbf highest-rates` | `/optimize` | `/optimize`, `/optimize/{id}/result`, `/optimize/{id}/distribution` | available, for one portfolio and one horizon |
+| `fbf list` | `/runs` | `/runs` | available |
+| `fbf results` | `/results/{id}`, one configuration at a time | `/runs/{id}/results` | available |
 | `fbf compare` | `/compare` (placeholder) | none | P13 |
 | `fbf export` | none | none | P14 |
-| `fbf config` | none | none | not planned: the CLI configuration file does not apply to the UI |
+| `fbf config` | none | none | not planned: each client has its own settings file |
 
 The UI also offers what the CLI does not:
 
 - loading a study from an upload, a server path, or pasted YAML at `/study`
   (`/study/upload`, `/study/parse-path`, `/study/parse-text`), and a form editor at
-  `/study/edit`, which exports the edited study as YAML (`/study/export`);
-- charts of a stored result at `/results/{result_id}` (`/persistence/results/{id}` with
-  `/summary`, `/statistics`, `/trajectory`, `/parameters`, and `/cohort-grid`).
+  `/study/edit`, with a preview (`/study/preview`), which exports the edited study as YAML (`/study/export`);
+- charts of one configuration of a run at `/results/{id}` (`/runs/{id}/configurations/{index}` with
+  `/statistics`, `/cohort-grid`, and `/trajectories/{cohort}`).
 
-## Execution and Storage
-
-| Workflow | Execution | Storage |
-|---|---|---|
-| Study run | background job, `iter_execute_study_plan` | SQLite file `retirement_simulation.db` in the directory where the server starts |
-| SWR optimization | background job, `optimize_study_swr` | memory only (D011) |
+Everything is run and stored by `fbf-api` ([ADR 002](DECISIONS.md#adr-002-ecosystem-dependency-strategy--independence)).

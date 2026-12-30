@@ -18,7 +18,7 @@ The owner decides which version each pending phase or
 Each phase is an independently reviewable delivery that must pass the quality gate.
 
 ### P13 — Multi-Strategy Comparator
-- Side-by-side strategy comparator for multiple persisted database experiments.
+- Side-by-side strategy comparator for several runs.
 
 ### P14 — Result Exporter & Reproducibility Package
 - Export study results and charts to CSV, JSON, and YAML packages with full reproducibility envelopes.

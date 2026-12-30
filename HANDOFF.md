@@ -3,17 +3,15 @@
 Where things stand now. The coordinator rewrites this file at the end of each block and
 always before stopping. It holds one current state, not a log: Git keeps earlier ones.
 
-- **Done last:** the study form keeps every setting of the YAML it loads, and refuses an edit
-  that it cannot apply (ADR 004). The 14 studies of Core give the same configuration and unit
-  count through the form as in Core. The last completed phase is P12, the charts at
-  `/optimize` (D011).
+- **Done last:** card 007. The UI is a client of `fbf-api`: it runs and stores nothing (ADR 002), and has no data
+  directory (ADR 006). `/runs` replaces `/run` and `/persistence`. A rate search is one study (D011), and the results
+  show one configuration at a time (D012).
 - **In progress:** nothing.
-- **Waiting for the owner:** a look at `/study/edit` and `/optimize` in real use, and approval of P13. Every open
-  card is approved.
-- **Next step:** [007](improvements/007-api-client.md) can start: `fbf-api` exists. A search is
-  a study with a grid of rates (`fbf-api` D006). Follow the order of work of the
-  repositories in `../fbf-core/docs/ROADMAP.md`. P13 and P14 wait until
-  [007](improvements/007-api-client.md) is done, so that they use the new API.
+- **Waiting for the owner:** a look at `/study/edit`, `/runs`, `/results`, and `/optimize` in real use, and approval of P13 and of card
+  [009](improvements/009-local-requests-only.md).
+- **Next step:** [006](improvements/006-run-board.md), the board of runs, over the page `/runs`. Follow the order of work of the
+  repositories in `../fbf-core/docs/ROADMAP.md`. [003](improvements/003-run-api-data-dir-errors.md) has lost its object: no route takes
+  a data directory.
 
 ## Known test failures
 
@@ -25,8 +23,5 @@ None.
 - The `.venv` uses Python 3.14. This repository has no CI workflow (D009).
 - The browser tests need Playwright with Chromium and internet access, because Chart.js
   loads from a CDN.
-- Datasets must be under the directory where the server starts. To use
-  `fbf-core/data/inputs/ern`, start it from the folder that contains `fbf-core`.
-- A default run at `/optimize` takes about 70 s.
-- `/study/edit` builds the whole plan on every validation: `ern_success_grid_2016.yaml`, with 6.6
-  million units, takes more than a minute.
+- The UI needs `fbf-api` with its supervisor and its database. A rate search at `/optimize` takes about 6 s with 16 workers.
+- The integration test needs Docker and takes about 15 s.

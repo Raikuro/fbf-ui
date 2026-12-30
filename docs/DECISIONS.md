@@ -17,13 +17,13 @@ of deleted decisions are not reused.
 |---|---|
 | D001 | [ADR 001: Web Framework & Presentation Architecture](#adr-001-web-framework--presentation-architecture) |
 | D002 | [ADR 002: Ecosystem Dependency Strategy & Independence](#adr-002-ecosystem-dependency-strategy--independence) |
-| D003 | [ADR 003: Explicit File & Storage Semantics & Path Security](#adr-003-explicit-file--storage-semantics--path-security) |
+| D003 | [ADR 003: Explicit File Semantics & Path Security](#adr-003-explicit-file-semantics--path-security) |
 | D004 | [ADR 004: Canonical Configuration Model & UI DTO Boundary](#adr-004-canonical-configuration-model--ui-dto-boundary) |
 | D005 | [ADR 005: Visualization Pipeline Architecture](#adr-005-visualization-pipeline-architecture) |
-| D006 | [ADR 006: Dataset Directory Contract](#adr-006-dataset-directory-contract) |
+| D006 | [ADR 006: The Service Owns the Data](#adr-006-the-service-owns-the-data) |
 | D009 | [D009. CI Trigger and Development Version](#d009-ci-trigger-and-development-version) |
-| D011 | [D011. Judge SWR and Capital Preservation with Core's Verdicts](#d011-judge-swr-and-capital-preservation-with-cores-verdicts) |
-| D012 | [D012. Show One Parameter Set at a Time in the Cohort Heatmap](#d012-show-one-parameter-set-at-a-time-in-the-cohort-heatmap) |
+| D011 | [D011. A Rate Search Is One Study with Both Criteria](#d011-a-rate-search-is-one-study-with-both-criteria) |
+| D012 | [D012. Show One Configuration at a Time](#d012-show-one-configuration-at-a-time) |
 
 ---
 
@@ -48,31 +48,33 @@ We select **FastAPI** + **Uvicorn** + **Pydantic v2** as the application backend
 
 ## ADR 002: Ecosystem Dependency Strategy & Independence
 
-### Context
-`fbf-ui` is part of the FBF ecosystem, which includes `fbf-core` (simulation engine) and `fbf-cli` (command line interface).
-
 ### Decision
-`fbf-ui` depends directly on `fbf-core[numba]` (Tier 1 facade & Tier 2 modules), without a version pin because the FBF packages are versioned and released together. `fbf-ui` maintains zero dependency on `fbf-cli` and never invokes CLI subprocesses. `fbf-cli` and `fbf-ui` are parallel peer delivery mechanisms over `fbf-core`.
+`fbf-ui` depends on the service `fbf-api` to validate, run, and store studies, and to read their results. It talks to it only over HTTP, with a client of the standard library (`ApiClient`). It has no local mode: without the service, the pages say how to start it.
+
+From `fbf-core` it uses only what reads, edits, and writes a study: `StudyConfiguration`, `StudyDefinition`, `count_configurations`, and `Money`. It runs nothing, plans nothing, and opens no database.
+
+It never imports `fbf-cli` or runs it. Both are clients of the same service, so each sees the runs of the other.
+
+The server keeps no state: every answer comes from requests to the service made at that moment. The address of the service is `api.url` in `fbf-ui.toml`, at the root of the repository, or in the file that `FBF_UI_CONFIG` names. An unknown setting or a file that cannot be used stops the start.
 
 ### Rationale
-Clean architecture requires clear dependency direction. Web UI and CLI are presentation/delivery mechanisms. Neither should depend on the other.
+Runs in the threads of the web server were lost when it restarted, finished results stayed in its memory, and its database was not the one of the CLI. One service gives one queue, one memory limit, and one place for the results.
+
+### Rejected Alternatives
+* *Calls from the browser to the service*: it accepts only local requests of its own address, and its JSON would become the contract of the pages.
+* *A cache of results in the server*: reading a configuration takes less than a second, and a cache would be state again.
 
 ---
 
-## ADR 003: Explicit File & Storage Semantics & Path Security
-
-### Context
-Users need to load YAML study configurations and open SQLite study databases, operating across local desktop and web environments.
+## ADR 003: Explicit File Semantics & Path Security
 
 ### Decision
-`fbf-ui` explicitly categorizes 5 storage modes:
-1. **Uploaded Configuration**: EPHEMERAL upload via HTTP multipart form (`POST /api/v1/study/upload`).
-2. **Server Filesystem Reference**: Direct server path access (`POST /api/v1/study/parse-path`) constrained by a workspace security boundary. Server path references MUST resolve within a designated workspace root directory (`StudyService.workspace_root`). Arbitrary machine paths and path traversal attempts (`../`) escaping the workspace root are rejected with HTTP 403 Forbidden. Operational dataset directories (`data_dir`) are server filesystem references and use the same workspace root. They must exist and be directories; missing/empty, non-existent, non-directory, and out-of-root values are rejected.
-3. **Browser Local FS Reference**: HTML5 File API access.
-4. **Persisted Configuration**: Inline configuration stored within SQLite experiment records.
-5. **SQLite Database**: A local file managed via `fbf.core.persistence`.
+A study reaches the UI in three ways, and none is stored in the server:
+1. **Upload** of a YAML file (`POST /api/v1/study/upload`) or pasted text (`/study/parse-text`).
+2. **Path in the server** (`POST /api/v1/study/parse-path`), which must resolve inside the workspace root (`StudyService.workspace_root`). Paths that leave it, also with `../`, are refused with HTTP 403.
+3. **File of the browser**, read with the HTML5 File API.
 
-Arbitrary local path assumptions are forbidden in web-only browser modes.
+The UI writes no file. Studies and results that last are in `fbf-api`.
 
 ---
 
@@ -97,16 +99,13 @@ Prevents duplicate financial configuration models while preventing presentation/
 Financial visualizations (cohort heatmaps, SWR curves, glidepath comparisons) require data transformation before rendering.
 
 ### Decision
-All financial calculations belong to `fbf-core`. `fbf-ui` provides a dedicated `visualization` transformation layer (`fbf.ui.visualization`) mapping `ResearchExecutionResult` or SQLite DB records to chart view models and JS chart specifications.
+All financial calculations belong to `fbf-core`, and the UI reads their results from `fbf-api`. `fbf.ui.visualization` turns them into chart view models and chart specifications. The UI may count, sort, group, and take percentiles of the outcomes that it received; it never judges success or calculates a rate.
 
 ```text
-fbf-core result / DB
+fbf-api answer
         │
         ▼
-UI Result Adapter
-        │
-        ▼
-Visualization View Models
+UI DTOs (run_service, optimization_service)
         │
         ▼
 Chart Specification (JSON)
@@ -119,20 +118,15 @@ Financial calculations MUST NOT be implemented inside JS chart code or presentat
 
 ---
 
-## ADR 006: Dataset Directory Contract
-
-### Context
-`fbf-core` resolves datasets only from a filesystem directory and has no dataset identity. Stored SQLite records may contain a legacy `dataset_identifier`, which does not identify resolvable data.
+## ADR 006: The Service Owns the Data
 
 ### Decision
-1. `data_dir` is the only operational dataset input. It flows through validation, preview, plan construction, execution, and persistence for each job.
-2. `dataset_identifier` is nullable legacy display metadata. Existing non-null values remain visible; new records display “Not recorded”.
-3. Study YAML describes the study, not its data location. Legacy `dataset:` blocks are accepted but ignored; generated YAML omits them.
-4. Dataset directories are constrained to `StudyService.workspace_root`, the existing server-path boundary. No separate dataset-root configuration is introduced.
-5. Concurrent execution jobs retain their own `data_dir`; it is passed per job rather than stored as mutable service state.
+1. The datasets are in the data directory of `fbf-api`. The UI has no data directory and no field for one.
+2. The identity of the data of a run is its `data_hash`, and that of its study, `definition_hash`, as D001 of `fbf-core` defines them. The page of the run shows both, and the chart of `/optimize` carries them.
+3. A study YAML describes the study, not its data. A `dataset:` block is accepted and ignored.
 
 ### Consequences
-The deployment must place permitted datasets under the workspace root or configure the service workspace accordingly. Historical records remain browsable without reintroducing identifier-based resolution.
+The UI cannot run a study with data that the service does not have.
 
 ---
 
@@ -149,56 +143,47 @@ both by hand before a release and after a risky dependency or packaging change.
 
 ---
 
-## D011. Judge SWR and Capital Preservation with Core's Verdicts
+## D011. A Rate Search Is One Study with Both Criteria
 
-**Context:** `/optimize` needs success rates per withdrawal rate and a maximum safe
-rate. Core's `optimize_study_swr` needs an evaluator supplied by the caller.
+**Decision:** `/optimize` sends one study with a fixed real withdrawal, one allocation, one horizon, the 101
+rates from 0 to 10 % in steps of 0.001, and `final_value_target` 0 and 1: not depleted, and capital preserved.
+Core judges both. The curve comes from the results of the run, and the highest rate for a target from
+`/highest-rates` (D048 of `fbf-core`, D006 of `fbf-api`). The target is a parameter of the result, so changing it
+needs no new run.
 
-**Decision:** The UI evaluator counts only Core's `statistics.success`. Capital
-preservation is a second run with `final_value_target` set to 1; Core judges
-whether final real wealth is at least initial wealth. Core's solver searches
-only between the highest curve rate that reaches the target and the next one, so
-the maximum never contradicts the curve. Support `FixedRealWithdrawalPolicy`, one
-allocation, one horizon, and at most 31 rates. Evaluations run in one background worker and
-are shared between the curve and solver. Results stay in memory, keeping the
-last 20 jobs until the server restarts.
+**Why:** A search is a run like any other: it survives a restart, and the CLI sees it. With 8 to 16 workers it takes about 6 seconds.
 
-**Alternatives rejected:** Comparing final wealth with initial wealth in the UI
-duplicates financial logic. `ConstantWithdrawalPolicy` withdraws a share of the
-current balance; in the ERN data, 100% equity and 30 years, it never depleted
-even at 6%, so its curve would mislead. SQLite storage was rejected because Core
-has no schema for curves. Adding preservation to stored results was rejected
-because aggregation belongs in Core.
+**Alternatives rejected:** Comparing final wealth with initial wealth in the UI duplicates financial logic.
+`ConstantWithdrawalPolicy` withdraws a share of the current balance; in the ERN data, 100 % equity and 30 years,
+it never depleted even at 6 %, so its curve would mislead. A range and a step chosen by the user, because the
+standard grid covers every useful rate and gives comparable runs.
 
-**Consequences and limits:** A default run takes about a minute. Cancellation
-waits for the evaluation in progress, about 2 seconds. The maximum rate is
-accurate to the requested precision, 0.1 percentage points by default.
+**Consequences and limits:** The highest rate is a multiple of 0.1 percentage points. A run that is not such a study answers 409
+`NOT_A_RATE_SEARCH`, and its page of results shows it.
 
-**Tests:** `tests/integration/test_p12_ern_swr.py` (ERN figures: at 4%, 2060 of
-2099 cohorts not depleted and 1778 preserved),
-`tests/unit/test_optimization_service.py`, `tests/unit/test_optimize_api.py`,
-`tests/browser/test_p12_playwright.py`.
+**Tests:** `tests/integration/test_real_service.py` (ERN figures: at 4 %, 2060 of 2099 cohorts not depleted and
+1778 preserved), `tests/unit/test_optimize_api.py`, `tests/browser/test_optimize_playwright.py`.
 
 ---
 
-## D012. Show One Parameter Set at a Time in the Cohort Heatmap
+## D012. Show One Configuration at a Time
 
-**Decision:** The heatmap in `/results/{result_id}` shows one pair of equity allocation
-and withdrawal rate. Each cell is one simulation: a start cohort and a horizon.
-`/parameters` lists the available pairs, and `/cohort-grid` requires both values. Core
-selects the pair in SQL before it reads results. The chart is drawn on a canvas with
-`chartjs-chart-matrix`.
+**Decision:** `/results/{run_id}` shows one configuration: its summary, its charts, and its trajectories. The heatmap
+adds the configurations that differ from it only in the horizon. Each cell is one simulation: a start cohort and a
+horizon. A cohort without data for a horizon has no cell. The chart is drawn on a canvas with `chartjs-chart-matrix`.
 
-**Why:** Success depends strongly on both parameters, so an average over them would
-mislead. Selecting in SQL avoids reading every unit of a large grid.
+The trajectories are those of three real cohorts, with the lowest, the median, and the highest final wealth, and of
+one more that the user chooses. Among cohorts with the same final wealth, the lowest is the one that failed first.
 
-**Alternatives rejected:** A success-rate bar chart, because it loses the horizon. An HTML
-table, because thousands of DOM cells are slow. Downsampling, because the exact start
-months that fail are the point of the chart. Selecting by `params_hash`, because the hash
-includes the horizon.
+**Why:** Success depends strongly on the parameters, so an average over them would mislead. The service calculates
+the months when somebody asks: those of the 2,099 cohorts of one configuration are 132 MB and 22 seconds, and those of one
+cohort, a fraction of a second.
+
+**Alternatives rejected:** Percentiles by month over all the cohorts, because of that cost; and their lines are no cohort that
+existed. A success-rate bar chart, because it loses the horizon. An HTML table, because thousands of DOM cells are
+slow. Downsampling, because the exact start months that fail are the point of the chart.
 
 **Consequences and limits:** The page needs internet access: Chart.js and the matrix plugin
 load from a CDN with pinned versions.
 
-**Tests:** `tests/unit/test_p11_persistence_service.py`,
-`tests/unit/test_p11_persistence_api.py`.
+**Tests:** `tests/unit/test_runs_api.py`, `tests/browser/test_results_playwright.py`.
