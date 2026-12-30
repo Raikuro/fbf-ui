@@ -25,7 +25,7 @@ parent/
 ## Features
 
 - **Canonical Configuration Editing**: Seamless YAML loading, validation, and structured configuration DTO mapping via `fbf-core`.
-- **Charts**: Cohort × horizon heatmap, wealth distribution, failure timeline, and trajectories of stored results; SWR curve and terminal wealth histogram at `/optimize`. See the [catalog](docs/VISUALIZATION_CATALOG.md).
+- **Charts**: Cohort × horizon heatmap, wealth distribution, failure timeline, and trajectories of stored results; SWR curve and terminal wealth histogram at `/optimize`; configurations of one run or of several side by side at `/compare`. See the [catalog](docs/VISUALIZATION_CATALOG.md).
 - **Runs**: `/runs` lists those of the service, also the ones sent with the CLI. They continue if the UI stops.
 - **Reproducibility**: A run records the hash of its study and of its data, and the version of Core.
 

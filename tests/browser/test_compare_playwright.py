@@ -499,8 +499,9 @@ def test_preselected_run_and_more_pages(
     expect(page.locator("#compare-add")).to_be_enabled()
     expect(page.locator("#compare-run-select")).to_have_value(RUN_B)
     page.locator("#compare-config-select").select_option("1")
-    page.locator("#compare-load-more").click()
+    page.locator("#compare-load-more").press("Enter")
     expect(page.locator("#compare-load-more")).to_be_hidden()
+    expect(page.locator("#compare-run-select")).to_be_focused()
     expect(page.locator("#compare-run-select")).to_have_value(RUN_B)
     expect(page.locator("#compare-config-select")).to_have_value("1")
     expect(page.locator("#compare-add")).to_be_enabled()
@@ -606,3 +607,151 @@ def test_links_from_the_runs_and_from_the_results(
     page.locator("#p11-param-select").select_option("2")
     expect(link).to_have_attribute("href", f"/compare?c={RUN_A}%3A2")
     expect(page.locator("#p11-summary")).to_be_visible()
+
+
+def test_a_start_month_that_a_third_configuration_lacks(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    # The only month that differs between the first two is not in the third.
+    key = ("GET", f"/runs/{RUN_A}/outcomes", (("configuration_index", "5"), ("limit", "10000")))
+    late = {"complete": True, "outcomes": _outcomes(5)[2:], "next": None}
+    fake_service.query_answers[key] = [(200, late)]
+    page.goto(_url(app_server, (RUN_A, 0), (RUN_A, 1), (RUN_A, 5)))
+    _wait_complete(page)
+    expect(page.locator("#start-months-detail")).to_have_text("1966: Feb")
+    expect(page.locator("#trajectory-month-select")).to_have_value("1966-03")
+    assert len(_datasets(page, "trajectory-chart")) == 3
+
+
+def test_pairs_without_a_month_common_to_all(page: Page, app_server: SimpleNamespace) -> None:
+    pairs = [
+        {"failing": 0, "surviving": 1, "common": 5, "start_months": ["1966-02"]},
+        {"failing": 1, "surviving": 0, "common": 5, "start_months": []},
+    ]
+    page.route(
+        "**/api/v1/compare/start-months?*",
+        lambda route: route.fulfill(json={"start_months": [], "pairs": pairs, "warnings": []}),
+    )
+    page.goto(_url(app_server, (RUN_A, 0), (RUN_A, 1)))
+    expect(page.locator("#start-months-table-wrap button")).to_have_text("1 of 5")
+    expect(page.locator("#trajectory-card")).to_be_hidden()
+    expect(page.locator("#curve-details")).to_be_visible()
+    expect(page.locator("#compare-add")).to_be_disabled()
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_nothing_can_be_added_before_the_runs_arrive(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService, fails: bool
+) -> None:
+    held: list[Route] = []
+    page.route("**/api/v1/runs?*", lambda route: held.append(route))
+    page.goto(f"{app_server.url}/compare")
+    expect(page.locator("#compare-empty")).to_be_visible()
+    expect(page.locator("#compare-add")).to_be_disabled()
+    if fails:
+        held[0].fulfill(status=503, json={"detail": "No answer."})
+        expect(page.locator("#compare-picker-error")).to_have_text("No answer.")
+        expect(page.locator("#compare-add")).to_be_disabled()
+    else:
+        held[0].continue_()
+        expect(page.locator("#compare-add")).to_be_enabled()
+
+
+def test_the_error_of_one_configuration_is_shown(page: Page, app_server: SimpleNamespace) -> None:
+    page.goto(_url(app_server, (RUN_A, 99)))
+    expect(page.locator("#figures-error")).to_have_text("Configuration 99 not found.")
+    expect(page.locator("#compare-add")).to_be_enabled()
+    page.locator(".compare-remove").click()
+    expect(page.locator("#figures-error")).to_be_hidden()
+
+
+def test_a_repeated_configuration_of_the_address_counts_once(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    page.goto(_url(app_server, (RUN_A, 0), (RUN_A, 0), (RUN_A, 1)))
+    _wait_complete(page)
+    expect(page.locator(".compare-remove")).to_have_count(2)
+
+
+def test_the_curve_is_based_on_the_chosen_configuration(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    page.goto(_url(app_server, (RUN_A, 0), (RUN_B, 1)))
+    _wait_complete(page)
+    with page.expect_response(f"**/api/v1/compare/curve?run={RUN_B}&index=1"):
+        page.locator("#curve-base-select").select_option("1")
+    expect(page.locator("#curve-details")).to_be_visible()
+    assert [item["label"] for item in _datasets(page, "curve-chart")] == [
+        "equity_allocation: 0.6",
+        "equity_allocation: 0.7",
+    ]
+
+
+def test_each_card_shows_that_it_loads_and_its_own_error(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    held: dict[str, Route] = {}
+
+    def hold(name: str, pattern: str) -> None:
+        page.route(pattern, lambda route: held.update({name: route}))
+
+    hold("figures", "**/api/v1/compare?*")
+    hold("curve", "**/api/v1/compare/curve?*")
+    hold("start-months", "**/api/v1/compare/start-months?*")
+    page.goto(_url(app_server, (RUN_A, 0), (RUN_A, 1)))
+    expect(page.locator("#compare-chosen-loading")).to_be_visible()
+    expect(page.locator("#compare-config-select")).to_be_enabled()
+    held["figures"].continue_()
+    expect(page.locator("#figures-card")).to_be_visible()
+    expect(page.locator("#compare-chosen-loading")).to_be_hidden()
+    for name in ("curve", "start-months"):
+        expect(page.locator(f"#{name}-loading")).to_be_visible()
+        held[name].fulfill(status=503, json={"detail": f"No {name}."})
+        expect(page.locator(f"#{name}-error")).to_have_text(f"No {name}.")
+        expect(page.locator(f"#{name}-loading")).to_be_hidden()
+    expect(page.locator("#figures-table-wrap")).to_be_visible()
+
+
+@pytest.mark.parametrize("card", ["curve", "start-months", "trajectory"])
+def test_a_late_answer_of_a_card_is_not_drawn(
+    page: Page, app_server: SimpleNamespace, card: str
+) -> None:
+    # Without an abort, only the generation numbers protect the page.
+    page.add_init_script("AbortController.prototype.abort = () => {}")
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    late = {
+        "curve": "**/api/v1/compare/curve?*x=equity_allocation*",
+        "start-months": "**/api/v1/compare/start-months?*1%3A5",
+        "trajectory": f"**/api/v1/runs/{RUN_A}/configurations/0/trajectories/0",
+    }[card]
+    held: list[Route] = []
+    page.route(late, lambda route: held.append(route))
+    selection = [(RUN_A, 0), (RUN_A, 1)] + ([(RUN_A, 5)] if card == "start-months" else [])
+    page.goto(_url(app_server, *selection))
+    if card == "curve":
+        _wait_complete(page)
+        page.locator("#curve-x-select").select_option("equity_allocation")
+        expect(page.locator("#curve-loading")).to_be_visible()
+        page.locator("#curve-base-select").select_option("1")
+    elif card == "start-months":
+        expect(page.locator("#start-months-loading")).to_be_visible()
+        expect(page.locator("#compare-config-select")).to_be_enabled()
+        page.locator(".compare-remove").nth(2).click()
+    else:
+        _wait_complete(page)
+        page.locator("#trajectory-month-select").select_option("1966-01")
+        expect(page.locator("#trajectory-loading")).to_be_visible()
+        page.locator("#trajectory-month-select").select_option("1966-03")
+    _wait_complete(page)
+    assert len(held) == 1
+    chart = "() => ['curve-chart', 'trajectory-chart'].map(id => Chart.getChart(id).id)"
+    table = page.locator("#start-months-table-wrap").inner_text()
+    before = page.evaluate(chart)
+    with page.expect_response(late):
+        held[0].continue_()
+    page.evaluate("() => new Promise(done => setTimeout(done, 150))")
+    assert page.evaluate(chart) == before
+    assert page.locator("#start-months-table-wrap").inner_text() == table
+    _wait_complete(page)
+    assert errors == []  # Chart.js refuses to draw twice on a canvas

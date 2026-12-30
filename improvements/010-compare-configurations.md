@@ -1,6 +1,6 @@
 # 010 - Compare Configurations and Runs (P13)
 
-- **Status:** approved
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** high
 - **Created:** 2026-12-30
@@ -54,9 +54,15 @@ Unit tests of the figures and the warnings, and browser tests with the fake serv
 
 ## Acceptance criteria
 
-- [ ] Two configurations of one run, and two of different runs, can be compared
-- [ ] The figures are the ones of `/results/{id}` and of `fbf compare`
-- [ ] Each difference between the runs has its warning
-- [ ] No request reads every simulation of a run
-- [ ] The loading, error, and empty states work, and the page can be used with the keyboard and on a small screen
-- [ ] `CAPABILITY_MATRIX.md` and `VISUALIZATION_CATALOG.md` are updated
+- [x] Two configurations of one run, and two of different runs, can be compared
+- [x] The figures are the ones of `/results/{id}` and of `fbf compare`
+- [x] Each difference between the runs has its warning
+- [x] No request reads every simulation of a run
+- [x] The loading, error, and empty states work, and the page can be used with the keyboard and on a small screen
+- [x] `CAPABILITY_MATRIX.md` and `VISUALIZATION_CATALOG.md` are updated
+
+## Resolution
+
+`/compare` has the table, the success curve, the start months that differ, and the trajectories (D015). The figures of two real
+runs of 69,560 simulations are those of `fbf compare`. The page also warns when the studies differ in a setting that is not a
+parameter, such as `expense_ratio`.

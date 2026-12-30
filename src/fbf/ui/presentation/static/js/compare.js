@@ -54,6 +54,7 @@ let runPagesNext = null;
 let compared = null;
 let currentPickerRun = null;
 let pickerGeneration = 0;
+let loadingMore = false;
 let generation = 0;
 let selectionController = null;
 let trajectoryController = null;
@@ -127,10 +128,12 @@ function readSelectionsFromUrl() {
     }
     ADDRESS_NOTICE.textContent = messages.join(' ');
     show(ADDRESS_NOTICE, messages.length > 0);
-    return values.slice(0, 6).filter(isValid).map(text => {
-        const [run, index] = text.split(':');
-        return { run: run.toLowerCase(), index: Number(index) };
+    const chosen = new Map();
+    values.slice(0, 6).filter(isValid).forEach(text => {
+        const [run, index] = text.toLowerCase().split(':');
+        chosen.set(run + ':' + Number(index), { run, index: Number(index) });
     });
+    return Array.from(chosen.values());
 }
 
 function pushSelectionUrl() {
@@ -183,14 +186,15 @@ function findChangingNames(configurations) {
 }
 
 function renderChosen() {
-    const focusedRemove = CHOSEN.contains(document.activeElement)
-        && document.activeElement instanceof HTMLButtonElement
-        ? Number(document.activeElement.dataset.position) : null;
+    // Drawing the list again would lose the focus of its links and buttons.
+    const focused = CHOSEN.contains(document.activeElement) ? document.activeElement : null;
+    const focusedItem = focused && focused.closest('li');
+    const focusedPosition = focusedItem ? Array.from(focusedItem.parentNode.children).indexOf(focusedItem) : 0;
     CHOSEN.replaceChildren();
     if (!selections.length) {
         show(EMPTY, true);
         updateAddState();
-        if (focusedRemove !== null) RUN_SELECT.focus();
+        if (focused) RUN_SELECT.focus();
         return;
     }
     show(EMPTY, selections.length < 2);
@@ -230,11 +234,8 @@ function renderChosen() {
     });
     CHOSEN.appendChild(list);
     updateAddState();
-    if (focusedRemove !== null) {
-        const removes = CHOSEN.querySelectorAll('.compare-remove');
-        const focused = removes[Math.min(focusedRemove, removes.length - 1)];
-        if (focused) focused.focus();
-        else RUN_SELECT.focus();
+    if (focused) {
+        list.children[Math.min(focusedPosition, selections.length - 1)].querySelector(focused.tagName).focus();
     }
 }
 
@@ -267,6 +268,7 @@ async function loadRunPages(firstLoad) {
         setLoadingOption(RUN_SELECT);
         RUN_SELECT.disabled = true;
     }
+    updateAddState();
     const url = '/api/v1/runs?state=completed'
         + (runPagesNext ? '&before=' + encodeURIComponent(runPagesNext) : '');
     const answer = await fetchUrl(url);
@@ -349,7 +351,7 @@ async function loadConfigurationsForRun(runId) {
             const option = document.createElement('option');
             option.value = String(config.configuration_index);
             option.textContent = names.length
-                ? names.map(name => name + ': ' + String((config.parameters || {})[name])).join(' | ')
+                ? names.map(name => name + ': ' + String(config.parameters[name] ?? '-')).join(' | ')
                 : parameterLabel(config);
             CONFIG_SELECT.appendChild(option);
         });
@@ -368,7 +370,7 @@ function updateAddState() {
     const duplicate = RUN_SELECT.value && CONFIG_SELECT.value
         && selections.some(item => item.run === RUN_SELECT.value && item.index === Number(CONFIG_SELECT.value));
     ADD_BUTTON.disabled = atLimit || !RUN_SELECT.value || !CONFIG_SELECT.value
-        || Boolean(duplicate) || CONFIG_SELECT.disabled;
+        || Boolean(duplicate) || RUN_SELECT.disabled || CONFIG_SELECT.disabled;
     show(PICKER_LIMIT, atLimit);
 }
 
@@ -383,7 +385,9 @@ RUN_SELECT.addEventListener('change', () => {
 });
 CONFIG_SELECT.addEventListener('change', updateAddState);
 LOAD_MORE.addEventListener('click', async () => {
-    LOAD_MORE.disabled = true;
+    if (loadingMore) return;
+    loadingMore = true;  // not disabled, which would lose the focus
+    const hadFocus = document.activeElement === LOAD_MORE;
     try { await loadRunPages(false); }
     catch (error) {
         PICKER_ERROR.textContent = error.message || 'Failed to load runs.';
@@ -391,7 +395,8 @@ LOAD_MORE.addEventListener('click', async () => {
         populateRunSelect(currentPickerRun);
         updateAddState();
     }
-    LOAD_MORE.disabled = false;
+    loadingMore = false;
+    if (hadFocus && runPagesNext == null) RUN_SELECT.focus();
 });
 
 function setCardError(element, message) {
@@ -438,11 +443,7 @@ async function renderSelectionState() {
         if (error.name === 'AbortError' || gen !== generation) return;
         show(CHOSEN_LOADING, false);
         renderChosen();
-        if (selections.length >= 2) {
-            show(FIGURES_CARD, true);
-            setCardError(FIGURES_ERROR, error.message || 'Failed to load figures.');
-            FIGURES_TABLE.replaceChildren();
-        }
+        setCardError(FIGURES_ERROR, error.message || 'Failed to load figures.');
     }
 }
 
@@ -523,12 +524,14 @@ async function requestCurve(gen, x, line) {
     curveController = new AbortController();
     const request = ++curveGeneration;
     clearCardError(CURVE_ERROR);
+    CURVE_FIXED.textContent = '';
+    show(CURVE_NO_NUMERIC, false);
     const position = Number(CURVE_BASE.value || 0);
     const base = selections[position] || selections[0];
     const params = new URLSearchParams();
     params.set('run', base.run);
     params.set('index', String(base.index));
-    if (x !== null && x !== undefined) params.set('x', x);
+    if (x) params.set('x', x);
     if (line !== null && line !== undefined) params.set('line', line);
     show(CURVE_LOADING, true);
     show(CURVE_CHART_WRAP, false);
@@ -663,8 +666,6 @@ function renderCurveChart(answer) {
 
 CURVE_BASE.addEventListener('change', () => {
     const gen = generation;
-    CURVE_X.value = '';
-    CURVE_LINE.value = '';
     requestCurve(gen, null, null);
 });
 CURVE_X.addEventListener('change', () => {
@@ -713,7 +714,7 @@ function renderStartMonths(answer) {
     START_TABLE.replaceChildren();
     START_DETAIL.replaceChildren();
     show(START_EMPTY, false);
-    if (!answer.start_months.length) {
+    if (answer.pairs.every(pair => !pair.common)) {
         START_EMPTY.textContent = 'They have no start month in common.';
         show(START_EMPTY, true);
         show(START_TABLE, false);
@@ -812,14 +813,14 @@ function formatMonthName(month) {
 
 function setupTrajectory(answer) {
     if (!answer.start_months.length) return;
+    const common = new Set(answer.start_months.map(item => item.month));
     let initial = answer.start_months[0].month;
+    // A month of a pair may be missing in a third configuration.
     for (const pair of answer.pairs) {
-        if (pair.start_months.length) {
-            const firstMonth = pair.start_months[0];
-            if (firstMonth) {
-                initial = firstMonth;
-                break;
-            }
+        const month = pair.start_months.find(item => common.has(item));
+        if (month) {
+            initial = month;
+            break;
         }
     }
     TRAJECTORY_MONTH.replaceChildren();

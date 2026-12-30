@@ -494,7 +494,7 @@ def test_warning_exclusions_and_initial_wealth_decimal_equivalence(
     base_config = {
         "name": "A", "horizon_years": 30, "cohort_start_date": "1960-01-01",
         "withdrawal_policy_values": [0.04],
-        "description": "ignored", "expense_ratio": "0.01",
+        "description": "ignored", "expense_ratio": "0.01", "debt_ltv_limit": "0.5",
     }
     service.answer("GET", f"/runs/{UUID}/definition", {
         "config": base_config,
@@ -503,7 +503,8 @@ def test_warning_exclusions_and_initial_wealth_decimal_equivalence(
     service.answer("GET", f"/runs/{OTHER_UUID}/definition", {
         "config": base_config | {"name": "B", "horizon_years": 60,
                                  "cohort_start_date": "1970-01-01",
-                                 "withdrawal_policy_values": [0.05]},
+                                 "withdrawal_policy_values": [0.05],
+                                 "debt_ltv_limit": "0.6"},
         "initial_wealth": {"amount": "1000000.00"},
     })
     response = client.get("/api/v1/compare", params=[("c", f"{UUID}:0"), ("c", f"{OTHER_UUID}:0")])

@@ -211,7 +211,15 @@ def _setting_key(value: Any) -> str:
 
 
 def _settings_differ(definitions: list[dict[str, Any]]) -> list[str]:
+    # The debt settings are parameters of each configuration, so the table already shows them.
     excluded = {
+        "debt_borrow_pct",
+        "debt_drawdown_threshold",
+        "debt_interest_rate",
+        "debt_interest_rate_is_real",
+        "debt_loan_draw_rate",
+        "debt_ltv_enforcement",
+        "debt_ltv_limit",
         "name",
         "description",
         "version",

@@ -15,9 +15,9 @@
     <div class="compare-picker">
         <div id="compare-picker-controls" class="swr-controls">
             <label for="compare-run-select">Run</label>
-            <select id="compare-run-select"><option disabled selected>Loading...</option></select>
+            <select id="compare-run-select" disabled><option value="" disabled selected>Loading...</option></select>
             <label for="compare-config-select">Configuration</label>
-            <select id="compare-config-select"><option disabled selected>Loading...</option></select>
+            <select id="compare-config-select" disabled><option value="" disabled selected>Loading...</option></select>
             <button type="button" id="compare-add" class="swr-button" disabled>Add</button>
         </div>
         <button type="button" id="compare-load-more" class="swr-button swr-button-secondary" style="display:none;">Load more runs</button>
@@ -30,10 +30,10 @@
 <div id="compare-warnings" class="notice-box" role="status" style="display:none;"></div>
 <div id="compare-chart-notice" class="notice-box" role="status" style="display:none;"></div>
 
+<div id="figures-error" class="error-box" role="alert" style="display:none;"></div>
+
 <div class="card" id="figures-card" style="display:none;">
     <h2 class="card-title">Figures</h2>
-    <div id="figures-loading" class="text-muted" style="display:none;">Loading figures...</div>
-    <div id="figures-error" class="error-box" role="alert" style="display:none;"></div>
     <div id="figures-table-wrap" class="data-table-wrap"></div>
 </div>
 
