@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from fbf.ui.orchestration.api_client import ApiClient, ServiceError
 
 CORE_ERRORS = (ValueError, TypeError, ArithmeticError, LookupError, yaml.YAMLError)
+DEFAULT_INITIAL_WEALTH = Decimal("1000000")
 
 _FORM_FIELDS = (
     "name",
@@ -367,7 +368,9 @@ class StudyService:
         return yaml.safe_dump(canonical, sort_keys=False, allow_unicode=True)
 
     def definition_text(
-        self, config_dto: StudyConfigDTO, initial_wealth: Decimal = Decimal("1000000")
+        self,
+        config_dto: StudyConfigDTO,
+        initial_wealth: Decimal = DEFAULT_INITIAL_WEALTH,
     ) -> str:
         """Build the canonical definition text that fbf-api expects."""
         canonical = self.config_dto_to_canonical_dict(config_dto)
@@ -407,7 +410,7 @@ class StudyService:
         """Estimate the study and return detailed preview information."""
         canonical = self.config_dto_to_canonical_dict(config_dto)
         config = StudyConfiguration.from_yaml(canonical)
-        text = self._definition_text_from_config(config, Decimal("1000000"))
+        text = self._definition_text_from_config(config, DEFAULT_INITIAL_WEALTH)
         estimate = client.estimate(text)
 
         parameter_axes = [
@@ -449,6 +452,6 @@ class StudyService:
             worker_bytes=estimate["batch_bytes"],
             memory_bytes=min(estimate["workers"], estimate["batches"]) * estimate["batch_bytes"],
             parameter_axes=parameter_axes,
-            initial_wealth=str(Decimal("1000000.00")),
+            initial_wealth=f"{DEFAULT_INITIAL_WEALTH:.2f}",
             other_settings=_settings_not_in_form(canonical),
         )

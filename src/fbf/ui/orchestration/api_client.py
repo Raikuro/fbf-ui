@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from decimal import Decimal
 from http.client import HTTPException
 from socket import gaierror
@@ -234,14 +235,14 @@ class ApiClient:
             dict[str, Any], self._request("GET", f"/runs/{uuid}/definition")
         )
 
-    def outcomes(
-        self, uuid: UUID | str, configuration_index: int
-    ) -> list[OutcomeAnswer]:
+    def outcome_pages(
+        self, uuid: UUID | str, configuration_index: int | None = None
+    ) -> Iterator[list[OutcomeAnswer]]:
         query: dict[str, str | int] = {
-            "configuration_index": configuration_index,
             "limit": 10_000,
         }
-        outcomes: list[OutcomeAnswer] = []
+        if configuration_index is not None:
+            query["configuration_index"] = configuration_index
         while True:
             page = cast(
                 OutcomePageAnswer,
@@ -253,10 +254,19 @@ class ApiClient:
                 raise ServiceError(
                     409, "RESULT_NOT_READY", f"Run {uuid} is not completed."
                 )
-            outcomes.extend(page["outcomes"])
+            yield page["outcomes"]
             if page["next"] is None:
-                return outcomes
+                return
             query["after"] = page["next"]
+
+    def outcomes(
+        self, uuid: UUID | str, configuration_index: int
+    ) -> list[OutcomeAnswer]:
+        return [
+            outcome
+            for page in self.outcome_pages(uuid, configuration_index)
+            for outcome in page
+        ]
 
     def trajectory(
         self, uuid: UUID | str, configuration_index: int, cohort_index: int

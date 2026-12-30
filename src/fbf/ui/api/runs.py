@@ -5,9 +5,11 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, status
+from fastapi.responses import StreamingResponse
 
 from fbf.ui.api.dependencies import Client
 from fbf.ui.orchestration import run_service
+from fbf.ui.orchestration.export_service import open_package
 from fbf.ui.orchestration.run_service import (
     CohortGridDTO,
     ResultsDTO,
@@ -44,6 +46,16 @@ def list_runs(
 def get_run(uuid: UUID, client: Client) -> RunDTO:
     """Return one run."""
     return run_service.get_run(client, uuid)
+
+
+@router.get("/{uuid}/package")
+def export_run_package(uuid: UUID, client: Client) -> StreamingResponse:
+    """Download the reproducible package of a completed run."""
+    return StreamingResponse(
+        open_package(client, uuid),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="run-{uuid}.zip"'},
+    )
 
 
 @router.post("/{uuid}/cancel", response_model=RunDTO)
