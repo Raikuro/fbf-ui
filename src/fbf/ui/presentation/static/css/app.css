@@ -222,6 +222,10 @@ footer {
 }
 
 .swr-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
     margin-top: 1rem;
 }
 
@@ -253,6 +257,7 @@ footer {
     border-radius: 0.5rem;
     background-color: var(--danger-bg);
     overflow-wrap: anywhere;
+    white-space: pre-line;
 }
 
 .swr-alert p + p {
@@ -277,6 +282,11 @@ footer {
     height: 100%;
     background-color: var(--accent-blue);
     transition: width 0.2s ease;
+}
+
+#swr-progress .link-button {
+    display: inline-block;
+    margin-left: 0.75rem;
 }
 
 .swr-empty {
@@ -382,8 +392,9 @@ footer {
 
 .swr-table-wrap {
     max-width: 100%;
+    max-height: 24rem;
     margin-top: 0.75rem;
-    overflow-x: auto;
+    overflow: auto;
 }
 
 .swr-table {
@@ -535,6 +546,7 @@ footer {
     padding: 0.75rem;
     border-radius: 0.375rem;
     overflow-wrap: anywhere;
+    white-space: pre-line;
 }
 
 .error-box {

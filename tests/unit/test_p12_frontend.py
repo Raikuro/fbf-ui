@@ -8,14 +8,10 @@ from html.parser import HTMLParser
 from fastapi.testclient import TestClient
 
 _EXPECTED_FIELDS: tuple[tuple[str, str, str | None, str], ...] = (
-    ("data-dir", "data_dir", None, "Dataset directory"),
     ("equity-allocation", "equity_allocation", "100", "Equity allocation (%)"),
     ("horizon-years", "horizon_years", "30", "Horizon (years)"),
     ("initial-wealth", "initial_wealth", "1000000", "Initial wealth (EUR)"),
     ("target-success-rate", "target_success_rate", "95", "Target success rate (%)"),
-    ("rate-min", "rate_min", "3", "Minimum rate (%)"),
-    ("rate-max", "rate_max", "6", "Maximum rate (%)"),
-    ("rate-step", "rate_step", "0.25", "Step rate (%)"),
 )
 
 
@@ -98,10 +94,18 @@ def test_form_fields_have_labels_and_defaults(client: TestClient) -> None:
             assert attributes.get("value") == default
 
 
-def test_form_states_fixed_real_policy_and_duration(client: TestClient) -> None:
+def test_form_states_fixed_real_policy_and_range(client: TestClient) -> None:
     response = client.get("/optimize")
     assert "FixedRealWithdrawalPolicy" in response.text
-    assert "about a minute" in response.text
+    assert "0% to 10%" in response.text
+    assert "0.1 percentage points" in response.text
+    assert (
+        '<button type="button" id="swr-update-target" '
+        'class="swr-button swr-button-secondary" hidden>Update target</button>'
+    ) in response.text
+    assert (
+        '<a id="swr-run-link" class="link-button" href="#" hidden>View run</a>'
+    ) in response.text
 
 
 def test_accessibility_and_chart_markup(client: TestClient) -> None:
