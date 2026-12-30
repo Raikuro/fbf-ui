@@ -333,7 +333,7 @@ function renderWealthChart(statistics) {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false,
             plugins: {
                 legend: { display: false },
                 tooltip: {
@@ -389,7 +389,7 @@ function renderFailureChart(statistics) {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
                 y: {
@@ -470,7 +470,7 @@ function renderTrajectoryChart() {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
             plugins: {
                 legend: {
@@ -549,23 +549,24 @@ function renderCohortHeatmap(gridData) {
                     const value = ctx.dataset.data[ctx.dataIndex].v;
                     return value === 1 ? '#22c55e' : '#ef4444';
                 },
-                borderWidth: 1,
+                // With many cohorts a cell is narrower than a pixel: it needs no border or gap.
+                borderWidth: cohorts.length > 100 ? 0 : 1,
                 width: function(ctx) {
                     const area = ctx.chart.chartArea;
                     if (!area) return 10;
-                    return (area.right - area.left) / cohorts.length - 2;
+                    const width = (area.right - area.left) / cohorts.length;
+                    return width > 6 ? width - 2 : width;
                 },
                 height: function(ctx) {
                     const area = ctx.chart.chartArea;
                     if (!area) return 10;
-                    return (area.bottom - area.top) / horizons.length - 2;
+                    return Math.max(1, (area.bottom - area.top) / horizons.length - 2);
                 },
             }],
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
-            aspectRatio: cohorts.length > 50 ? 3 : cohorts.length > 20 ? 2 : 1.5,
+            maintainAspectRatio: false,
             plugins: {
                 legend: { display: false },
                 tooltip: {
@@ -589,6 +590,7 @@ function renderCohortHeatmap(gridData) {
             scales: {
                 x: {
                     type: 'category',
+                    offset: true,
                     labels: cohorts,
                     ticks: {
                         color: '#94a3b8',
@@ -605,6 +607,7 @@ function renderCohortHeatmap(gridData) {
                 },
                 y: {
                     type: 'category',
+                    offset: true,
                     labels: horizons.map(horizon => horizon + 'y'),
                     ticks: { color: '#94a3b8' },
                     grid: { color: 'rgba(255,255,255,0.05)' },
@@ -625,7 +628,7 @@ function renderCohortHeatmap(gridData) {
     totalSpan.className = 'p11-stat';
     totalSpan.textContent = String(gridData.total_units) + ' total';
     summary.replaceChildren(successSpan, failureSpan, totalSpan);
-    show(P11_SUMMARY, true);
+    P11_SUMMARY.style.display = 'flex';
 }
 
 async function loadGrid(gen, configurationIndex, signal) {
@@ -943,15 +946,13 @@ initialize();
 .p11-heatmap-container {
     position: relative;
     width: 100%;
-    overflow-x: auto;
-}
-.p11-heatmap-container canvas {
-    min-height: 300px;
+    height: 340px;
 }
 .p11-summary {
     margin-top: 1rem;
     display: flex;
-    gap: 1.5rem;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
 }
 .p11-stat {
     font-size: 0.85rem;
