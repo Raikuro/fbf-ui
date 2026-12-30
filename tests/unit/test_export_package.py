@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import io
 import json
+import socket
+import threading
 import tracemalloc
 import zipfile
 from collections.abc import Iterator
@@ -14,6 +17,7 @@ from typing import Any, cast
 from uuid import UUID as UUIDType
 
 import pytest
+import uvicorn
 import yaml
 from fastapi.testclient import TestClient
 from fbf.core import StudyConfiguration, StudyDefinition
@@ -21,6 +25,7 @@ from fbf.core.domain import Currency, Money
 from support import UUID, FakeService, run_answer
 
 from fbf.ui import __version__ as ui_version
+from fbf.ui.main import create_app
 from fbf.ui.orchestration.api_client import (
     ApiClient,
     OutcomeAnswer,
@@ -30,6 +35,7 @@ from fbf.ui.orchestration.api_client import (
 from fbf.ui.orchestration.export_service import open_package
 from fbf.ui.orchestration.study_service import DEFAULT_INITIAL_WEALTH
 from fbf.ui.orchestration.study_yaml import study_yaml
+from fbf.ui.settings import Settings
 
 _STUDY_YAMLS = (
     """\
@@ -474,7 +480,8 @@ def test_different_initial_capital_includes_definition_json() -> None:
     assert manifest["study_repeats_run"] is False
     assert manifest["study_note"] == (
         "The initial capital of this run is 2500000 EUR, "
-        "and the UI and the CLI run a study with 1000000 EUR."
+        "and the UI runs a study with 1000000 EUR. To repeat the run: "
+        "fbf run --initial-capital 2500000 study.yaml"
     )
     assert archive.read("definition.json") == serialized
     assert manifest["files"]["definition.json"]["sha256"] == hashlib.sha256(serialized).hexdigest()
@@ -641,3 +648,32 @@ def test_page_errors_and_wrong_outcome_counts_never_finish_zip(
 
     with pytest.raises(zipfile.BadZipFile):
         zipfile.ZipFile(io.BytesIO(b"".join(partial)))
+
+
+def test_browser_sees_that_a_download_was_cut(service: FakeService) -> None:
+    """Over a real server, because the test client raises the error of the application."""
+    definition = _definition(_STUDY_YAMLS[0])
+    service.answer("GET", f"/runs/{UUID}", run_answer(state="completed"))
+    results = {"complete": True, "configurations": [_configuration(0, {"a": "1"}, 2)]}
+    service.answer("GET", f"/runs/{UUID}/results", results)
+    service.answer("GET", f"/runs/{UUID}/definition", definition)
+    page = {"complete": True, "outcomes": [_outcome(0, 0)], "next": "0,0"}
+    service.answer("GET", f"/runs/{UUID}/outcomes", page)
+    service.refuse("GET", f"/runs/{UUID}/outcomes", 503, "The database does not answer.")
+    server = uvicorn.Server(
+        uvicorn.Config(create_app(Settings(service.url)), port=0, log_level="critical")
+    )
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        connection = http.client.HTTPConnection("127.0.0.1", listener.getsockname()[1], timeout=30)
+        try:
+            connection.request("GET", f"/api/v1/runs/{UUID}/package")
+            response = connection.getresponse()
+            assert response.status == 200
+            with pytest.raises(http.client.IncompleteRead):
+                response.read()
+        finally:
+            connection.close()
+            server.should_exit = True
+            thread.join(timeout=10)

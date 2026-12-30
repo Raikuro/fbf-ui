@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from fbf.ui import __version__
 from fbf.ui.api import api_v1_router
-from fbf.ui.api.local_only import refuse_foreign_requests
+from fbf.ui.api.local_only import LocalOnlyMiddleware
 from fbf.ui.errors import RequestError
 from fbf.ui.orchestration.api_client import ApiClient
 from fbf.ui.presentation import presentation_router
@@ -32,7 +32,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=__version__,
     )
     app.state.api = ApiClient(resolved.api_url)
-    app.middleware("http")(refuse_foreign_requests)
+    app.add_middleware(LocalOnlyMiddleware)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(

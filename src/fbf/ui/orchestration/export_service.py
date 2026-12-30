@@ -178,7 +178,8 @@ def _study_texts(
         ):
             note = (
                 f"The initial capital of this run is {capital['amount']} {capital['currency']}, "
-                f"and the UI and the CLI run a study with {DEFAULT_INITIAL_WEALTH} EUR."
+                f"and the UI runs a study with {DEFAULT_INITIAL_WEALTH} EUR. To repeat the run: "
+                f"fbf run --initial-capital {capital['amount']} study.yaml"
             )
         else:
             note = "study.yaml cannot express every setting of this study."
