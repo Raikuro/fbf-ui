@@ -20,5 +20,5 @@ The owner uses each page with a real study. Each problem becomes a card, or is f
 
 ## Acceptance criteria
 
-- [ ] The owner has used every page, also `/compare`, and those of card 011 if it is done
+- [ ] The owner has used every page, also `/compare`, and the exports (D016)
 - [ ] Each problem found is fixed or has a card
