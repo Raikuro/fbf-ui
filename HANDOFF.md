@@ -3,10 +3,10 @@
 Where things stand now. The coordinator rewrites this file at the end of each block and
 always before stopping. It holds one current state, not a log: Git keeps earlier ones.
 
-- **Done last:** a CI workflow, with the browser tests and a real `fbf-api` (D009), and the cards of phases P13 to P15.
+- **Done last:** the comparator, `/compare` (D015).
 - **In progress:** nothing.
 - **Waiting for the owner:** card 013, a look at the UI in real use, which the owner deferred.
-- **Next step:** card [010](improvements/010-compare-configurations.md), the comparator. The order of work of the
+- **Next step:** card [011](improvements/011-export-results.md), export results. The order of work of the
   repositories is in `../fbf-core/docs/ROADMAP.md`.
 
 ## Known test failures

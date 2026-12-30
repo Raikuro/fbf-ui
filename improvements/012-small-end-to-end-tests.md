@@ -4,7 +4,7 @@
 - **Version:** unassigned
 - **Priority:** medium
 - **Created:** 2026-12-30
-- **Related:** cards 010 and 011
+- **Related:** D015; card 011
 
 ## Motivation
 
@@ -24,7 +24,7 @@ One file, `tests/integration/test_real_browser.py`, with a browser and a real se
 | Flow | What it checks |
 |---|---|
 | Load a YAML, preview, run, results | The figures on the page are those of the service |
-| Compare two configurations (card 010) | The table has the figures of each results page |
+| Compare two configurations (D015) | The table has the figures of each results page |
 | Export and load again (card 011) | The new run has the same `definition_hash` |
 | A study that the service refuses | The message of the service is on the page, and no run is created |
 | A study that fails while it runs, such as a loan above its maximum LTV | The run is `failed`, its reason is shown, and there is no link to results |
