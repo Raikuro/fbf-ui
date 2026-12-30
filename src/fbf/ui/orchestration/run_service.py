@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Literal, cast
 from uuid import UUID
 
@@ -59,6 +59,9 @@ class ResultsConfigurationDTO(BaseModel):
     lowest_final_wealth: str | None
     median_final_wealth: str | None
     highest_final_wealth: str | None
+    mean_final_wealth: str | None
+    worst_drawdown: float | None
+    mean_max_drawdown: float | None
 
 
 class ResultsDTO(BaseModel):
@@ -256,6 +259,9 @@ def get_results(client: ApiClient, uuid: UUID | str) -> ResultsDTO:
                 lowest_final_wealth=item["lowest_final_wealth"],
                 median_final_wealth=item["median_final_wealth"],
                 highest_final_wealth=item["highest_final_wealth"],
+                mean_final_wealth=item["mean_final_wealth"],
+                worst_drawdown=item["worst_drawdown"],
+                mean_max_drawdown=item["mean_max_drawdown"],
             )
         )
     currency = (
@@ -270,7 +276,8 @@ def get_results(client: ApiClient, uuid: UUID | str) -> ResultsDTO:
     )
 
 
-def _configuration(results: ResultsDTO, index: int) -> ResultsConfigurationDTO:
+def find_configuration(results: ResultsDTO, index: int) -> ResultsConfigurationDTO:
+    """Find one configuration in a results summary."""
     for configuration in results.configurations:
         if configuration.configuration_index == index:
             return configuration
@@ -279,6 +286,23 @@ def _configuration(results: ResultsDTO, index: int) -> ResultsConfigurationDTO:
         "CONFIGURATION_NOT_FOUND",
         f"Configuration {index} not found.",
     )
+
+
+def initial_wealth(definition: dict[str, object]) -> Decimal:
+    """Read the initial wealth amount from a run definition."""
+    raw = definition.get("initial_wealth")
+    if isinstance(raw, dict):
+        raw = raw.get("amount")
+    try:
+        if raw is None:
+            raise ValueError("missing initial wealth")
+        return Decimal(str(raw))
+    except (InvalidOperation, ValueError) as err:
+        raise RequestError(
+            status.HTTP_502_BAD_GATEWAY,
+            "not_the_service",
+            "The definition of the run does not have an initial wealth.",
+        ) from err
 
 
 def _statistics(
@@ -391,7 +415,7 @@ def get_cohort_grid(
 ) -> CohortGridDTO:
     """Return the cohort × horizon grid for the parameters of one configuration."""
     results = get_results(client, uuid)
-    target = _configuration(results, index)
+    target = find_configuration(results, index)
     parameters = target.parameters
     if "horizon_years" not in parameters:
         raise RequestError(

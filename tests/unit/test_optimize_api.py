@@ -30,6 +30,9 @@ def _configuration(rate_index: int, target: str) -> dict[str, object]:
         "lowest_final_wealth": "0",
         "median_final_wealth": "500000",
         "highest_final_wealth": "1000000",
+        "mean_final_wealth": "500000",
+        "worst_drawdown": 0.35,
+        "mean_max_drawdown": 0.2,
         "currency": "EUR",
     }
 

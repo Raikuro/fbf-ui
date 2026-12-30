@@ -158,6 +158,9 @@ def _configurations() -> list[dict[str, Any]]:
                     "lowest_final_wealth": "100000",
                     "median_final_wealth": "200000",
                     "highest_final_wealth": "300000",
+                    "mean_final_wealth": "200000",
+                    "worst_drawdown": 0.35,
+                    "mean_max_drawdown": 0.2,
                     "currency": "EUR",
                 }
             )

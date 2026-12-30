@@ -70,6 +70,9 @@ class ConfigurationAnswer(TypedDict):
     lowest_final_wealth: str | None
     median_final_wealth: str | None
     highest_final_wealth: str | None
+    mean_final_wealth: str | None
+    worst_drawdown: float | None
+    mean_max_drawdown: float | None
     currency: str
 
 

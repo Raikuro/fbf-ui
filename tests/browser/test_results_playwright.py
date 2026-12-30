@@ -185,6 +185,26 @@ def _build_config_data() -> list[dict[str, Any]]:
                                 wealth_values[len(wealth_values) // 2]
                             ),
                             "highest_final_wealth": str(wealth_values[-1]),
+                            "mean_final_wealth": str(
+                                sum(wealth_values) // len(wealth_values)
+                            ),
+                            "worst_drawdown": max(
+                                item["max_drawdown"]
+                                for item in outcomes
+                                if item["max_drawdown"] is not None
+                            ),
+                            "mean_max_drawdown": sum(
+                                item["max_drawdown"]
+                                for item in outcomes
+                                if item["max_drawdown"] is not None
+                            )
+                            / len(
+                                [
+                                    item
+                                    for item in outcomes
+                                    if item["max_drawdown"] is not None
+                                ]
+                            ),
                             "currency": "EUR",
                         },
                         "outcomes": outcomes,

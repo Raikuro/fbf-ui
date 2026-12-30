@@ -331,22 +331,6 @@ def _highest_rates(
     return mapped
 
 
-def _initial_wealth(definition: dict[str, Any]) -> float:
-    raw: Any = definition.get("initial_wealth")
-    if isinstance(raw, dict):
-        raw = raw.get("amount")
-    try:
-        if raw is None:
-            raise ValueError("missing initial wealth")
-        return float(Decimal(str(raw)))
-    except (InvalidOperation, ValueError) as err:
-        raise RequestError(
-            status.HTTP_502_BAD_GATEWAY,
-            "not_the_service",
-            "The definition of the run does not have an initial wealth.",
-        ) from err
-
-
 def get_result(
     client: ApiClient, uuid: UUID | str, target_success_rate: Decimal
 ) -> tuple[SwrCurveResultDTO, RunDTO]:
@@ -370,7 +354,7 @@ def get_result(
     sample = depletion[rates[0]].parameters
     equity_allocation = float(_as_decimal(sample["equity_allocation"]))
     horizon_years = int(_as_decimal(sample["horizon_years"]))
-    initial_wealth = _initial_wealth(client.definition(uuid))
+    initial_wealth = float(run_service.initial_wealth(client.definition(uuid)))
 
     result = SwrCurveResultDTO(
         run_id=str(uuid),
