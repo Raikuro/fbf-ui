@@ -11,6 +11,6 @@ if [[ ! -x "$venv/bin/python" ]]; then
     venv="$(git worktree list --porcelain | sed -n '1s/^worktree //p')/.venv"
 fi
 
-"$venv/bin/ruff" check src tests
-"$venv/bin/mypy" --strict src
+"$venv/bin/ruff" check .
+"$venv/bin/mypy" --strict .
 tools/run-tests.sh "$@"

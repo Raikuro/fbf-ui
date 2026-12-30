@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Any
 
 import pytest
 import yaml
@@ -212,7 +213,7 @@ def test_missing_configuration_is_404(
 def test_create_sends_study_definition_matching_core(
     client: TestClient, service: FakeService
 ) -> None:
-    payload = {
+    payload: dict[str, Any] = {
         **CONFIG_PAYLOAD,
         "description": "hidden setting",
     }

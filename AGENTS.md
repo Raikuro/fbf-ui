@@ -39,7 +39,7 @@ tools/check.sh tests/contract       # lint and types with selected tests
 tools/run-tests.sh -j 4 tests/unit  # tests only
 ```
 
-`tools/check.sh` runs `ruff check src tests`, `mypy --strict src`, and
+`tools/check.sh` runs `ruff check .`, `mypy --strict .`, and
 `tools/run-tests.sh`, and stops at the first failure. The test runner writes one
 log per file to `build/test-logs/` and retries failures once. Both scripts test
 this checkout's `src/`, even though the shared `.venv` has an editable install

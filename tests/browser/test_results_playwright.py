@@ -301,7 +301,7 @@ def _wait_for_selector(page: Page) -> None:
 
 def _datasets(page: Page, canvas_id: str) -> list[dict[str, Any]]:
     _wait_for_chart(page, canvas_id)
-    return page.evaluate(
+    datasets: list[dict[str, Any]] = page.evaluate(
         """(id) => {
             const chart = window.Chart.getChart(document.getElementById(id));
             return chart.data.datasets.map((dataset) => ({
@@ -311,17 +311,19 @@ def _datasets(page: Page, canvas_id: str) -> list[dict[str, Any]]:
         }""",
         canvas_id,
     )
+    return datasets
 
 
 def _chart_labels(page: Page, canvas_id: str) -> list[Any]:
     _wait_for_chart(page, canvas_id)
-    return page.evaluate(
+    labels: list[Any] = page.evaluate(
         """(id) => {
             const chart = window.Chart.getChart(document.getElementById(id));
             return Array.from(chart.data.labels || []);
         }""",
         canvas_id,
     )
+    return labels
 
 
 def _fake_requests(fake: FakeService, path_suffix: str) -> list[dict[str, Any]]:

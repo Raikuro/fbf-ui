@@ -674,7 +674,9 @@ def test_loading_and_touching_nothing_keeps_the_exact_name(
         chooser.value.set_files(
             {"name": "s.yaml", "mimeType": "text/yaml", "buffer": study.encode()}
         )
-    assert request.value.post_data_json["name"] == name
+    sent = request.value.post_data_json
+    assert sent is not None
+    assert sent["name"] == name
 
 
 def test_failed_validation_request_is_shown(page: Page, app_server: SimpleNamespace) -> None:
