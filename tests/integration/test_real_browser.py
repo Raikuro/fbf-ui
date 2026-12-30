@@ -38,13 +38,12 @@ from fbf.ui.settings import Settings
 
 _APP_HOST = "127.0.0.1"
 _TIMEOUT_MS = _DEADLINE_SECONDS * 1000
-_ANNUAL_WITHDRAWAL = _STUDY.replace(
-    "withdrawal_rate: [0.04]}",
-    "withdrawal_rate: [0.04], frequency: annual}",
-)
 _REFUSED_STUDY = _STUDY.replace(
     "start_date: 1960-01-01", "start_date: 1800-01-01"
 ).replace("end_date: 1970-12-01", "end_date: 1801-12-01")
+_UNSUPPORTED_STUDY = _STUDY.replace(
+    "equity_allocation: [0.60, 0.75]", "equity_allocation: [1.5]"
+)
 
 
 def _free_port() -> int:
@@ -297,18 +296,25 @@ def test_export_and_load_again(
     assert new["definition_hash"] == original["definition_hash"]
 
 
+@pytest.mark.parametrize(
+    ("study", "expected"),
+    [
+        (_REFUSED_STUDY, "no feasible cohorts"),
+        (_UNSUPPORTED_STUDY, "does not support this study yet"),
+    ],
+)
 def test_a_study_the_service_refuses(
-    page: Page, app_server: SimpleNamespace
+    page: Page, app_server: SimpleNamespace, study: str, expected: str
 ) -> None:
     api: httpx2.Client = app_server.api
     before = [run["uuid"] for run in _get(api, "/runs")["runs"]]
-    form = _post(api, "/study/parse-text", {"yaml_content": _REFUSED_STUDY})
+    form = _post(api, "/study/parse-text", {"yaml_content": study})
     error = _post(api, "/runs", form, 422)
     message = error["detail"]["error"]["message"]
-    assert "no feasible cohorts" in message.lower()
+    assert expected in message.lower()
     page.goto(f"{app_server.url}/study/edit")
     page.locator("details.swr-details summary").click()
-    page.locator("#study-yaml").fill(_REFUSED_STUDY)
+    page.locator("#study-yaml").fill(study)
     page.get_by_role("button", name="Load Text").click()
     expect(page.locator("#validation-errors")).to_be_visible(timeout=_TIMEOUT_MS)
     expect(page.locator("#validation-errors")).to_contain_text(
@@ -321,26 +327,38 @@ def test_a_study_the_service_refuses(
 
 
 def test_a_study_that_fails_while_it_runs(
-    page: Page, app_server: SimpleNamespace
+    page: Page, app_server: SimpleNamespace, service: RealService
 ) -> None:
-    _load_study(page, app_server, _ANNUAL_WITHDRAWAL)
+    _load_study(page, app_server, _STUDY)
     page.locator("#preview-btn").click()
     expect(page.locator("#execute-btn")).to_be_enabled(timeout=_TIMEOUT_MS)
-    uuid = _start_execution(page)
-    expect(page.locator("#exec-status")).to_have_text("failed", timeout=_TIMEOUT_MS)
-    expect(page.locator("#exec-results-link")).to_be_hidden()
-    expect(page.locator("#exec-run-link")).to_be_visible()
-    page.locator("#exec-run-link").click()
-    expect(page).to_have_url(f"{app_server.url}/runs/{uuid}", timeout=_TIMEOUT_MS)
-    error_box = page.locator("#run-error")
-    expect(error_box).to_be_visible(timeout=_TIMEOUT_MS)
-    api: httpx2.Client = app_server.api
-    run = _get(api, f"/runs/{uuid}")
-    assert run["state"] == "failed"
-    assert run["error"]
-    assert _definitions(page, "#run-metadata")["State"] == "failed"
-    assert error_box.text_content() == run["error"]
-    expect(page.locator("#results-link")).to_be_hidden()
+    service.stop_work()
+    renamed = False
+    try:
+        uuid = _start_execution(page)
+        data_file = service.data_dir / "spx_tr_real.csv"
+        broken_file = service.data_dir / "spx_tr_real.csv.broken"
+        data_file.rename(broken_file)
+        renamed = True
+        service.start_work()
+        expect(page.locator("#exec-status")).to_have_text("failed", timeout=_TIMEOUT_MS)
+        expect(page.locator("#exec-results-link")).to_be_hidden()
+        expect(page.locator("#exec-run-link")).to_be_visible()
+        page.locator("#exec-run-link").click()
+        expect(page).to_have_url(f"{app_server.url}/runs/{uuid}", timeout=_TIMEOUT_MS)
+        error_box = page.locator("#run-error")
+        expect(error_box).to_be_visible(timeout=_TIMEOUT_MS)
+        api: httpx2.Client = app_server.api
+        run = _get(api, f"/runs/{uuid}")
+        assert run["state"] == "failed"
+        assert run["error"]
+        assert _definitions(page, "#run-metadata")["State"] == "failed"
+        assert error_box.text_content() == run["error"]
+        expect(page.locator("#results-link")).to_be_hidden()
+    finally:
+        if renamed:
+            broken_file.rename(data_file)
+        service.start_work()
 
 
 def test_cancel_a_queued_run(

@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import socket
 import subprocess
 import time
@@ -79,6 +80,8 @@ class RealService:
 
     def __init__(self, directory: Path) -> None:
         self.directory = directory
+        self.data_dir = directory / "data"
+        shutil.copytree(_DATA_DIR, self.data_dir)
         with socket.socket() as free:
             free.bind(("127.0.0.1", 0))
             port = free.getsockname()[1]
@@ -87,7 +90,7 @@ class RealService:
         self._events_path = directory / "events.log"
         settings = directory / "fbf-api.toml"
         settings.write_text(
-            f"data_dir = {json.dumps(str(_DATA_DIR))}\nport = {port}\n"
+            f"data_dir = {json.dumps(str(self.data_dir))}\nport = {port}\n"
             "memory_limit_mb = 2048\nmax_workers = 4\n"
         )
         environment = os.environ | {
