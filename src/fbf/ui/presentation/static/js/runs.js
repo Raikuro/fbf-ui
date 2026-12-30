@@ -48,6 +48,20 @@ function allowedRunActions(state) {
     };
 }
 
+// Move the focus to the first action that can be used, or to the fallback when there is none.
+function focusFirstAction(container, fallback) {
+    const usable = Array.from(container.querySelectorAll('button, a'))
+        .find(item => item.offsetParent !== null && !item.disabled);
+    (usable || fallback).focus();
+}
+
+// Update the actions, and do not lose the focus if the one that had it is now hidden.
+function keepActionFocus(container, fallback, update) {
+    const focused = container.contains(document.activeElement) ? document.activeElement : null;
+    update();
+    if (focused && focused.offsetParent === null) focusFirstAction(container, fallback);
+}
+
 async function postRunAction(uuid, action) {
     const response = await fetch('/api/v1/runs/' + encodeURIComponent(uuid) + '/' + action, {
         method: 'POST',

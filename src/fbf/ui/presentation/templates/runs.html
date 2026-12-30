@@ -102,7 +102,7 @@ function updateRunRow(tr, run) {
     studyLink.textContent = run.study_name;
     const errorText = cells[0].querySelector('.run-row-error');
     errorText.textContent = run.error || '';
-    show(errorText, Boolean(run.error));
+    errorText.hidden = !run.error;
 
     const badge = cells[1].querySelector('.status-badge') || document.createElement('span');
     if (!badge.parentNode) cells[1].replaceChildren(badge);
@@ -119,7 +119,7 @@ function updateRunRow(tr, run) {
         actions.className = 'run-row-actions';
         cells[6].replaceChildren(actions);
     }
-    renderActions(actions, run);
+    keepActionFocus(actions, studyLink, () => renderActions(actions, run));
 }
 
 function renderActions(container, run) {
@@ -274,11 +274,9 @@ async function performAction(row, action) {
     const current = findRow(uuid);
     if (current) {
         updateRunRow(current, run || current._run);
-        // The button that had the focus was disabled, and may be gone.
+        // The button that had the focus lost it when it was disabled.
         if (document.activeElement === document.body) {
-            const button = Array.from(current.querySelectorAll('button'))
-                .find(item => item.style.display !== 'none');
-            (button || current.querySelector('a')).focus();
+            focusFirstAction(current.querySelector('.run-row-actions'), current.querySelector('a'));
         }
     }
     refreshRuns();

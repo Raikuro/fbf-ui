@@ -14,7 +14,7 @@ reused. The next number is 010.
 |---|---|---|---|---|
 | 004 | [Pages announce finished features as future](004-stale-page-texts.md) | approved | medium | unassigned |
 | 005 | [Chart transformers that no page uses](005-unused-chart-transformers.md) | approved | low | unassigned |
-| 006 | [Add a Board of Runs](006-run-board.md) | approved | high | unassigned |
+| 006 | [Add a Board of Runs](006-run-board.md) | done | high | unassigned |
 
 Pending phases P13 to P15 are described in
 [`docs/ROADMAP.md`](../docs/ROADMAP.md). Create a card for a phase when work on it

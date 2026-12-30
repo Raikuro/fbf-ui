@@ -3,12 +3,12 @@
 Where things stand now. The coordinator rewrites this file at the end of each block and
 always before stopping. It holds one current state, not a log: Git keeps earlier ones.
 
-- **Done last:** card 007. The UI is a client of `fbf-api`: it runs and stores nothing (ADR 002), and has no data
-  directory (ADR 006). `/runs` replaces `/run` and `/persistence`. A rate search is one study (D011), and the results
-  show one configuration at a time (D012). The server accepts only local requests (D013).
+- **Done last:** card 006. `/runs` is a live board of every run, also those of the CLI, with pause, resume, and cancel
+  (D014), and the page of a run has the same actions. The preview of `/study/edit` shows the memory and the batches.
 - **In progress:** nothing.
 - **Waiting for the owner:** a look at `/study/edit`, `/runs`, `/results`, and `/optimize` in real use, and approval of P13.
-- **Next step:** [006](improvements/006-run-board.md), the board of runs, over the page `/runs`. Follow the order of work of the
+- **Next step:** [004](improvements/004-stale-page-texts.md), the texts of the pages, or
+  [005](improvements/005-unused-chart-transformers.md), the unused charts. Follow the order of work of the
   repositories in `../fbf-core/docs/ROADMAP.md`.
 
 ## Known test failures

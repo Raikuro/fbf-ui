@@ -10,7 +10,7 @@ in place. When it no longer applies, delete it. Git keeps the old text.
 ## Decision Index
 
 Cite decisions by number. `ADR 001` to `ADR 006` are `D001` to `D006`. A new decision
-takes the next number, D014, with the heading `## Dnnn. <Title>` and a row here. Numbers
+takes the next number, D015, with the heading `## Dnnn. <Title>` and a row here. Numbers
 of deleted decisions are not reused.
 
 | No. | Decision |
@@ -25,6 +25,7 @@ of deleted decisions are not reused.
 | D011 | [D011. A Rate Search Is One Study with Both Criteria](#d011-a-rate-search-is-one-study-with-both-criteria) |
 | D012 | [D012. Show One Configuration at a Time](#d012-show-one-configuration-at-a-time) |
 | D013 | [D013. Only This Computer](#d013-only-this-computer) |
+| D014 | [D014. The Board Reads the Whole List Again](#d014-the-board-reads-the-whole-list-again) |
 
 ---
 
@@ -203,3 +204,18 @@ computer could otherwise read or cancel them.
 **Consequence:** The UI cannot be used from another computer, or through a proxy that changes the `Host`.
 
 **Tests:** `tests/unit/test_local_only.py`.
+
+---
+
+## D014. The Board Reads the Whole List Again
+
+**Decision:** `/runs` asks for every page that the user has loaded 3 seconds after the last answer, also when no run is
+active, and not while its tab is hidden. An answer requested before an action ended is discarded. The duration of a
+run is the time since its first start, with its pauses.
+
+**Why:** Runs also come from the CLI and change there, so the service is the only place that knows the list. The service
+does not say how long a run was paused.
+
+**Alternatives rejected:** Asking only for the active runs, because a run started or resumed elsewhere would not appear.
+
+**Tests:** `tests/browser/test_runs_playwright.py`.

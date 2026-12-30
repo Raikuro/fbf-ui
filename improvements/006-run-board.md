@@ -1,6 +1,6 @@
 # 006 - Add a Board of Runs
 
-- **Status:** approved
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** high
 - **Created:** 2026-12-28
@@ -25,5 +25,9 @@ Batches are an internal detail: show one row for each run.
 - A browser test: start, follow, cancel, and resume a run.
 
 ## Acceptance criteria
-- [ ] Runs from the CLI and the UI appear on the same board
-- [ ] The board is still correct after a restart of the server
+- [x] Runs from the CLI and the UI appear on the same board
+- [x] The board is still correct after a restart of the server
+
+## Resolution
+`/runs` is the board (D014), and the preview of `/study/edit` shows the memory and the batches. Checked with a real
+`fbf-api`: a run from the CLI and one from the UI on the same board, before and after a restart of the server.

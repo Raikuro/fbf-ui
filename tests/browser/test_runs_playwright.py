@@ -141,6 +141,20 @@ def _row(page: Page, uuid: str = RUN_ID) -> Any:
     return page.locator(f'#runs-body tr[data-run-id="{uuid}"]')
 
 
+def _hold_first(page: Page, url: str) -> list[Any]:
+    """Hold the next request to ``url`` and let the others pass."""
+    held: list[Any] = []
+
+    def handle(route: Any) -> None:
+        if held:
+            route.continue_()
+        else:
+            held.append(route)
+
+    page.route(url, handle)
+    return held
+
+
 def _advance(page: Page, milliseconds: int = 3000) -> None:
     page.clock.run_for(milliseconds)
 
@@ -580,7 +594,7 @@ def test_stale_list_answer_does_not_undo_cancel(
     def hold_second_list(route: Any) -> None:
         nonlocal list_requests
         list_requests += 1
-        if list_requests == 2:
+        if list_requests >= 2:  # a later answer must not repair the board
             held.append(route)
         else:
             route.continue_()
@@ -645,8 +659,7 @@ def test_load_more_during_a_refresh_is_not_lost(
     page.clock.install()
     _open(page, app_server)
     expect(_row(page)).to_be_visible()
-    held: list[Any] = []
-    page.route("**/api/v1/runs", lambda route: held.append(route), times=1)
+    held = _hold_first(page, "**/api/v1/runs")
     with page.expect_request("**/api/v1/runs"):
         _advance(page)
 
@@ -669,8 +682,7 @@ def test_detail_page_goes_on_after_a_poll_that_was_open_during_an_action(
     page.clock.install()
     _open(page, app_server, path)
     expect(page.locator("#pause-run-btn")).to_be_visible()
-    held: list[Any] = []
-    page.route(f"**/api/v1{path}", lambda route: held.append(route), times=1)
+    held = _hold_first(page, f"**/api/v1{path}")
     with page.expect_request(f"**/api/v1{path}"):
         _advance(page, 1000)
 
@@ -683,3 +695,109 @@ def test_detail_page_goes_on_after_a_poll_that_was_open_during_an_action(
 
     _advance(page, 1000)
     expect(page.locator("#results-link")).to_be_visible()
+
+
+def test_started_and_duration_of_a_running_run(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    started = "2026-12-29T10:05:30+00:00"
+    fake_service.answer("GET", "/runs", _page([_run(state="running", started_at=started)]))
+    page.clock.set_fixed_time("2026-12-29T10:07:00+00:00")
+    _open(page, app_server)
+
+    expect(_row(page).locator("td").nth(4)).to_contain_text(":05:30")
+    expect(_row(page).locator("td").nth(5)).to_have_text("1 min 30 s")
+
+
+def test_long_error_is_limited_to_three_lines(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    fake_service.answer("GET", "/runs", _page([_run(state="failed", error="word " * 400)]))
+    _open(page, app_server)
+
+    box = _row(page).locator(".run-row-error").bounding_box()
+    assert box is not None and 0 < box["height"] < 100
+
+
+@pytest.mark.parametrize("path", ["/runs", f"/runs/{RUN_ID}"])
+def test_focus_goes_to_the_next_action(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService, path: str
+) -> None:
+    running, paused, completed = (
+        _run(state=state) for state in ("running", "paused", "completed")
+    )
+    for run in (running, paused, completed):
+        fake_service.answer("GET", path, _page([run]) if path == "/runs" else run)
+    fake_service.answer("POST", f"/runs/{RUN_ID}/pause", paused)
+    page.clock.install()
+    _open(page, app_server, path)
+
+    page.get_by_role("button", name="Pause").press("Enter")
+    expect(page.get_by_role("button", name="Resume")).to_be_focused()
+    _advance(page)
+    _advance(page)
+    expect(page.get_by_role("link", name="View results")).to_be_focused()
+
+
+def test_buttons_are_disabled_while_an_action_is_sent(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    fake_service.answer("GET", "/runs", _page([_run(state="running")]))
+    page.clock.install()
+    _open(page, app_server)
+    expect(_row(page)).to_be_visible()
+    held = _hold_first(page, f"**/api/v1/runs/{RUN_ID}/pause")
+    _row(page).locator('[data-action="pause"]').click()
+
+    with page.expect_response("**/api/v1/runs"):
+        _advance(page)
+    for action in ("pause", "cancel"):
+        expect(_row(page).locator(f'[data-action="{action}"]')).to_be_disabled()
+    held[0].fulfill(json=_run(state="running"))
+    expect(_row(page).locator('[data-action="pause"]')).to_be_enabled()
+
+
+def test_hidden_tab_does_not_request_until_it_is_visible(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    fake_service.answer("GET", "/runs", _page([_run()]))
+    page.clock.install()
+    _open(page, app_server)
+    expect(_row(page)).to_be_visible()
+    set_hidden = """hidden => {
+        Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }"""
+    page.evaluate(set_hidden, True)
+    _advance(page, 4000)
+    before = len(fake_service.requests)
+    _advance(page, 30_000)
+    assert len(fake_service.requests) == before
+
+    with page.expect_response("**/api/v1/runs"):
+        page.evaluate(set_hidden, False)
+
+
+def test_detail_page_cancels_after_asking_and_shows_a_refusal(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    path = f"/runs/{RUN_ID}"
+    fake_service.answer("GET", path, _run(state="running"))
+    fake_service.refuse("POST", f"{path}/cancel", 409, "Cancel was refused")
+    fake_service.answer("POST", f"{path}/cancel", _run(state="cancelled"))
+    _open(page, app_server, path)
+    button = page.locator("#cancel-run-btn")
+
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    button.click()
+    assert [item for item in fake_service.requests if item.method == "POST"] == []
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    button.click()
+    expect(page.locator("#run-action-error")).to_have_text("Cancel was refused")
+    expect(button).to_be_enabled()
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    button.click()
+    expect(page.locator("#run-metadata")).to_contain_text("cancelled")
+    expect(button).to_be_hidden()

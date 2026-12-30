@@ -7,7 +7,7 @@
         <span class="separator">/</span>
         <span class="current" id="run-breadcrumb">Run</span>
     </nav>
-    <h1 class="page-title" id="run-title">Run</h1>
+    <h1 class="page-title" id="run-title" tabindex="-1">Run</h1>
     <p class="page-description" id="run-subtitle"></p>
 </div>
 
@@ -25,7 +25,7 @@
     </div>
     <div id="run-error" class="error-box" role="alert" style="display:none; margin-top:1rem;"></div>
     <div id="run-action-error" class="error-box" role="alert" style="display:none; margin-top:1rem;"></div>
-    <div class="page-actions">
+    <div class="page-actions" id="run-actions">
         <button type="button" id="pause-run-btn" class="swr-button swr-button-secondary" style="display:none;">Pause run</button>
         <button type="button" id="resume-run-btn" class="swr-button swr-button-secondary" style="display:none;">Resume run</button>
         <button type="button" id="cancel-run-btn" class="swr-button swr-button-secondary" style="display:none;">Cancel run</button>
@@ -49,6 +49,8 @@ const RUN_ACTION_ERROR = document.getElementById('run-action-error');
 const PAUSE_BUTTON = document.getElementById('pause-run-btn');
 const RESUME_BUTTON = document.getElementById('resume-run-btn');
 const CANCEL_BUTTON = document.getElementById('cancel-run-btn');
+const RUN_ACTIONS = document.getElementById('run-actions');
+const RUN_TITLE = document.getElementById('run-title');
 const RESULTS_LINK = document.getElementById('results-link');
 
 let pollTimer = null;
@@ -169,7 +171,7 @@ async function fetchRun() {
         if (epoch !== actionEpoch) return;
         showPageError('');
         show(RUN_PAGE_ERROR, false);
-        renderRun(run);
+        keepActionFocus(RUN_ACTIONS, RUN_TITLE, () => renderRun(run));
     } catch (error) {
         if (stopped || epoch !== actionEpoch) return;
         const message = error && error.message ? error.message : 'Failed to load run';
@@ -181,6 +183,11 @@ async function fetchRun() {
         // The answer was discarded, and the poll after the action may have found this request open.
         if (epoch !== actionEpoch && !actionInFlight) schedule(0);
     }
+}
+
+// The button that had the focus lost it when it was disabled.
+function restoreFocus() {
+    if (document.activeElement === document.body) focusFirstAction(RUN_ACTIONS, RUN_TITLE);
 }
 
 async function performRunAction(action) {
@@ -199,6 +206,7 @@ async function performRunAction(action) {
         actionEpoch += 1;
         actionInFlight = null;
         renderRun(run);
+        restoreFocus();
     } catch (error) {
         actionEpoch += 1;
         actionInFlight = null;
@@ -208,6 +216,7 @@ async function performRunAction(action) {
         RESUME_BUTTON.disabled = false;
         CANCEL_BUTTON.disabled = false;
         document.getElementById(action + '-run-btn').textContent = action[0].toUpperCase() + action.slice(1) + ' run';
+        restoreFocus();
         schedule(0);
     }
 }
