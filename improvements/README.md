@@ -10,9 +10,7 @@ that explains why.
 Delete a card once it is `done` or `discarded`; Git keeps its text. Numbers are not
 reused. The next number is 010.
 
-| No. | Improvement | Status | Priority | Version |
-|---|---|---|---|---|
-| 005 | [Chart transformers that no page uses](005-unused-chart-transformers.md) | done | low | unassigned |
+There is no open card.
 
 Pending phases P13 to P15 are described in
 [`docs/ROADMAP.md`](../docs/ROADMAP.md). Create a card for a phase when work on it

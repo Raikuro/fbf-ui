@@ -3,13 +3,13 @@
 Where things stand now. The coordinator rewrites this file at the end of each block and
 always before stopping. It holds one current state, not a log: Git keeps earlier ones.
 
-- **Done last:** card 004. No page announces a finished feature as future. `/study` redirects to `/study/edit`, which
-  loads a study from a file, a path of the server, or pasted YAML, and `/results` redirects to `/runs`.
+- **Done last:** card 005. Each chart has one implementation: the page of results draws its own from the figures of the
+  server, and `fbf.ui.visualization` builds only those of `/optimize` (ADR 005).
 - **In progress:** nothing.
 - **Waiting for the owner:** a look at `/study/edit`, `/runs`, `/results/{id}`, and `/optimize` in real use, and approval
   of P13.
-- **Next step:** [005](improvements/005-unused-chart-transformers.md), the unused charts. Follow the order of work of
-  the repositories in `../fbf-core/docs/ROADMAP.md`.
+- **Next step:** nothing here until the owner approves P13. The order of work of the repositories, in
+  `../fbf-core/docs/ROADMAP.md`, continues in `fbf-core`.
 
 ## Known test failures
 
