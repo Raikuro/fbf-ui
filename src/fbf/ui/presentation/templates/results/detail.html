@@ -42,6 +42,13 @@
     <div class="summary-grid" id="summary-grid"></div>
 </div>
 
+<div class="card" id="export-card" style="display:none;">
+    <h2 class="card-title">Export Package</h2>
+    <button type="button" id="export-package-btn" class="swr-button swr-button-secondary">Export package (ZIP)</button>
+    <div id="export-package-error" class="error-box" role="alert" style="display:none; margin-top:0.75rem;"></div>
+    <p class="text-muted" style="margin-top:0.75rem;">The exported package has the study, the results, and what identifies them, to run it again.</p>
+</div>
+
 <div id="statistics-error" class="notice-box" role="alert" style="display:none;"></div>
 
 <div class="card" id="wealth-card" style="display:none;">
@@ -90,6 +97,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-matrix@2.0.1/dist/chartjs-chart-matrix.min.js"></script>
+<script src="/static/js/export.js"></script>
 <script>
 const RUN_ID = {{ run_id | tojson }};
 
@@ -119,6 +127,9 @@ const P11_EMPTY = document.getElementById('p11-empty');
 const P11_ERROR = document.getElementById('p11-error');
 const P11_CONTAINER = document.getElementById('p11-heatmap-container');
 const P11_SUMMARY = document.getElementById('p11-summary');
+const EXPORT_CARD = document.getElementById('export-card');
+const EXPORT_PACKAGE_BUTTON = document.getElementById('export-package-btn');
+const EXPORT_PACKAGE_ERROR = document.getElementById('export-package-error');
 
 let configurations = [];
 let shownParameters = [];
@@ -139,6 +150,10 @@ let wealthChart = null;
 let failureChart = null;
 let trajectoryChart = null;
 let cohortHeatmap = null;
+let wealthExportData = null;
+let failureExportData = null;
+let trajectoryExportData = null;
+let heatmapExportData = null;
 
 function show(el, visible) {
     el.style.display = visible ? 'block' : 'none';
@@ -370,6 +385,13 @@ function renderWealthChart(statistics) {
             },
         },
     });
+    wealthExportData = {
+        chart: wealthChart,
+        name: 'terminal-wealth',
+        columns: ['statistic', 'final_wealth', 'currency'],
+        rows: labels.map((label, index) => [label, values[index], currency]),
+        runs: [{ run: RUN_ID, configuration: selectedConfiguration.configuration_index, label: null }],
+    };
 }
 
 function renderFailureChart(statistics) {
@@ -414,6 +436,13 @@ function renderFailureChart(statistics) {
             },
         },
     });
+    failureExportData = {
+        chart: failureChart,
+        name: 'failure-months',
+        columns: ['failure_month', 'cohorts'],
+        rows: buckets.map(bucket => [bucket.month, bucket.count]),
+        runs: [{ run: RUN_ID, configuration: selectedConfiguration.configuration_index, label: null }],
+    };
 }
 
 function updateTrajectoryError() {
@@ -510,6 +539,26 @@ function renderTrajectoryChart() {
             },
         },
     });
+    const trajectoryRows = [];
+    specs.forEach(item => {
+        (item.months || []).forEach((point, index) => {
+            trajectoryRows.push([
+                item.role,
+                item.cohort_date,
+                index,
+                point.date,
+                point.wealth,
+                currency,
+            ]);
+        });
+    });
+    trajectoryExportData = {
+        chart: trajectoryChart,
+        name: 'trajectories',
+        columns: ['cohort', 'cohort_date', 'month', 'date', 'wealth', 'currency'],
+        rows: trajectoryRows,
+        runs: [{ run: RUN_ID, configuration: selectedConfiguration.configuration_index, label: null }],
+    };
 }
 
 function renderCohortHeatmap(gridData) {
@@ -517,6 +566,7 @@ function renderCohortHeatmap(gridData) {
     const horizons = gridData.horizons || [];
     show(P11_LOADING, false);
     if (!cohorts.length || !horizons.length) {
+        heatmapExportData = null;
         show(P11_CONTAINER, false);
         show(P11_SUMMARY, false);
         show(P11_EMPTY, true);
@@ -527,6 +577,9 @@ function renderCohortHeatmap(gridData) {
 
     const grid = gridData.grid;
     const matrixData = [];
+    const fixedParameters = gridData.parameters || {};
+    const fixedNames = Object.keys(fixedParameters).filter(name => name !== 'horizon_years');
+    const heatmapRows = [];
     for (let h = 0; h < horizons.length; h += 1) {
         for (let c = 0; c < cohorts.length; c += 1) {
             const success = grid.success[c][h];
@@ -540,6 +593,14 @@ function renderCohortHeatmap(gridData) {
                 cohort: cohorts[c],
                 horizon: horizons[h],
             });
+            heatmapRows.push([
+                cohorts[c],
+                horizons[h],
+                success,
+                grid.failure_month[c][h],
+                grid.terminal_wealth[c][h],
+                currency,
+            ].concat(fixedNames.map(name => fixedParameters[name])));
         }
     }
 
@@ -626,6 +687,13 @@ function renderCohortHeatmap(gridData) {
             },
         },
     });
+    heatmapExportData = {
+        chart: cohortHeatmap,
+        name: 'cohort-heatmap',
+        columns: ['cohort_date', 'horizon_years', 'success', 'failure_month', 'final_wealth', 'currency'].concat(fixedNames),
+        rows: heatmapRows,
+        runs: [{ run: RUN_ID, configuration: null, label: null }],
+    };
 
     const summary = document.getElementById('p11-summary');
     const successSpan = document.createElement('span');
@@ -729,6 +797,10 @@ function loadConfiguration(config) {
     notableTrajectories = [];
     trajectoryBaseErrors = [];
     currentStatistics = null;
+    wealthExportData = null;
+    failureExportData = null;
+    trajectoryExportData = null;
+    heatmapExportData = null;
 
     show(STATISTICS_ERROR, false);
     renderSummary(config);
@@ -855,6 +927,21 @@ TRAJECTORY_SELECT.addEventListener('change', () => {
     loadStartMonth();
 });
 
+FbfExport.chartButtons(document.getElementById('wealth-chart'), function () {
+    return wealthChart && wealthExportData;
+});
+FbfExport.chartButtons(document.getElementById('failure-chart'), function () {
+    return failureChart && failureExportData;
+});
+FbfExport.chartButtons(document.getElementById('trajectory-chart'), function () {
+    return trajectoryChart && trajectoryExportData;
+});
+FbfExport.chartButtons(document.getElementById('cohort-heatmap-chart'), function () {
+    return cohortHeatmap && heatmapExportData;
+});
+
+FbfExport.packageButton(EXPORT_PACKAGE_BUTTON, EXPORT_PACKAGE_ERROR, RUN_ID);
+
 async function initialize() {
     try {
         const runResponse = await fetch('/api/v1/runs/' + encodeURIComponent(RUN_ID));
@@ -880,6 +967,7 @@ async function initialize() {
         currency = results.currency || null;
         shownParameters = findShownParameters();
         show(RESULTS_LOADING, false);
+        show(EXPORT_CARD, true);
         if (!configurations.length) {
             showError('No configurations are available for this run.');
             return;

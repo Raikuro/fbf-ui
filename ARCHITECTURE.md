@@ -38,7 +38,8 @@ Presentation     server-rendered pages; their JavaScript calls the API layer
      │ HTTP / DTOs
 API layer        FastAPI routers
      │
-Orchestration    StudyService, run_service, optimization_service, compare_service
+Orchestration    StudyService, run_service, optimization_service, compare_service,
+     │           export_service
      │                                   │
 ApiClient ──HTTP──► fbf-api        Visualization (chart specifications)
 ```
@@ -55,6 +56,7 @@ ApiClient ──HTTP──► fbf-api        Visualization (chart specifications
 * `run_service`: sends, lists, cancels, pauses, and resumes runs, and builds the statistics, the cohort grid, and the trajectories of one configuration ([D012](docs/DECISIONS.md)).
 * `optimization_service`: sends a rate search as a study, and reads its curve and highest rates ([D011](docs/DECISIONS.md)).
 * `compare_service`: compares chosen configurations of one run or of several ([D015](docs/DECISIONS.md)).
+* `export_service`: streams the package of a run, and `study_yaml` writes its definition as YAML ([D016](docs/DECISIONS.md)).
 
 ### 2.3 Visualization Architecture
 `fbf.ui.visualization` builds specifications for charts with derived data, such as bins, units, or marks. Charts that only draw DTO figures, such as those of `/results/{run_id}` and `/compare`, are built in their page ([ADR 005](docs/DECISIONS.md)).
@@ -69,7 +71,7 @@ How a study reaches the UI, and the limit of the paths of the server, are in [AD
 
 ## 4. Reproducibility Envelope
 
-Every chart specification carries a `ReproducibilityEnvelopeDTO`: the UI version and, when it comes from a run, the Core version that ran it, `definition_hash`, `data_hash`, and the time it finished. The page of the run shows the `definition_hash` and `data_hash`.
+Every chart specification carries a `ReproducibilityEnvelopeDTO`: the UI version and, when it comes from a run, the Core version that ran it, `definition_hash`, `data_hash`, and the time it finished. The page of the run shows the `definition_hash` and `data_hash`. An exported package or chart has them too ([D016](docs/DECISIONS.md)).
 
 ---
 

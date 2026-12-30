@@ -10,7 +10,7 @@ in place. When it no longer applies, delete it. Git keeps the old text.
 ## Decision Index
 
 Cite decisions by number. `ADR 001` to `ADR 006` are `D001` to `D006`. A new decision
-takes the next number, D016, with the heading `## Dnnn. <Title>` and a row here. Numbers
+takes the next number, D017, with the heading `## Dnnn. <Title>` and a row here. Numbers
 of deleted decisions are not reused.
 
 | No. | Decision |
@@ -27,6 +27,7 @@ of deleted decisions are not reused.
 | D013 | [D013. Only This Computer](#d013-only-this-computer) |
 | D014 | [D014. The Board Reads the Whole List Again](#d014-the-board-reads-the-whole-list-again) |
 | D015 | [D015. Compare Chosen Configurations](#d015-compare-chosen-configurations) |
+| D016 | [D016. Export a Run with What Repeats It](#d016-export-a-run-with-what-repeats-it) |
 
 ---
 
@@ -77,7 +78,7 @@ A study reaches the UI in three ways, and none is stored in the server:
 2. **Path in the server** (`POST /api/v1/study/parse-path`), which must resolve inside the workspace root (`StudyService.workspace_root`). Paths that leave it, also with `../`, are refused with HTTP 403.
 3. **File of the browser**, read with the HTML5 File API.
 
-The UI writes no file. Studies and results that last are in `fbf-api`.
+The UI writes no file in the server. Studies and results that last are in `fbf-api`, and an export goes to the browser ([D016](#d016-export-a-run-with-what-repeats-it)).
 
 ---
 
@@ -201,7 +202,8 @@ load from a CDN with pinned versions.
 **Why:** It is a door to the runs of `fbf-api`, which does the same (its D005). A web page open in the browser of this
 computer could otherwise read or cancel them.
 
-**Consequence:** The UI cannot be used from another computer, or through a proxy that changes the `Host`.
+**Consequences:** The UI cannot be used from another computer, or through a proxy that changes the `Host`. The check is a plain
+ASGI middleware, because `BaseHTTPMiddleware` ends a response that an error cut as if it were whole.
 
 **Tests:** `tests/unit/test_local_only.py`.
 
@@ -241,3 +243,26 @@ millions, and those of a configuration are about 2,000.
 two runs can start in different months.
 
 **Tests:** `tests/unit/test_compare_api.py`, `tests/browser/test_compare_playwright.py`, `tests/integration/test_real_service.py`.
+
+---
+
+## D016. Export a Run with What Repeats It
+
+**Decision:** `/runs/{uuid}/package` gives a completed run as a ZIP: `study.yaml`, `summary.csv` and `outcomes.csv`, equal to those of
+`fbf export`, and `manifest.json`, with the run, `definition_hash`, `data_hash`, the versions, the initial capital, and the SHA-256 of each
+file. Each chart is saved as an image or as its figures in CSV, and both name the run, the configuration, the versions, and the hashes.
+
+The service keeps the definition as JSON, and `study_yaml` writes its YAML. The server reads that YAML again and compares its
+`definition_hash` with that of the run. If they differ, `study_repeats_run` is false, `study_note` says why, and the package adds `definition.json`, the
+exact text that the service hashed. It happens with a run of `fbf run --initial-capital`, because a study YAML has no capital.
+
+The ZIP is written while the outcomes are read, one page at a time. An error halfway cuts the download, so that the browser reports it as failed.
+
+**Why:** A saved result is useful only if it says what produced it. The largest article study has 6.6 million outcomes, which do not fit in memory.
+
+**Alternatives rejected:** Only `definition.json`, because neither the editor nor the CLI loads it. A file in the server that is
+downloaded when it is ready, because the server keeps no state (ADR 002). Hashes only in the name of a chart file, because names change.
+
+**Consequence:** A new setting of `StudyConfiguration` needs a line in `study_yaml`; a test fails until it has one.
+
+**Tests:** `tests/unit/test_export_package.py`, `tests/browser/test_export_playwright.py`, `tests/integration/test_real_service.py`.

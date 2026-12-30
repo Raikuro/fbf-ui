@@ -25,15 +25,19 @@
     </div>
     <div id="run-error" class="error-box" role="alert" style="display:none; margin-top:1rem;"></div>
     <div id="run-action-error" class="error-box" role="alert" style="display:none; margin-top:1rem;"></div>
+    <div id="export-package-error" class="error-box" role="alert" style="display:none; margin-top:1rem;"></div>
     <div class="page-actions" id="run-actions">
         <button type="button" id="pause-run-btn" class="swr-button swr-button-secondary" style="display:none;">Pause run</button>
         <button type="button" id="resume-run-btn" class="swr-button swr-button-secondary" style="display:none;">Resume run</button>
         <button type="button" id="cancel-run-btn" class="swr-button swr-button-secondary" style="display:none;">Cancel run</button>
         <a id="results-link" class="swr-button" style="display:none; text-decoration:none;" href="#">View results</a>
+        <button type="button" id="export-package-btn" class="swr-button swr-button-secondary" style="display:none;">Export package (ZIP)</button>
     </div>
+    <p id="export-package-help" class="text-muted" style="display:none; margin-top:0.75rem;">The exported package has the study, the results, and what identifies them, to run it again.</p>
 </div>
 
 <script src="/static/js/runs.js"></script>
+<script src="/static/js/export.js"></script>
 <script>
 const RUN_ID = {{ run_id | tojson }};
 
@@ -52,6 +56,9 @@ const CANCEL_BUTTON = document.getElementById('cancel-run-btn');
 const RUN_ACTIONS = document.getElementById('run-actions');
 const RUN_TITLE = document.getElementById('run-title');
 const RESULTS_LINK = document.getElementById('results-link');
+const EXPORT_PACKAGE_BUTTON = document.getElementById('export-package-btn');
+const EXPORT_PACKAGE_ERROR = document.getElementById('export-package-error');
+const EXPORT_PACKAGE_HELP = document.getElementById('export-package-help');
 
 let pollTimer = null;
 let requestInFlight = false;
@@ -125,6 +132,8 @@ function renderRun(run) {
     } else {
         show(RESULTS_LINK, false);
     }
+    show(EXPORT_PACKAGE_BUTTON, run.state === 'completed');
+    show(EXPORT_PACKAGE_HELP, run.state === 'completed');
 
     if (!['completed', 'failed', 'cancelled'].includes(run.state)) {
         schedule(1000);
@@ -223,6 +232,7 @@ async function performRunAction(action) {
 
 PAUSE_BUTTON.addEventListener('click', () => performRunAction('pause'));
 RESUME_BUTTON.addEventListener('click', () => performRunAction('resume'));
+FbfExport.packageButton(EXPORT_PACKAGE_BUTTON, EXPORT_PACKAGE_ERROR, RUN_ID);
 CANCEL_BUTTON.addEventListener('click', () => performRunAction('cancel'));
 
 fetchRun();

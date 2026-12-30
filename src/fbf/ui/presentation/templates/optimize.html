@@ -147,6 +147,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="/static/js/export.js"></script>
 <script>
 (function () {
     'use strict';
@@ -166,6 +167,8 @@
     var distributionAbort = null;
     var curveChart = null;
     var histogramChart = null;
+    var curveExportData = null;
+    var histogramExportData = null;
     var cancelRequested = false;
 
     var wealthFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
@@ -786,6 +789,7 @@
 
     function resetDistributionDisplay() {
         histogramChart = destroyChart(histogramChart);
+        histogramExportData = null;
         byId('swr-histogram-tbody').replaceChildren();
         byId('swr-depletion-probability').textContent = '—';
         byId('swr-preservation-probability').textContent = '—';
@@ -800,6 +804,7 @@
 
     function clearResult() {
         currentResult = null;
+        curveExportData = null;
         resultGeneration += 1;
         distributionGeneration += 1;
         if (distributionAbort) {
@@ -1158,6 +1163,23 @@
                 }
             }
         });
+        var curveRows = (result.points || []).map(function (point) {
+            return [
+                point.withdrawal_rate,
+                point.total_cohorts,
+                point.depletion_success_count,
+                point.depletion_success_rate,
+                point.preservation_success_count,
+                point.preservation_success_rate
+            ];
+        });
+        curveExportData = {
+            chart: curveChart,
+            name: 'swr-curve',
+            columns: ['withdrawal_rate', 'cohorts', 'not_depleted', 'not_depleted_rate', 'preserved', 'preserved_rate'],
+            rows: curveRows,
+            runs: [{ run: result.run_id, configuration: null, label: null }]
+        };
     }
 
     function selectClosestRateToPercent(percent) {
@@ -1302,6 +1324,20 @@
                 }
             }
         });
+        histogramExportData = {
+            chart: histogramChart,
+            name: 'terminal-wealth-histogram',
+            columns: ['withdrawal_rate', 'bin', 'cohorts', 'share'],
+            rows: bins.map(function (bin, index) {
+                return [
+                    data.withdrawal_rate,
+                    labels[index],
+                    bin.count,
+                    bin.share
+                ];
+            }),
+            runs: [{ run: currentRunId, configuration: null, label: null }]
+        };
     }
 
     async function loadDistribution(runId, rate) {
@@ -1751,6 +1787,12 @@
     }
 
     function init() {
+        FbfExport.chartButtons(byId('swr-curve-chart'), function () {
+            return curveChart && curveExportData;
+        });
+        FbfExport.chartButtons(byId('swr-histogram-chart'), function () {
+            return histogramChart && histogramExportData;
+        });
         byId('swr-form').addEventListener('submit', handleSubmit);
         byId('swr-cancel').addEventListener('click', requestCancel);
         byId('swr-update-target').addEventListener('click', handleUpdateTarget);

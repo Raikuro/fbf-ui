@@ -6,6 +6,8 @@ The charts the UI shows and those still to be built. Financial figures come from
 
 ## Available
 
+Each chart can be saved as an image or as its figures in CSV ([D016](DECISIONS.md#d016-export-a-run-with-what-repeats-it)).
+
 ### Results of a run, `/results/{run_id}`
 
 One configuration at a time ([D012](DECISIONS.md#d012-show-one-configuration-at-a-time)).

@@ -64,6 +64,8 @@ let curveGeneration = 0;
 let startMonthsAnswer = null;
 let curveChart = null;
 let trajectoryChart = null;
+let curveExportData = null;
+let trajectoryExportData = null;
 
 function fetchUrl(url, controller) {
     return fetch(url, controller ? { signal: controller.signal } : undefined).then(async response => {
@@ -157,6 +159,8 @@ function setSelection(next, push) {
     if (push) pushSelectionUrl();
     if (curveChart) { curveChart.destroy(); curveChart = null; }
     if (trajectoryChart) { trajectoryChart.destroy(); trajectoryChart = null; }
+    curveExportData = null;
+    trajectoryExportData = null;
     renderChosen();
     renderSelectionState();
 }
@@ -662,6 +666,28 @@ function renderCurveChart(answer) {
             },
         },
     });
+    const fixedNames = Object.keys(answer.fixed || {});
+    const curveColumns = [answer.x];
+    if (answer.line != null) curveColumns.push(answer.line);
+    curveColumns.push('successes', 'simulations', 'success_rate');
+    curveColumns.push(...fixedNames);
+    const curveRows = [];
+    lines.forEach(line => {
+        line.points.forEach(point => {
+            const row = [point.x];
+            if (answer.line != null) row.push(line.value);
+            row.push(point.successes, point.simulations, point.success_rate);
+            fixedNames.forEach(name => row.push(answer.fixed[name]));
+            curveRows.push(row);
+        });
+    });
+    curveExportData = {
+        chart: curveChart,
+        name: 'success-curve',
+        columns: curveColumns,
+        rows: curveRows,
+        runs: [{ run: selections[Number(CURVE_BASE.value)].run, configuration: null, label: null }],
+    };
 }
 
 CURVE_BASE.addEventListener('change', () => {
@@ -845,12 +871,15 @@ async function loadTrajectories(month) {
     show(TRAJECTORY_LOADING, true);
     show(TRAJECTORY_WRAP, false);
     if (trajectoryChart) { trajectoryChart.destroy(); trajectoryChart = null; }
+    trajectoryExportData = null;
     const startAnswer = startMonthsAnswer;
     if (!startAnswer) return;
     const start = startAnswer.start_months.find(item => item.month === month);
     if (!start) return;
     const datasets = [];
     const errors = [];
+    const trajectoryRows = [];
+    const trajectoryRuns = [];
     for (let position = 0; position < selections.length; position += 1) {
         if (gen !== trajectoryGeneration) return;
         const selection = selections[position];
@@ -870,6 +899,21 @@ async function loadTrajectories(month) {
                 borderDash: dashes[position % dashes.length],
                 tension: 0,
                 pointRadius: 0,
+            });
+            trajectoryRuns.push({
+                run: selection.run,
+                configuration: selection.index,
+                label: letters[position],
+            });
+            answer.months.forEach((item, index) => {
+                trajectoryRows.push([
+                    letters[position],
+                    month,
+                    index,
+                    item.date,
+                    item.wealth,
+                    compared ? compared.currency : null,
+                ]);
             });
         } catch (error) {
             if (error.name === 'AbortError' || gen !== trajectoryGeneration) return;
@@ -901,12 +945,25 @@ async function loadTrajectories(month) {
                 },
             },
         });
+        trajectoryExportData = {
+            chart: trajectoryChart,
+            name: 'start-month-trajectories',
+            columns: ['configuration', 'start_month', 'month', 'date', 'wealth', 'currency'],
+            rows: trajectoryRows,
+            runs: trajectoryRuns,
+        };
     }
 }
 
 function hasChart() {
     return typeof window.Chart !== 'undefined' && typeof window.Chart === 'function';
 }
+FbfExport.chartButtons(document.getElementById('curve-chart'), function () {
+    return curveChart && curveExportData;
+});
+FbfExport.chartButtons(document.getElementById('trajectory-chart'), function () {
+    return trajectoryChart && trajectoryExportData;
+});
 function showChartNotice() {
     if (CHART_NOTICE.textContent) return;
     CHART_NOTICE.textContent = 'Chart.js could not be loaded. Tables and lists are still available.';
