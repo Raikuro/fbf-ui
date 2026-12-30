@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from decimal import Decimal
 from http.client import HTTPException
+from socket import gaierror
 from typing import Any, TypedDict, cast
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -175,16 +176,11 @@ class ApiClient:
             except (HTTPException, OSError, ValueError, LookupError, TypeError) as parse_error:
                 raise self._not_the_service(self._base_url, error.code) from parse_error
             raise ServiceError(error.code, code, message) from error
-        except URLError as error:
-            raise ServiceError(
-                503,
-                "service_unavailable",
-                f"fbf-api does not answer at {self._base_url}. {error.reason}\n"
-                f"{_HOW_TO_START}",
-            ) from error
         except (HTTPException, OSError) as error:
-            message = f"fbf-api does not answer at {self._base_url}. {error}\n{_HOW_TO_START}"
-            if (method, path) == ("POST", "/runs"):
+            reason = error.reason if isinstance(error, URLError) else error
+            message = f"fbf-api does not answer at {self._base_url}. {reason}\n{_HOW_TO_START}"
+            never_connected = isinstance(reason, ConnectionRefusedError | gaierror)
+            if (method, path) == ("POST", "/runs") and not never_connected:
                 message += "\nThe run may exist."
             raise ServiceError(503, "service_unavailable", message) from error
         try:
@@ -244,6 +240,10 @@ class ApiClient:
                     "GET", f"/runs/{uuid}/outcomes?{urlencode(query)}"
                 ),
             )
+            if not page["complete"]:
+                raise ServiceError(
+                    409, "RESULT_NOT_READY", f"Run {uuid} is not completed."
+                )
             outcomes.extend(page["outcomes"])
             if page["next"] is None:
                 return outcomes

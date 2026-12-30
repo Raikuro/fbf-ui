@@ -135,6 +135,25 @@ def test_statistics_endpoint(client: TestClient, service: FakeService) -> None:
     assert data["notable_cohorts"]["lowest"] == 0
 
 
+def test_notable_cohorts_of_the_configuration_asked(
+    client: TestClient, service: FakeService
+) -> None:
+    configurations = [_configuration(), _configuration(configuration_index=1, simulations=3)]
+    service.answer(
+        "GET", f"/runs/{UUID}/results", _results_payload(configurations=configurations)
+    )
+    outcomes = [
+        _outcome(configuration_index=1, cohort_index=index, final_wealth=wealth)
+        for index, wealth in enumerate(("900", "1000", "50"))
+    ]
+    service.answer(
+        "GET", f"/runs/{UUID}/outcomes", {"complete": True, "outcomes": outcomes, "next": None}
+    )
+    response = client.get(f"/api/v1/runs/{UUID}/configurations/1/statistics")
+    assert response.json()["notable_cohorts"] == {"lowest": 2, "median": 0, "highest": 1}
+    assert service.requests[-1].query["configuration_index"] == "1"
+
+
 def test_cohort_grid_endpoint(client: TestClient, service: FakeService) -> None:
     service.answer("GET", f"/runs/{UUID}/results", _results_payload())
     service.answer(

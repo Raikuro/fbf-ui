@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
+from itertools import pairwise
 from typing import Any, Literal
 from uuid import UUID
 
@@ -237,6 +238,9 @@ def _search_rates(
         if set(targets_at_rate) != {Decimal("0"), Decimal("1")}:
             raise _not_search("A rate of the run does not have both targets.")
 
+    if len(by_rate) < 2:
+        raise _not_search("The run has only one withdrawal rate.")
+
     depletion = {
         rate: targets_at_rate[Decimal("0")]
         for rate, targets_at_rate in by_rate.items()
@@ -374,7 +378,7 @@ def get_result(
         horizon_years=horizon_years,
         initial_wealth=initial_wealth,
         target_success_rate=float(target),
-        precision=0.001,
+        precision=float(max(high - low for low, high in pairwise(rates))),
         points=points,
         solutions=solutions,
     )

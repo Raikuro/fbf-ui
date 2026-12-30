@@ -81,7 +81,7 @@ def parse_path_study_yaml(payload: ParsePathRequest) -> StudyConfigDTO:
         raise http_error(status.HTTP_404_NOT_FOUND, "FILE_NOT_FOUND", str(err)) from None
     except IsADirectoryError as err:
         raise http_error(status.HTTP_400_BAD_REQUEST, "IS_DIRECTORY", str(err)) from None
-    except ValueError as err:
+    except CORE_ERRORS as err:
         msg = str(err)
         is_schema = any(k in msg for k in ("policy", "cohorts", "dataset"))
         code = "INVALID_SCHEMA" if is_schema else "INVALID_YAML"

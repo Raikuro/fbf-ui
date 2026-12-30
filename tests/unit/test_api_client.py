@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import threading
+from urllib.error import URLError
 
 import pytest
 from support import UUID, FakeService
@@ -124,3 +125,42 @@ def test_closed_connection_after_post_says_run_may_exist() -> None:
     thread.join(timeout=5)
     assert caught.value.status == 503
     assert "The run may exist" in caught.value.message
+
+
+@pytest.mark.parametrize("failure", [BrokenPipeError("pipe"), ConnectionResetError("reset")])
+def test_failure_while_sending_a_study_says_run_may_exist(
+    monkeypatch: pytest.MonkeyPatch, failure: OSError
+) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
+        raise URLError(failure)
+
+    client = ApiClient("http://127.0.0.1:1")
+    monkeypatch.setattr(client._opener, "open", fail)
+    with pytest.raises(RequestError) as caught:
+        client.create_run("metadata: {}")
+    assert "The run may exist" in caught.value.message
+
+
+def test_refused_connection_does_not_say_run_may_exist() -> None:
+    with pytest.raises(RequestError) as caught:
+        ApiClient("http://127.0.0.1:1").create_run("metadata: {}")
+    assert "The run may exist" not in caught.value.message
+
+
+def test_outcomes_of_an_unfinished_run_are_refused(service: FakeService) -> None:
+    service.answer(
+        "GET", f"/runs/{UUID}/outcomes", {"complete": False, "outcomes": [], "next": None}
+    )
+    with pytest.raises(RequestError) as caught:
+        ApiClient(service.url).outcomes(UUID, 0)
+    assert (caught.value.status, caught.value.code) == (409, "RESULT_NOT_READY")
+
+
+def test_trajectory_asks_for_one_cohort_of_one_configuration(service: FakeService) -> None:
+    service.answer("GET", f"/runs/{UUID}/trajectories", {"cohorts": [{"cohort_index": 7}]})
+    assert ApiClient(service.url).trajectory(UUID, 3, 7)["cohort_index"] == 7
+    assert service.requests[0].query == {
+        "configuration_index": "3",
+        "first_cohort": "7",
+        "cohorts": "1",
+    }

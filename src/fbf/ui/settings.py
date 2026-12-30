@@ -11,7 +11,9 @@ from urllib.parse import urlsplit
 DEFAULT_SETTINGS_FILE = Path(__file__).resolve().parents[3] / "fbf-ui.toml"
 DEFAULT_API_URL = "http://127.0.0.1:8765"
 _ENV_SETTINGS_FILE = "FBF_UI_CONFIG"
-_API_URL_ERROR = "api.url must be an http or https URL"
+_API_URL_ERROR = (
+    "api.url must be an http or https URL, without a user, a query, or a fragment"
+)
 
 
 class SettingsError(ValueError):
@@ -33,7 +35,12 @@ def _is_api_url(value: object) -> bool:
         return False
     try:
         parts = urlsplit(value)
-        return parts.scheme in ("http", "https") and bool(parts.hostname) and parts.port != 0
+        return (
+            parts.scheme in ("http", "https")
+            and bool(parts.hostname)
+            and parts.port != 0
+            and not any(mark in value for mark in "@?#")
+        )
     except ValueError:
         return False
 

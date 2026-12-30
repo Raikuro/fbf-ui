@@ -172,6 +172,7 @@ def test_optimize_distribution_uses_decimal_rate(
     assert data["withdrawal_rate"] == 0.04
     assert data["total_cohorts"] == 10
     assert data["depletion_probability"] == 0.5
+    assert data["preservation_probability"] == 1.0
     assert data["percentiles"] == {"p10": 1500000.0, "p50": 1500000.0, "p90": 1500000.0}
     assert service.requests[-1].query["configuration_index"] == "80"
 
@@ -275,6 +276,34 @@ def test_all_the_rates_reach_the_target(client: TestClient, service: FakeService
     }
 
 
+def test_each_criterion_has_its_own_highest_rate(
+    client: TestClient, service: FakeService
+) -> None:
+    rates: dict[str, Any] = _highest_rates()
+    rates["rates"][1] |= {"withdrawal_rate": "0.03", "next_rate": "0.031", "successes": 10}
+    rates["rates"].reverse()
+    _answer_search(service, _results(), rates)
+    solutions = client.get(f"/api/v1/optimize/{UUID}/result").json()["result"]["solutions"]
+    assert [(item["criterion"], item["withdrawal_rate"]) for item in solutions] == [
+        ("depletion", 0.04),
+        ("preservation", 0.03),
+    ]
+
+
+def test_the_precision_is_the_step_of_the_run(
+    client: TestClient, service: FakeService
+) -> None:
+    results: dict[str, Any] = _results()
+    results["configurations"] = [
+        item
+        for item in results["configurations"]
+        if item["parameters"]["withdrawal_rate"] in ("0.03", "0.04")
+    ]
+    _answer_search(service, results)
+    result = client.get(f"/api/v1/optimize/{UUID}/result").json()["result"]
+    assert result["precision"] == 0.01
+
+
 def test_the_target_is_a_parameter_of_the_result(
     client: TestClient, service: FakeService
 ) -> None:
@@ -304,6 +333,7 @@ def _change(index: int, name: str, value: object) -> Callable[[list[Any]], None]
         pytest.param(lambda items: items.pop(), id="a rate without one criterion"),
         pytest.param(lambda items: items.__delitem__(slice(1, None, 2)), id="one criterion"),
         pytest.param(lambda items: items.clear(), id="no configurations"),
+        pytest.param(lambda items: items.__delitem__(slice(2, None)), id="one rate"),
     ],
 )
 def test_a_run_that_is_not_a_search(

@@ -411,6 +411,45 @@ def test_failed_validation_request_is_shown(page: Page, app_server: SimpleNamesp
     expect(page.locator("#validation-status")).to_contain_text("Invalid")
 
 
+def test_a_stopped_service_does_not_make_the_study_invalid(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    message = "fbf-api does not answer.\nTo start it: fbf-api serve"
+    page.route(
+        "**/api/v1/study/validate-form",
+        lambda route: _fulfill(
+            route,
+            {"detail": {"error": {"code": "service_unavailable", "message": message}}},
+            503,
+        ),
+    )
+    _open(page, app_server)
+    page.locator("#study-name").fill("Study")
+
+    expect(page.locator("#validation-status")).to_contain_text("Could not validate")
+    expect(page.locator("#validation-errors")).to_contain_text("To start it: fbf-api serve")
+
+
+def test_a_slow_answer_of_an_old_run_does_not_stop_following_a_new_one(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    old, new = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+    held: list[Any] = []
+    _open(page, app_server)
+    page.route(f"**/api/v1/runs/{old}", lambda route: held.append(route))
+    page.route(
+        f"**/api/v1/runs/{new}",
+        lambda route: _fulfill(route, _run_response(uuid=new, state="completed")),
+    )
+    follow = "uuid => { activeRunUuid = uuid; startPolling(uuid); }"
+    with page.expect_request(f"**/api/v1/runs/{old}"):
+        page.evaluate(follow, old)
+    page.evaluate(follow, new)
+
+    expect(page.locator("#exec-status")).to_have_text("completed")
+    held[0].abort()
+
+
 def test_reset_discards_a_file_that_is_still_loading(
     page: Page, app_server: SimpleNamespace
 ) -> None:

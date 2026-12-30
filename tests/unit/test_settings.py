@@ -53,6 +53,9 @@ def test_bad_toml(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         "127.0.0.1:8765",
         "http://127.0.0.1:not-a-port",
         "http://127.0.0.1:0",
+        "http://user:secret@127.0.0.1:8765",
+        "http://127.0.0.1:8765/?a=b",
+        "http://127.0.0.1:8765/#a",
         8765,
     ],
 )

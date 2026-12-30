@@ -146,7 +146,7 @@
                     </div>
                 </div>
                 <div id="exec-error" style="display: none; margin-top: 0.5rem; color: #f87171;"></div>
-                <div id="exec-poll-error" role="alert" style="display: none; margin-top: 0.5rem; color: #f59e0b;"></div>
+                <div id="exec-poll-error" role="alert" style="white-space: pre-line; display: none; margin-top: 0.5rem; color: #f59e0b;"></div>
                 <div style="margin-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
                     <button type="button" id="exec-cancel-btn" onclick="cancelExecution()" style="display: none;">Cancel Execution</button>
                     <a id="exec-run-link" href="#" style="display: none; color: var(--accent-blue);">View run</a>
@@ -170,7 +170,6 @@
     let activeRunUuid = null;
     let runActive = false;
     let executing = false;
-    let pollInFlight = false;
     let pollStopped = false;
     let cancelling = false;
 
@@ -269,7 +268,7 @@
             arrays[field] = values;
         });
         if (invalid) {
-            showInvalidConfiguration('Enter a finite number for every array value.');
+            showValidationProblem('Invalid Configuration', 'Enter a finite number for every array value.');
             return null;
         }
 
@@ -316,20 +315,23 @@
             body: JSON.stringify(config),
         })
         .then(async response => {
-            const data = await response.json();
-            if (revision !== formRevision || requestId !== validationRequest) return;
             if (!response.ok) {
-                const problem = Array.isArray(data.detail) ? data.detail[0] : null;
-                showInvalidConfiguration(problem
-                    ? `${problem.loc.slice(1).join('.')}: ${problem.msg}` : 'Validation failed.');
+                const message = await readApiError(response, 'Validation failed.');
+                if (revision !== formRevision || requestId !== validationRequest) return;
+                showValidationProblem(
+                    response.status < 500 ? 'Invalid Configuration' : 'Could not validate',
+                    message
+                );
                 return;
             }
+            const data = await response.json();
+            if (revision !== formRevision || requestId !== validationRequest) return;
             updateValidationResults(data);
         })
         .catch(error => {
             if (revision !== formRevision || requestId !== validationRequest) return;
             console.error('Validation error:', error);
-            showInvalidConfiguration('Validation request failed.');
+            showValidationProblem('Invalid Configuration', 'Validation request failed.');
         });
     }
 
@@ -367,14 +369,15 @@
 
     function showValidationError(message) {
         const errorsDiv = document.getElementById('validation-errors');
-        errorsDiv.innerHTML = '<h4>Error:</h4><p>' + escapeHtml(message) + '</p>';
+        errorsDiv.innerHTML = '<h4>Error:</h4><p style="white-space: pre-line;">'
+            + escapeHtml(message) + '</p>';
         errorsDiv.style.display = 'block';
     }
 
-    function showInvalidConfiguration(message) {
+    function showValidationProblem(title, message) {
         document.getElementById('validation-results').style.display = 'block';
         document.getElementById('validation-status').innerHTML =
-            '<span style="color: red;">✗ Invalid Configuration</span>';
+            '<span style="color: red;">✗ ' + escapeHtml(title) + '</span>';
         document.getElementById('validation-success').style.display = 'none';
         document.getElementById('preview-btn').disabled = true;
         updateExecuteButton();
@@ -777,6 +780,8 @@
         stopPolling();
         pollStopped = false;
 
+        let inFlight = false;
+
         const schedule = delay => {
             if (pollStopped || activeRunUuid !== uuid) return;
             if (executionPollTimer) clearTimeout(executionPollTimer);
@@ -787,8 +792,8 @@
         };
 
         const poll = () => {
-            if (pollStopped || activeRunUuid !== uuid || pollInFlight) return;
-            pollInFlight = true;
+            if (pollStopped || activeRunUuid !== uuid || inFlight) return;
+            inFlight = true;
             fetch('/api/v1/runs/' + encodeURIComponent(uuid))
                 .then(async response => {
                     if (response.status === 404) {
@@ -821,7 +826,7 @@
                     schedule(5000);
                 })
                 .finally(() => {
-                    pollInFlight = false;
+                    inFlight = false;
                 });
         };
 

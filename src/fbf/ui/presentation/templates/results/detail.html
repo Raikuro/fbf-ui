@@ -117,6 +117,7 @@ const P11_CONTAINER = document.getElementById('p11-heatmap-container');
 const P11_SUMMARY = document.getElementById('p11-summary');
 
 let configurations = [];
+let shownParameters = [];
 let currency = null;
 let selectedConfiguration = null;
 let currentStatistics = null;
@@ -249,7 +250,8 @@ function showError(message) {
     show(ERROR_CARD, true);
 }
 
-function parameterLabel(config) {
+// The parameters that tell one configuration from another, or all if none changes.
+function findShownParameters() {
     const keys = [];
     configurations.forEach(item => {
         Object.keys(item.parameters || {}).forEach(key => {
@@ -263,7 +265,11 @@ function parameterLabel(config) {
         }));
         return values.size > 1;
     });
-    const shown = changing.length ? changing : keys;
+    return changing.length ? changing : keys;
+}
+
+function parameterLabel(config) {
+    const shown = shownParameters;
     if (!shown.length) return 'Configuration ' + config.configuration_index;
     return shown.map(key => {
         const parameters = config.parameters || {};
@@ -866,6 +872,7 @@ async function initialize() {
         const results = await resultsResponse.json();
         configurations = Array.isArray(results.configurations) ? results.configurations : [];
         currency = results.currency || null;
+        shownParameters = findShownParameters();
         show(RESULTS_LOADING, false);
         if (!configurations.length) {
             showError('No configurations are available for this run.');
