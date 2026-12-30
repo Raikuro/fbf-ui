@@ -46,9 +46,10 @@ this checkout's `src/`, even though the shared `.venv` has an editable install
 of the primary checkout. A bare `pytest` in a worktree would test the primary
 checkout instead.
 
-`tests/integration/test_real_service.py` starts `fbf-api` and an empty PostgreSQL in Docker, from the installed
-checkout `../fbf-api` or the one in `FBF_API_DIR`, and is skipped without it. The other tests use the fake service of
-`tests/support.py`.
+`tests/integration/test_real_service.py` and `tests/integration/test_real_browser.py` start `fbf-api` and an empty
+PostgreSQL in Docker through `tests/real_service.py`, from the installed checkout `../fbf-api` or the one in
+`FBF_API_DIR`, and are skipped without the checkouts of `fbf-api` and `fbf-core`. The browser file also runs Chromium
+against the UI under uvicorn. The other tests use the fake service of `tests/support.py`.
 
 For interface changes, also check in the running application:
 

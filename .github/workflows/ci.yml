@@ -50,7 +50,9 @@ jobs:
       # Without the service this test is skipped, and the gate would pass.
       - name: Check that the integration test was run
         working-directory: fbf-ui
-        run: grep -E "[0-9]+ passed" build/test-logs/*test_real_service.py*.log
+        run: |
+          grep -E "[0-9]+ passed" build/test-logs/*test_real_service.py*.log
+          grep -E "[0-9]+ passed" build/test-logs/*test_real_browser.py*.log
 
       - name: Keep the logs of a failure
         if: failure()

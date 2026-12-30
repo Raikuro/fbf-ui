@@ -5,104 +5,34 @@ It needs Docker and an installed checkout of fbf-api next to this repository, or
 
 from __future__ import annotations
 
-import io
 import json
-import os
-import socket
-import subprocess
-import time
-import zipfile
 from collections.abc import Iterator
-from pathlib import Path
-from typing import Any
 
-import fbf.core
 import pytest
 from fastapi.testclient import TestClient
+from real_service import (
+    _STUDY,
+    _completed,
+    _get,
+    _package,
+    _post,
+    real_service,
+)
 
 from fbf.ui.main import create_app
 from fbf.ui.settings import Settings
 
-_SERVICE = Path(
-    os.environ.get("FBF_API_DIR") or Path(__file__).resolve().parents[3] / "fbf-api"
-).resolve()
-_DATA_DIR = Path(fbf.core.__file__).resolve().parents[3] / "data" / "inputs" / "ern"
-_DEADLINE_SECONDS = 60
-
-if not (_SERVICE / ".venv" / "bin" / "fbf-api").exists() or not _DATA_DIR.is_dir():
-    pytest.skip("needs checkouts of fbf-api and fbf-core", allow_module_level=True)
-
-# Both end when the input is closed, which also happens if the tests are killed.
-_SERVICE_SCRIPT = """
-export FBF_API_DATABASE_URL="$FBF_API_TEST_DATABASE_URL"
-fbf-api serve & fbf-api work &
-read -r _
-kill $(jobs -p); wait
-"""
-# 132 cohorts of 30 years, and fewer of 60 because the last ones have no data.
-_STUDY = """\
-metadata: {name: Two horizons}
-cohorts: {horizon_years: [30, 60], start_date: 1960-01-01, end_date: 1970-12-01}
-allocation_policy: {type: ConstantAllocationPolicy, equity_allocation: [0.60, 0.75]}
-withdrawal_policy: {type: FixedRealWithdrawalPolicy, withdrawal_rate: [0.04]}
-"""
-
 
 @pytest.fixture(scope="module")
 def ui(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
-    directory = tmp_path_factory.mktemp("service")
-    with socket.socket() as free:
-        free.bind(("127.0.0.1", 0))
-        port = free.getsockname()[1]
-    settings = directory / "fbf-api.toml"
-    settings.write_text(
-        f"data_dir = {json.dumps(str(_DATA_DIR))}\nport = {port}\n"
-        "memory_limit_mb = 2048\nmax_workers = 4\n"
-    )
-    environment = os.environ | {
-        "FBF_API_CONFIG": str(settings),
-        "PATH": f"{_SERVICE / '.venv' / 'bin'}:{os.environ['PATH']}",
-        # Not the one of the tests, which has the UI.
-        "PYTHONPATH": os.environ.get("FBF_CORE_SRC", ""),
-    }
-    log = directory / "service.log"
-    with log.open("wb") as output:
-        process = subprocess.Popen(
-            [_SERVICE / "tools" / "test-database.sh", "bash", "-c", _SERVICE_SCRIPT],
-            stdin=subprocess.PIPE,
-            stdout=output,
-            stderr=output,
-            env=environment,
-        )
-    try:
-        app = create_app(Settings(f"http://127.0.0.1:{port}"))
+    with real_service(tmp_path_factory.mktemp("service")) as service:
+        app = create_app(Settings(service.url))
         with TestClient(app, base_url="http://localhost") as client:
-            end = time.monotonic() + _DEADLINE_SECONDS
-            while client.get("/api/v1/runs").status_code != 200:
-                assert time.monotonic() < end and process.poll() is None, log.read_text()
-                time.sleep(0.2)
+            service.wait_until(
+                lambda: client.get("/api/v1/runs").status_code == 200,
+                "the UI did not reach the service",
+            )
             yield client
-    finally:
-        process.communicate(timeout=_DEADLINE_SECONDS)
-
-
-def _get(ui: TestClient, path: str) -> Any:
-    response = ui.get(f"/api/v1{path}")
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
-def _post(ui: TestClient, path: str, body: dict[str, Any], status: int = 200) -> Any:
-    response = ui.post(f"/api/v1{path}", json=body)
-    assert response.status_code == status, response.text
-    return response.json()
-
-
-def _completed(ui: TestClient, uuid: str) -> None:
-    end = time.monotonic() + _DEADLINE_SECONDS
-    while (run := _get(ui, f"/runs/{uuid}"))["state"] != "completed":
-        assert run["state"] in ("queued", "running") and time.monotonic() < end, run
-        time.sleep(0.2)
 
 
 def test_search_gives_the_figures_of_ern(ui: TestClient) -> None:
@@ -157,13 +87,6 @@ def test_a_study_from_its_yaml_to_its_charts(ui: TestClient) -> None:
     assert grid["horizons"] == [30, 60]
     filled = sum(cell is not None for row in grid["grid"]["success"] for cell in row)
     assert filled == grid["total_units"]
-
-
-def _package(ui: TestClient, uuid: str) -> dict[str, str]:
-    response = ui.get(f"/api/v1/runs/{uuid}/package")
-    assert response.status_code == 200, response.text
-    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
-        return {name: archive.read(name).decode() for name in archive.namelist()}
 
 
 def test_an_exported_study_repeats_its_run(ui: TestClient) -> None:
