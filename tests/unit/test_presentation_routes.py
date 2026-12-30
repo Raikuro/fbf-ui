@@ -33,18 +33,40 @@ def test_study_route(client: TestClient) -> None:
     assert "<title>Study Configuration — FIRE Backtesting Framework</title>" in html
     assert 'href="/study" class="nav-link active"' in html
     assert 'href="/" class="nav-link "' in html
-    assert 'href="/run" class="nav-link "' in html
+    assert 'href="/runs" class="nav-link "' in html
     assert "Phase P5" in html
 
 
 def test_run_route(client: TestClient) -> None:
-    """Verify GET /run renders run page with run nav active."""
-    response = client.get("/run")
+    """Verify GET /runs renders the runs page with runs nav active."""
+    response = client.get("/runs")
     assert response.status_code == 200
     html = response.text
-    assert "<title>Simulation Run — FIRE Backtesting Framework</title>" in html
-    assert 'href="/run" class="nav-link active"' in html
+    assert "<title>Runs — FIRE Backtesting Framework</title>" in html
+    assert 'href="/runs" class="nav-link active"' in html
     assert 'href="/study" class="nav-link "' in html
+
+
+def test_run_detail_route(client: TestClient) -> None:
+    """Verify GET /runs/{id} renders one run with the UUID in the page."""
+    run_id = "11111111-1111-4111-8111-111111111111"
+    response = client.get(f"/runs/{run_id}")
+    assert response.status_code == 200
+    html = response.text
+    assert "<title>Run — FIRE Backtesting Framework</title>" in html
+    assert 'href="/runs" class="nav-link active"' in html
+    assert run_id in html
+
+
+def test_result_detail_route(client: TestClient) -> None:
+    """Verify GET /results/{id} renders the results page with the UUID."""
+    run_id = "11111111-1111-4111-8111-111111111111"
+    response = client.get(f"/results/{run_id}")
+    assert response.status_code == 200
+    html = response.text
+    assert "<title>Results — FIRE Backtesting Framework</title>" in html
+    assert 'href="/results" class="nav-link active"' in html
+    assert run_id in html
 
 
 def test_results_route(client: TestClient) -> None:
@@ -54,7 +76,7 @@ def test_results_route(client: TestClient) -> None:
     html = response.text
     assert "<title>Results &amp; Visualization — FIRE Backtesting Framework</title>" in html
     assert 'href="/results" class="nav-link active"' in html
-    assert 'href="/run" class="nav-link "' in html
+    assert 'href="/runs" class="nav-link "' in html
 
 
 def test_compare_route(client: TestClient) -> None:
@@ -66,23 +88,17 @@ def test_compare_route(client: TestClient) -> None:
     assert 'href="/compare" class="nav-link active"' in html
 
 
-def test_persistence_route(client: TestClient) -> None:
-    """Verify GET /persistence renders persistence page with persistence nav active."""
-    response = client.get("/persistence")
-    assert response.status_code == 200
-    html = response.text
-    assert "<title>SQLite Persistence Browser — FIRE Backtesting Framework</title>" in html
-    assert 'href="/persistence" class="nav-link active"' in html
+def test_removed_run_and_persistence_routes(client: TestClient) -> None:
+    """Verify the old /run and /persistence pages are gone."""
+    assert client.get("/run").status_code == 404
+    assert client.get("/persistence").status_code == 404
+    assert client.get("/persistence/experiments/test-id-123").status_code == 404
 
 
-def test_persistence_experiment_route(client: TestClient) -> None:
-    """Verify GET /persistence/experiments/{id} renders experiment detail page."""
-    response = client.get("/persistence/experiments/test-id-123")
-    assert response.status_code == 200
-    html = response.text
-    assert "<title>Experiment Detail — FIRE Backtesting Framework</title>" in html
-    assert 'href="/persistence" class="nav-link active"' in html
-    assert "test-id-123" in html
+def test_invalid_run_and_result_uuids_return_422(client: TestClient) -> None:
+    """Verify run and result presentation routes require a UUID."""
+    assert client.get("/runs/not-a-uuid").status_code == 422
+    assert client.get("/results/not-a-uuid").status_code == 422
 
 
 def test_static_css_served(client: TestClient) -> None:

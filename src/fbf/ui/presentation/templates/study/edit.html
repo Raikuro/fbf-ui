@@ -35,14 +35,6 @@
                     <div class="error-message" id="version-error"></div>
                 </div>
 
-                <!-- Dataset Directory Field -->
-                <div class="form-group">
-                    <label for="study-data-dir">Dataset Directory</label>
-                    <input type="text" id="study-data-dir" name="data_dir" placeholder="e.g., datasets/ern" required>
-                    <div class="error-message" id="data-dir-error"></div>
-                    <small style="color: var(--text-muted);">Operational input, constrained to the workspace root. Not included in exported YAML.</small>
-                </div>
-
                 <!-- Allocation Policy Type Field -->
                 <div class="form-group">
                     <label for="allocation-type">Allocation Policy Type</label>
@@ -154,8 +146,11 @@
                     </div>
                 </div>
                 <div id="exec-error" style="display: none; margin-top: 0.5rem; color: #f87171;"></div>
-                <div style="margin-top: 0.75rem;">
+                <div id="exec-poll-error" role="alert" style="display: none; margin-top: 0.5rem; color: #f59e0b;"></div>
+                <div style="margin-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
                     <button type="button" id="exec-cancel-btn" onclick="cancelExecution()" style="display: none;">Cancel Execution</button>
+                    <a id="exec-run-link" href="#" style="display: none; color: var(--accent-blue);">View run</a>
+                    <a id="exec-results-link" href="#" style="display: none; color: var(--accent-blue);">View results</a>
                 </div>
             </div>
         </div>
@@ -164,7 +159,6 @@
 
 <script>
     let sourceYaml = null;
-    let datasetIdentifier = null;
     let loadedTexts = {};
     let loadRequest = 0;
     let validationTimeout = null;
@@ -172,6 +166,13 @@
     let previewedRevision = null;
     let validationRequest = 0;
     let addedPolicyOptions = [];
+    let executionPollTimer = null;
+    let activeRunUuid = null;
+    let runActive = false;
+    let executing = false;
+    let pollInFlight = false;
+    let pollStopped = false;
+    let cancelling = false;
 
     document.addEventListener('DOMContentLoaded', function() {
         initializeArrayFields();
@@ -276,8 +277,6 @@
             name: textValue('study-name') || (sourceYaml ? '' : 'Unnamed Study'),
             description: textValue('study-description'),
             version: textValue('study-version'),
-            data_dir: document.getElementById('study-data-dir').value || null,
-            dataset_identifier: datasetIdentifier,
             allocation_policy_type: document.getElementById('allocation-type').value,
             allocation_policy_values: arrays.allocation_policy_values,
             withdrawal_policy_type: document.getElementById('withdrawal-type').value,
@@ -292,9 +291,7 @@
     function invalidatePreview() {
         formRevision += 1;
         if (validationTimeout) clearTimeout(validationTimeout);
-        const executeBtn = document.getElementById('execute-btn');
-        executeBtn.disabled = true;
-        executeBtn.textContent = 'Execute Study';
+        updateExecuteButton();
         document.getElementById('preview-btn').disabled = true;
         document.getElementById('study-plan-preview').style.display = 'none';
     }
@@ -343,7 +340,6 @@
         const successDiv = document.getElementById('validation-success');
         const unitCountSpan = document.getElementById('unit-count');
         const previewBtn = document.getElementById('preview-btn');
-        const executeBtn = document.getElementById('execute-btn');
 
         if (data.is_valid) {
             statusDiv.innerHTML = '<span style="color: green;">✓ Valid Configuration</span>';
@@ -351,12 +347,12 @@
             successDiv.style.display = 'block';
             unitCountSpan.textContent = data.unit_count;
             previewBtn.disabled = false;
-            executeBtn.disabled = true;
+            updateExecuteButton();
         } else {
             statusDiv.innerHTML = '<span style="color: red;">✗ Invalid Configuration</span>';
             successDiv.style.display = 'none';
             previewBtn.disabled = true;
-            executeBtn.disabled = true;
+            updateExecuteButton();
 
             if (data.errors && data.errors.length > 0) {
                 errorsDiv.innerHTML = '<h4>Errors:</h4><ul>' +
@@ -381,7 +377,7 @@
             '<span style="color: red;">✗ Invalid Configuration</span>';
         document.getElementById('validation-success').style.display = 'none';
         document.getElementById('preview-btn').disabled = true;
-        document.getElementById('execute-btn').disabled = true;
+        updateExecuteButton();
         showValidationError(message);
     }
 
@@ -406,12 +402,16 @@
             });
         initializeArrayFields();
         sourceYaml = null;
-        datasetIdentifier = null;
         document.getElementById('source-notice').hidden = true;
         document.getElementById('validation-results').style.display = 'none';
         document.getElementById('yaml-preview').style.display = 'none';
         document.getElementById('execution-status').style.display = 'none';
         stopPolling();
+        activeRunUuid = null;
+        runActive = false;
+        cancelling = false;
+        clearPollError();
+        updateExecuteButton();
     }
 
     function loadFromFile() {
@@ -456,14 +456,10 @@
         addedPolicyOptions.forEach(option => option.remove());
         addedPolicyOptions = [];
         sourceYaml = configDTO.source_yaml || null;
-        datasetIdentifier = configDTO.dataset_identifier || null;
         document.getElementById('source-notice').hidden = !sourceYaml;
         loadTextValue('study-name', configDTO.name);
         loadTextValue('study-description', configDTO.description);
         loadTextValue('study-version', configDTO.version);
-        if (configDTO.data_dir) {
-            document.getElementById('study-data-dir').value = configDTO.data_dir;
-        }
         setPolicyValue('allocation-type', configDTO.allocation_policy_type);
         setPolicyValue('withdrawal-type', configDTO.withdrawal_policy_type);
 
@@ -563,7 +559,7 @@
             renderPreview(data);
             document.getElementById('study-plan-preview').style.display = 'block';
             previewedRevision = revision;
-            document.getElementById('execute-btn').disabled = false;
+            updateExecuteButton();
         })
         .catch(error => {
             if (revision !== formRevision) return;
@@ -586,27 +582,15 @@
                         <tr><td>Name</td><td>${escapeHtml(data.study_name)}</td></tr>
                         <tr><td>Description</td><td>${escapeHtml(data.description || '-')}</td></tr>
                         <tr><td>Version</td><td>${escapeHtml(data.version || '-')}</td></tr>
-                        <tr><td>Dataset Directory</td><td>${escapeHtml(data.data_dir)}</td></tr>
-                        <tr><td>Legacy Dataset Label</td><td>${escapeHtml(data.dataset_identifier || 'Not recorded')}</td></tr>
-                        <tr><td>Initial Wealth</td><td>${data.initial_wealth} EUR</td></tr>
+                        <tr><td>Initial Wealth</td><td>${escapeHtml(data.initial_wealth)} EUR</td></tr>
                     </table>
                 </div>
 
                 <div class="preview-section">
                     <h4>Workload Summary</h4>
                     <table class="preview-table">
-                        <tr><td>Cohorts</td><td>${data.num_cohorts}</td></tr>
                         <tr><td>Parameter Configs</td><td>${data.num_parameter_configs}</td></tr>
                         <tr><td>Total Simulation Units</td><td><strong>${data.total_simulation_units}</strong></td></tr>
-                        <tr><td>Experiment Horizon</td><td>${data.experiment_horizon_months} months</td></tr>
-                    </table>
-                </div>
-
-                <div class="preview-section">
-                    <h4>Cohort Date Range</h4>
-                    <table class="preview-table">
-                        <tr><td>Start Date</td><td>${data.cohort_date_start}</td></tr>
-                        <tr><td>End Date</td><td>${data.cohort_date_end}</td></tr>
                     </table>
                 </div>
 
@@ -648,125 +632,233 @@
         return div.innerHTML;
     }
 
-    let executionPollInterval = null;
+    function updateExecuteButton() {
+        const execBtn = document.getElementById('execute-btn');
+        if (!execBtn) return;
+        execBtn.textContent = executing ? 'Starting...' : 'Execute Study';
+        execBtn.disabled = executing || runActive || previewedRevision !== formRevision;
+    }
+
+    async function readApiError(response, fallback) {
+        try {
+            const data = await response.json();
+            const detail = data && data.detail;
+            if (detail && detail.error && detail.error.message) {
+                return String(detail.error.message);
+            }
+            if (Array.isArray(detail) && detail.length) {
+                const first = detail[0];
+                if (first && first.msg) {
+                    const where = Array.isArray(first.loc) && first.loc.length > 1
+                        ? first.loc.slice(1).join('.') + ': '
+                        : '';
+                    return where + String(first.msg);
+                }
+            }
+            if (typeof detail === 'string' && detail) return detail;
+        } catch (error) {
+            // Use the fallback when the response is not JSON.
+        }
+        return fallback;
+    }
+
+    function isRunActive(state) {
+        return ['queued', 'running', 'paused'].includes(state);
+    }
+
+    function showPollError(message) {
+        const errorDiv = document.getElementById('exec-poll-error');
+        errorDiv.textContent = message;
+        errorDiv.style.display = 'block';
+    }
+
+    function clearPollError() {
+        const errorDiv = document.getElementById('exec-poll-error');
+        errorDiv.textContent = '';
+        errorDiv.style.display = 'none';
+    }
 
     function executeStudy() {
         const config = buildStudyConfig();
-        if (!config) return;
+        if (!config || executing) return;
 
-        const revision = formRevision;
-        const execBtn = document.getElementById('execute-btn');
-        execBtn.disabled = true;
-        execBtn.textContent = 'Starting...';
+        executing = true;
+        clearPollError();
+        updateExecuteButton();
 
-        fetch('/api/v1/run/execute-config', {
+        fetch('/api/v1/runs', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+            },
             body: JSON.stringify(config),
         })
-        .then(response => {
+        .then(async response => {
             if (!response.ok) {
-                return response.json().then(err => {
-                    throw new Error(err.detail?.error?.message || 'Execution failed');
-                });
+                throw new Error(await readApiError(response, 'Execution failed'));
             }
             return response.json();
         })
         .then(data => {
-            const cancelBtn = document.getElementById('exec-cancel-btn');
-            cancelBtn.disabled = false;
-            cancelBtn.textContent = 'Cancel Execution';
+            executing = false;
+            activeRunUuid = data.uuid;
+            pollStopped = false;
             showExecutionStatus(data);
-            startPolling(data.job_id);
+            if (isRunActive(data.state)) {
+                startPolling(data.uuid);
+            } else {
+                stopPolling();
+                updateExecuteButton();
+            }
         })
         .catch(error => {
+            executing = false;
             console.error('Execution error:', error);
             alert('Error starting execution: ' + error.message);
-            execBtn.disabled = revision !== formRevision;
-            execBtn.textContent = 'Execute Study';
+            updateExecuteButton();
         });
     }
 
     function showExecutionStatus(data) {
         document.getElementById('execution-status').style.display = 'block';
-        document.getElementById('exec-status').textContent = data.status;
-        document.getElementById('exec-job-id').textContent = data.job_id;
-        document.getElementById('exec-progress').textContent =
-            data.total_units > 0 ? `${data.progress_percentage.toFixed(1)}%` : '-';
-        document.getElementById('exec-units').textContent =
-            data.total_units > 0 ? `${data.units_completed} / ${data.total_units}` : '-';
+        document.getElementById('exec-status').textContent = data.state;
+        document.getElementById('exec-job-id').textContent = data.uuid;
 
-        if (data.total_units > 0) {
-            document.getElementById('exec-progress-bar-container').style.display = 'block';
-            document.getElementById('exec-progress-bar').style.width = data.progress_percentage + '%';
+        const progress = Number(data.progress_percentage);
+        const percentage = Number.isFinite(progress) ? progress : 0;
+        document.getElementById('exec-progress').textContent = percentage.toFixed(1) + '%';
+        document.getElementById('exec-units').textContent =
+            String(data.batches_completed) + ' / ' + String(data.batches_total);
+        document.getElementById('exec-progress-bar-container').style.display = 'block';
+        document.getElementById('exec-progress-bar').style.width =
+            Math.max(0, Math.min(100, percentage)) + '%';
+
+        const runLink = document.getElementById('exec-run-link');
+        if (data.uuid) {
+            runLink.href = '/runs/' + encodeURIComponent(data.uuid);
+            runLink.style.display = 'inline-block';
+        } else {
+            runLink.style.display = 'none';
+        }
+        const resultsLink = document.getElementById('exec-results-link');
+        if (data.state === 'completed' && data.uuid) {
+            resultsLink.href = '/results/' + encodeURIComponent(data.uuid);
+            resultsLink.style.display = 'inline-block';
+        } else {
+            resultsLink.style.display = 'none';
         }
 
+        const active = isRunActive(data.state);
         const cancelBtn = document.getElementById('exec-cancel-btn');
-        if (data.status === 'RUNNING' || data.status === 'QUEUED') {
+        if (active) {
             cancelBtn.style.display = 'inline-block';
+            if (!cancelling) {
+                cancelBtn.disabled = false;
+                cancelBtn.textContent = 'Cancel Execution';
+            }
         } else {
             cancelBtn.style.display = 'none';
         }
 
         const errorDiv = document.getElementById('exec-error');
-        if (data.error_message) {
-            errorDiv.textContent = data.error_message;
+        if (data.error) {
+            errorDiv.textContent = data.error;
             errorDiv.style.display = 'block';
         } else {
+            errorDiv.textContent = '';
             errorDiv.style.display = 'none';
         }
+
+        runActive = active;
+        updateExecuteButton();
     }
 
-    function startPolling(jobId) {
+    function startPolling(uuid) {
         stopPolling();
-        executionPollInterval = setInterval(() => {
-            fetch(`/api/v1/run/status/${jobId}`)
-                .then(response => {
-                    if (!response.ok) throw new Error('Status fetch failed');
+        pollStopped = false;
+
+        const schedule = delay => {
+            if (pollStopped || activeRunUuid !== uuid) return;
+            if (executionPollTimer) clearTimeout(executionPollTimer);
+            executionPollTimer = setTimeout(() => {
+                executionPollTimer = null;
+                poll();
+            }, delay);
+        };
+
+        const poll = () => {
+            if (pollStopped || activeRunUuid !== uuid || pollInFlight) return;
+            pollInFlight = true;
+            fetch('/api/v1/runs/' + encodeURIComponent(uuid))
+                .then(async response => {
+                    if (response.status === 404) {
+                        pollStopped = true;
+                        stopPolling();
+                        showPollError(await readApiError(response, 'Run not found'));
+                        runActive = false;
+                        updateExecuteButton();
+                        return null;
+                    }
+                    if (!response.ok) {
+                        throw new Error(await readApiError(response, 'Status fetch failed'));
+                    }
                     return response.json();
                 })
                 .then(data => {
+                    if (!data || pollStopped || activeRunUuid !== uuid) return;
+                    clearPollError();
                     showExecutionStatus(data);
-                    if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(data.status)) {
+                    if (isRunActive(data.state)) {
+                        schedule(1000);
+                    } else {
                         stopPolling();
-                        document.getElementById('execute-btn').disabled =
-                            previewedRevision !== formRevision;
-                        document.getElementById('execute-btn').textContent = 'Execute Study';
                     }
                 })
                 .catch(error => {
+                    if (pollStopped || activeRunUuid !== uuid) return;
                     console.error('Polling error:', error);
-                    stopPolling();
+                    showPollError(error.message || 'Status fetch failed');
+                    schedule(5000);
+                })
+                .finally(() => {
+                    pollInFlight = false;
                 });
-        }, 1000);
+        };
+
+        schedule(1000);
     }
 
     function stopPolling() {
-        if (executionPollInterval) {
-            clearInterval(executionPollInterval);
-            executionPollInterval = null;
+        if (executionPollTimer) {
+            clearTimeout(executionPollTimer);
+            executionPollTimer = null;
         }
+        pollStopped = true;
     }
 
     function cancelExecution() {
-        const jobId = document.getElementById('exec-job-id').textContent;
-        if (!jobId || jobId === '-') return;
+        const uuid = activeRunUuid || document.getElementById('exec-job-id').textContent;
+        if (!uuid || uuid === '-') return;
 
+        cancelling = true;
         const cancelBtn = document.getElementById('exec-cancel-btn');
         cancelBtn.disabled = true;
         cancelBtn.textContent = 'Cancelling...';
 
-        fetch(`/api/v1/run/cancel/${jobId}`, { method: 'POST' })
-            .then(response => {
-                if (!response.ok) return response.json().then(err => {
-                    throw new Error(err.detail?.error?.message || 'Cancel failed');
-                });
+        fetch('/api/v1/runs/' + encodeURIComponent(uuid) + '/cancel', { method: 'POST' })
+            .then(async response => {
+                if (!response.ok) {
+                    throw new Error(await readApiError(response, 'Cancel failed'));
+                }
                 return response.json();
             })
             .then(data => {
+                cancelling = false;
                 showExecutionStatus(data);
+                if (!isRunActive(data.state)) stopPolling();
             })
             .catch(error => {
+                cancelling = false;
                 console.error('Cancel error:', error);
                 alert('Error cancelling: ' + error.message);
                 cancelBtn.disabled = false;

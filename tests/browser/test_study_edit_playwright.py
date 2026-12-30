@@ -89,23 +89,37 @@ def _preview_response() -> dict[str, Any]:
         "study_name": "Loaded Study",
         "description": "Loaded",
         "version": "1.0",
-        "data_dir": "datasets",
-        "dataset_identifier": None,
         "allocation_policy_type": "ConstantAllocationPolicy",
         "allocation_values": [0.0, 1.0],
         "withdrawal_policy_type": "Part49WithdrawalPolicy",
         "withdrawal_values": [0.04],
         "horizon_years": [30],
         "final_value_target_values": None,
-        "num_cohorts": 1,
         "num_parameter_configs": 1,
         "total_simulation_units": 1,
-        "cohort_date_start": "1970-01-01",
-        "cohort_date_end": "1970-01-01",
         "parameter_axes": [],
-        "experiment_horizon_months": 361,
         "initial_wealth": "1000000.00",
+        "other_settings": None,
     }
+
+
+def _run_response(**changes: Any) -> dict[str, Any]:
+    return {
+        "uuid": "11111111-1111-4111-8111-111111111111",
+        "study_name": "Loaded Study",
+        "state": "queued",
+        "units": 1,
+        "batches_total": 8,
+        "batches_completed": 0,
+        "progress_percentage": 0.0,
+        "definition_hash": "d" * 64,
+        "data_hash": "e" * 64,
+        "core_version": "0.1.0.dev0",
+        "created_at": "2026-12-29T10:00:00+00:00",
+        "started_at": None,
+        "finished_at": None,
+        "error": None,
+    } | changes
 
 
 def _fulfill(route: Any, payload: dict[str, Any], status: int = 200) -> None:
@@ -121,8 +135,6 @@ def _load_yaml(page: Page, yaml_content: str) -> None:
         "name": "Loaded Study",
         "description": "Loaded",
         "version": "1.0",
-        "data_dir": None,
-        "dataset_identifier": None,
         "allocation_policy_type": "ConstantAllocationPolicy",
         "allocation_policy_values": [0.0, 1.0],
         "withdrawal_policy_type": "Part49WithdrawalPolicy",
@@ -166,7 +178,6 @@ def test_new_form_sends_defaults_and_no_target(page: Page, app_server: SimpleNam
     page.route("**/api/v1/study/validate-form", validate)
     _open(page, app_server)
     page.locator("#study-name").fill("New Study")
-    page.locator("#study-data-dir").fill("datasets")
     with page.expect_response("**/api/v1/study/validate-form"):
         page.get_by_role("button", name="Validate Configuration").click()
 
@@ -191,7 +202,6 @@ def test_loaded_study_source_and_zero_values_reach_preview_and_execute(
     preview_requests: list[dict[str, Any]] = []
     execute_requests: list[dict[str, Any]] = []
     _open(page, app_server)
-    page.locator("#study-data-dir").fill("datasets")
     _load_yaml(page, yaml_content)
 
     def preview(route: Any) -> None:
@@ -202,31 +212,25 @@ def test_loaded_study_source_and_zero_values_reach_preview_and_execute(
         execute_requests.append(route.request.post_data_json)
         _fulfill(
             route,
-            {
-                "job_id": "browser-test-job",
-                "status": "COMPLETED",
-                "total_units": 0,
-                "progress_percentage": 0,
-                "units_completed": 0,
-                "error_message": None,
-            },
+            _run_response(state="completed", batches_completed=8, progress_percentage=100.0),
             status=201,
         )
 
     page.route("**/api/v1/study/preview", preview)
-    page.route("**/api/v1/run/execute-config", execute)
+    page.route("**/api/v1/runs", execute)
     expect(page.locator("#preview-btn")).to_be_enabled()
     with page.expect_response("**/api/v1/study/preview"):
         page.get_by_role("button", name="Preview Study Plan").click()
     expect(page.locator("#execute-btn")).to_be_enabled()
-    with page.expect_response("**/api/v1/run/execute-config"):
+    with page.expect_response("**/api/v1/runs"):
         page.get_by_role("button", name="Execute Study").click()
 
     for request in (preview_requests[-1], execute_requests[-1]):
         assert request["source_yaml"] == yaml_content
         assert request["allocation_policy_values"] == [0.0, 1.0]
         assert request["withdrawal_policy_type"] == "Part49WithdrawalPolicy"
-        assert request["data_dir"] == "datasets"
+        assert "data_dir" not in request
+        assert "dataset_identifier" not in request
 
 
 def test_blank_array_value_blocks_requests_and_shows_error(
@@ -244,7 +248,6 @@ def test_blank_array_value_blocks_requests_and_shows_error(
     )
     _open(page, app_server)
     page.locator("#study-name").fill("Invalid Study")
-    page.locator("#study-data-dir").fill("datasets")
     page.locator("#allocation-values-array input").first.fill("")
     page.get_by_role("button", name="Validate Configuration").click()
 
@@ -272,7 +275,6 @@ def test_reset_clears_source_yaml_and_dynamic_policy_option(
 
     page.route("**/api/v1/study/validate-form", validate)
     page.locator("#study-name").fill("Reset Study")
-    page.locator("#study-data-dir").fill("datasets")
     with page.expect_response("**/api/v1/study/validate-form"):
         page.get_by_role("button", name="Validate Configuration").click()
     assert captured[-1]["source_yaml"] is None
@@ -289,7 +291,6 @@ def test_editing_after_preview_disables_execute(page: Page, app_server: SimpleNa
         lambda route: _fulfill(route, _preview_response()),
     )
     page.locator("#study-name").fill("Preview Study")
-    page.locator("#study-data-dir").fill("datasets")
     with page.expect_response("**/api/v1/study/validate-form"):
         page.get_by_role("button", name="Validate Configuration").click()
     expect(page.locator("#preview-btn")).to_be_enabled()
@@ -328,29 +329,27 @@ def test_a_run_started_before_an_edit_is_still_shown(
     page: Page, app_server: SimpleNamespace
 ) -> None:
     held: list[Any] = []
-    job = {
-        "job_id": "slow-start",
-        "status": "COMPLETED",
-        "total_units": 1,
-        "progress_percentage": 100,
-        "units_completed": 1,
-        "error_message": None,
-    }
+    job = _run_response(
+        uuid="slow-start",
+        state="completed",
+        batches_completed=8,
+        progress_percentage=100.0,
+    )
     _open(page, app_server)
     page.route(
         "**/api/v1/study/preview", lambda route: _fulfill(route, _preview_response())
     )
-    page.route("**/api/v1/run/execute-config", lambda route: held.append(route))
-    page.route("**/api/v1/run/status/*", lambda route: _fulfill(route, job))
+    page.route("**/api/v1/runs", lambda route: held.append(route))
     _load_yaml(page, "study")
     page.get_by_role("button", name="Preview Study Plan").click()
-    with page.expect_request("**/api/v1/run/execute-config"):
+    with page.expect_request("**/api/v1/runs"):
         page.get_by_role("button", name="Execute Study").click()
     page.locator("#study-name").fill("Edited while starting")
-    with page.expect_response("**/api/v1/run/status/*"):
+    with page.expect_response("**/api/v1/runs"):
         _fulfill(held[0], job, status=201)
 
     expect(page.locator("#exec-job-id")).to_have_text("slow-start")
+    expect(page.locator("#exec-run-link")).to_have_attribute("href", "/runs/slow-start")
     expect(page.locator("#preview-btn")).to_be_enabled()
     expect(page.locator("#execute-btn")).to_be_disabled()
 
@@ -433,3 +432,171 @@ def test_reset_discards_a_file_that_is_still_loading(
 
     expect(page.locator("#study-name")).to_have_value("")
     expect(page.locator("#source-notice")).to_be_hidden()
+
+
+def test_form_has_no_data_directory_field(page: Page, app_server: SimpleNamespace) -> None:
+    _open(page, app_server)
+    expect(page.locator("#study-data-dir")).to_have_count(0)
+    expect(page.locator("#data-dir-error")).to_have_count(0)
+
+
+def test_execute_follows_the_run_and_links_to_run_and_results(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    run_id = "22222222-2222-4222-8222-222222222222"
+    posted: list[dict[str, Any]] = []
+    _open(page, app_server)
+    page.route(
+        "**/api/v1/study/validate-form",
+        lambda route: _fulfill(route, _valid_response()),
+    )
+    page.route(
+        "**/api/v1/study/preview",
+        lambda route: _fulfill(route, _preview_response()),
+    )
+
+    def execute(route: Any) -> None:
+        posted.append(route.request.post_data_json)
+        _fulfill(
+            route,
+            _run_response(
+                uuid=run_id,
+                state="queued",
+                batches_total=4,
+                batches_completed=1,
+                progress_percentage=25.0,
+            ),
+            status=201,
+        )
+
+    page.route("**/api/v1/runs", execute)
+    page.route(
+        f"**/api/v1/runs/{run_id}",
+        lambda route: _fulfill(
+            route,
+            _run_response(
+                uuid=run_id,
+                state="completed",
+                batches_total=4,
+                batches_completed=4,
+                progress_percentage=100.0,
+            ),
+        ),
+    )
+
+    page.locator("#study-name").fill("Followed Study")
+    with page.expect_response("**/api/v1/study/validate-form"):
+        page.get_by_role("button", name="Validate Configuration").click()
+    expect(page.locator("#preview-btn")).to_be_enabled()
+    with page.expect_response("**/api/v1/study/preview"):
+        page.get_by_role("button", name="Preview Study Plan").click()
+    expect(page.locator("#execute-btn")).to_be_enabled()
+    with page.expect_response("**/api/v1/runs") as response_info:
+        page.get_by_role("button", name="Execute Study").click()
+    assert response_info.value.status == 201
+
+    expect(page.locator("#exec-job-id")).to_have_text(run_id)
+    expect(page.locator("#exec-run-link")).to_have_attribute("href", f"/runs/{run_id}")
+    expect(page.locator("#exec-status")).to_have_text("completed", timeout=5000)
+    expect(page.locator("#exec-results-link")).to_have_attribute(
+        "href", f"/results/{run_id}"
+    )
+    expect(page.locator("#exec-results-link")).to_be_visible()
+    assert posted[-1]["name"] == "Followed Study"
+    assert "data_dir" not in posted[-1]
+    assert "dataset_identifier" not in posted[-1]
+
+
+def test_a_failed_poll_shows_a_message_and_the_execute_button_is_released(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    run_id = "33333333-3333-4333-8333-333333333333"
+    _open(page, app_server)
+    page.route(
+        "**/api/v1/study/validate-form",
+        lambda route: _fulfill(route, _valid_response()),
+    )
+    page.route(
+        "**/api/v1/study/preview",
+        lambda route: _fulfill(route, _preview_response()),
+    )
+    page.route(
+        "**/api/v1/runs",
+        lambda route: _fulfill(
+            route,
+            _run_response(uuid=run_id, state="running"),
+            status=201,
+        ),
+    )
+    page.route(
+        f"**/api/v1/runs/{run_id}",
+        lambda route: route.fulfill(
+            status=404,
+            content_type="application/json",
+            body=json.dumps(
+                {"detail": {"error": {"code": "not_found", "message": "Run is gone"}}}
+            ),
+        ),
+    )
+    page.locator("#study-name").fill("Poll failure")
+    with page.expect_response("**/api/v1/study/validate-form"):
+        page.get_by_role("button", name="Validate Configuration").click()
+    expect(page.locator("#preview-btn")).to_be_enabled()
+    with page.expect_response("**/api/v1/study/preview"):
+        page.get_by_role("button", name="Preview Study Plan").click()
+    expect(page.locator("#execute-btn")).to_be_enabled()
+    page.get_by_role("button", name="Execute Study").click()
+
+    expect(page.locator("#exec-poll-error")).to_contain_text("Run is gone", timeout=5000)
+    expect(page.locator("#execute-btn")).to_be_enabled(timeout=5000)
+
+
+def test_cancel_uses_the_run_cancel_route(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    run_id = "44444444-4444-4444-8444-444444444444"
+    cancelled: list[str] = []
+    _open(page, app_server)
+    page.route(
+        "**/api/v1/study/validate-form",
+        lambda route: _fulfill(route, _valid_response()),
+    )
+    page.route(
+        "**/api/v1/study/preview",
+        lambda route: _fulfill(route, _preview_response()),
+    )
+    page.route(
+        "**/api/v1/runs",
+        lambda route: _fulfill(
+            route,
+            _run_response(uuid=run_id, state="running", batches_total=2,
+                          batches_completed=1, progress_percentage=50.0),
+            status=201,
+        ),
+    )
+    page.route(
+        f"**/api/v1/runs/{run_id}",
+        lambda route: _fulfill(
+            route,
+            _run_response(uuid=run_id, state="running", batches_total=2,
+                          batches_completed=1, progress_percentage=50.0),
+        ),
+    )
+
+    def cancel(route: Any) -> None:
+        cancelled.append(route.request.url)
+        _fulfill(route, _run_response(uuid=run_id, state="cancelled"))
+
+    page.route(f"**/api/v1/runs/{run_id}/cancel", cancel)
+    page.locator("#study-name").fill("Cancel Study")
+    with page.expect_response("**/api/v1/study/validate-form"):
+        page.get_by_role("button", name="Validate Configuration").click()
+    expect(page.locator("#preview-btn")).to_be_enabled()
+    with page.expect_response("**/api/v1/study/preview"):
+        page.get_by_role("button", name="Preview Study Plan").click()
+    expect(page.locator("#execute-btn")).to_be_enabled()
+    page.get_by_role("button", name="Execute Study").click()
+    expect(page.locator("#exec-cancel-btn")).to_be_visible()
+    page.locator("#exec-cancel-btn").click()
+    expect(page.locator("#exec-status")).to_have_text("cancelled", timeout=5000)
+    assert cancelled and cancelled[0].endswith(f"/api/v1/runs/{run_id}/cancel")

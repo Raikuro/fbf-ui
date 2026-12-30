@@ -76,7 +76,7 @@ def test_nav_link_swr_follows_run(client: TestClient) -> None:
     nav = html[nav_start:nav_end]
     assert 'href="/optimize"' in nav
     assert ">SWR</a>" in nav
-    run_index = nav.index('href="/run"')
+    run_index = nav.index('href="/runs"')
     optimize_index = nav.index('href="/optimize"')
     results_index = nav.index('href="/results"')
     assert run_index < optimize_index < results_index

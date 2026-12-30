@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+    <nav class="breadcrumb">
+        <a href="/runs">Runs</a>
+        <span class="separator">/</span>
+        <span class="current" id="run-breadcrumb">Run</span>
+    </nav>
+    <h1 class="page-title" id="run-title">Run</h1>
+    <p class="page-description" id="run-subtitle"></p>
+</div>
+
+<p id="run-loading" class="text-muted">Loading run...</p>
+<div id="run-page-error" class="error-box" role="alert" style="display:none;"></div>
+
+<div id="run-card" class="card" style="display:none;">
+    <h2 class="card-title">Run Status</h2>
+    <dl class="metadata-list" id="run-metadata"></dl>
+    <div id="run-progress-wrap" style="margin-top:1rem;">
+        <p class="swr-progress-text" id="run-progress-text"></p>
+        <div class="swr-progress-bar" role="progressbar" aria-label="Run progress" aria-valuemin="0" aria-valuemax="100" id="run-progress-bar">
+            <div class="swr-progress-fill" id="run-progress-fill" style="width:0%;"></div>
+        </div>
+    </div>
+    <div id="run-error" class="error-box" role="alert" style="display:none; margin-top:1rem;"></div>
+    <div id="run-action-error" class="error-box" role="alert" style="display:none; margin-top:1rem;"></div>
+    <div class="page-actions">
+        <button type="button" id="cancel-run-btn" class="swr-button swr-button-secondary" style="display:none;">Cancel run</button>
+        <a id="results-link" class="swr-button" style="display:none; text-decoration:none;" href="#">View results</a>
+    </div>
+</div>
+
+<script>
+const RUN_ID = {{ run_id | tojson }};
+
+const RUN_LOADING = document.getElementById('run-loading');
+const RUN_PAGE_ERROR = document.getElementById('run-page-error');
+const RUN_CARD = document.getElementById('run-card');
+const RUN_METADATA = document.getElementById('run-metadata');
+const RUN_PROGRESS_TEXT = document.getElementById('run-progress-text');
+const RUN_PROGRESS_BAR = document.getElementById('run-progress-bar');
+const RUN_PROGRESS_FILL = document.getElementById('run-progress-fill');
+const RUN_ERROR = document.getElementById('run-error');
+const RUN_ACTION_ERROR = document.getElementById('run-action-error');
+const CANCEL_BUTTON = document.getElementById('cancel-run-btn');
+const RESULTS_LINK = document.getElementById('results-link');
+
+let pollTimer = null;
+let requestInFlight = false;
+let stopped = false;
+let cancelling = false;
+
+function show(el, visible) {
+    el.style.display = visible ? 'block' : 'none';
+}
+
+function terminal(state) {
+    return ['completed', 'failed', 'cancelled'].includes(state);
+}
+
+function active(state) {
+    return ['queued', 'running', 'paused'].includes(state);
+}
+
+async function readErrorMessage(response, fallback) {
+    try {
+        const data = await response.json();
+        const detail = data && data.detail;
+        if (detail && detail.error && detail.error.message) {
+            return String(detail.error.message);
+        }
+        if (Array.isArray(detail) && detail.length) {
+            const first = detail[0];
+            if (first && first.msg) {
+                const where = Array.isArray(first.loc) && first.loc.length > 1
+                    ? first.loc.slice(1).join('.') + ': '
+                    : '';
+                return where + String(first.msg);
+            }
+        }
+        if (typeof detail === 'string' && detail) return detail;
+    } catch (error) {
+        // Use the fallback when the response is not JSON.
+    }
+    return fallback || 'Request failed';
+}
+
+function formatDateTime(value) {
+    if (!value) return '-';
+    return String(value).substring(0, 19).replace('T', ' ');
+}
+
+function formatProgress(value) {
+    if (typeof value !== 'number' || Number.isNaN(value)) return '0.0%';
+    return value.toFixed(1) + '%';
+}
+
+function addMetadata(label, value) {
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value == null || value === '' ? '-' : String(value);
+    RUN_METADATA.appendChild(dt);
+    RUN_METADATA.appendChild(dd);
+}
+
+function renderRun(run) {
+    stopped = false;
+    show(RUN_LOADING, false);
+    show(RUN_PAGE_ERROR, false);
+    show(RUN_CARD, true);
+
+    document.getElementById('run-breadcrumb').textContent = run.uuid;
+    document.getElementById('run-title').textContent = 'Run ' + run.uuid;
+    document.getElementById('run-subtitle').textContent = run.study_name;
+
+    RUN_METADATA.replaceChildren();
+    addMetadata('Study', run.study_name);
+    addMetadata('Run ID', run.uuid);
+    addMetadata('State', run.state);
+    addMetadata('Simulations', run.units);
+    addMetadata('Batches', String(run.batches_completed) + ' / ' + String(run.batches_total));
+    addMetadata('Progress', formatProgress(run.progress_percentage));
+    addMetadata('Created', formatDateTime(run.created_at));
+    addMetadata('Started', formatDateTime(run.started_at));
+    addMetadata('Finished', formatDateTime(run.finished_at));
+
+    const percentage = Math.max(0, Math.min(100, Number(run.progress_percentage) || 0));
+    RUN_PROGRESS_TEXT.textContent = 'Progress: ' + formatProgress(run.progress_percentage)
+        + ' (' + String(run.batches_completed) + ' / ' + String(run.batches_total) + ' batches)';
+    RUN_PROGRESS_FILL.style.width = percentage + '%';
+    RUN_PROGRESS_BAR.setAttribute('aria-valuenow', String(percentage));
+    show(RUN_PROGRESS_BAR.parentElement, true);
+
+    if (run.error) {
+        RUN_ERROR.textContent = run.error;
+        show(RUN_ERROR, true);
+    } else {
+        RUN_ERROR.textContent = '';
+        show(RUN_ERROR, false);
+    }
+
+    show(CANCEL_BUTTON, active(run.state));
+    if (!cancelling) {
+        CANCEL_BUTTON.disabled = false;
+        CANCEL_BUTTON.textContent = 'Cancel run';
+    }
+
+    if (run.state === 'completed') {
+        RESULTS_LINK.href = '/results/' + encodeURIComponent(run.uuid);
+        show(RESULTS_LINK, true);
+    } else {
+        show(RESULTS_LINK, false);
+    }
+
+    if (!terminal(run.state)) {
+        schedule(1000);
+    } else {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+    }
+}
+
+function schedule(delay) {
+    if (stopped) return;
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(() => {
+        pollTimer = null;
+        fetchRun();
+    }, delay);
+}
+
+function showPageError(message) {
+    RUN_PAGE_ERROR.textContent = message;
+    show(RUN_PAGE_ERROR, true);
+}
+
+async function fetchRun() {
+    if (requestInFlight || stopped) return;
+    requestInFlight = true;
+    try {
+        const response = await fetch('/api/v1/runs/' + encodeURIComponent(RUN_ID));
+        if (response.status === 404) {
+            stopped = true;
+            clearTimeout(pollTimer);
+            pollTimer = null;
+            show(RUN_LOADING, false);
+            show(RUN_CARD, false);
+            showPageError(await readErrorMessage(response, 'Run not found.'));
+            return;
+        }
+        if (!response.ok) {
+            throw new Error(await readErrorMessage(response, 'Failed to load run'));
+        }
+        const run = await response.json();
+        showPageError('');
+        show(RUN_PAGE_ERROR, false);
+        renderRun(run);
+    } catch (error) {
+        if (stopped) return;
+        const message = error && error.message ? error.message : 'Failed to load run';
+        show(RUN_LOADING, false);
+        showPageError(message);
+        schedule(5000);
+    } finally {
+        requestInFlight = false;
+    }
+}
+
+CANCEL_BUTTON.addEventListener('click', async () => {
+    if (cancelling) return;
+    cancelling = true;
+    CANCEL_BUTTON.disabled = true;
+    CANCEL_BUTTON.textContent = 'Cancelling...';
+    show(RUN_ACTION_ERROR, false);
+    try {
+        const response = await fetch('/api/v1/runs/' + encodeURIComponent(RUN_ID) + '/cancel', {
+            method: 'POST',
+        });
+        if (!response.ok) {
+            throw new Error(await readErrorMessage(response, 'Failed to cancel run'));
+        }
+        const run = await response.json();
+        cancelling = false;
+        renderRun(run);
+    } catch (error) {
+        cancelling = false;
+        CANCEL_BUTTON.disabled = false;
+        CANCEL_BUTTON.textContent = 'Cancel run';
+        RUN_ACTION_ERROR.textContent = error && error.message ? error.message : 'Failed to cancel run';
+        show(RUN_ACTION_ERROR, true);
+    }
+});
+
+fetchRun();
+</script>
+{% endblock %}

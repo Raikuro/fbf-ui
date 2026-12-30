@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import UUID
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -51,11 +52,19 @@ def study_edit_view(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "study/edit.html", context)
 
 
-@presentation_router.get("/run", response_class=HTMLResponse)
-def run_view(request: Request) -> HTMLResponse:
-    """Render simulation run page."""
-    context = _common_context(request, page_title="Simulation Run", active_section="run")
-    return templates.TemplateResponse(request, "run.html", context)
+@presentation_router.get("/runs", response_class=HTMLResponse)
+def runs_view(request: Request) -> HTMLResponse:
+    """Render the list of runs."""
+    context = _common_context(request, page_title="Runs", active_section="runs")
+    return templates.TemplateResponse(request, "runs.html", context)
+
+
+@presentation_router.get("/runs/{run_id}", response_class=HTMLResponse)
+def run_detail_view(request: Request, run_id: UUID) -> HTMLResponse:
+    """Render one run."""
+    context = _common_context(request, page_title="Run", active_section="runs")
+    context["run_id"] = str(run_id)
+    return templates.TemplateResponse(request, "runs/detail.html", context)
 
 
 @presentation_router.get("/optimize", response_class=HTMLResponse)
@@ -85,30 +94,11 @@ def compare_view(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "compare.html", context)
 
 
-@presentation_router.get("/persistence", response_class=HTMLResponse)
-def persistence_view(request: Request) -> HTMLResponse:
-    """Render SQLite persistence browser page."""
+@presentation_router.get("/results/{run_id}", response_class=HTMLResponse)
+def result_detail_view(request: Request, run_id: UUID) -> HTMLResponse:
+    """Render the results page for a run."""
     context = _common_context(
-        request, page_title="SQLite Persistence Browser", active_section="persistence"
+        request, page_title="Results", active_section="results"
     )
-    return templates.TemplateResponse(request, "persistence.html", context)
-
-
-@presentation_router.get("/persistence/experiments/{experiment_id}", response_class=HTMLResponse)
-def persistence_experiment_view(request: Request, experiment_id: str) -> HTMLResponse:
-    """Render experiment detail page."""
-    context = _common_context(
-        request, page_title="Experiment Detail", active_section="persistence"
-    )
-    context["experiment_id"] = experiment_id
-    return templates.TemplateResponse(request, "persistence/experiment.html", context)
-
-
-@presentation_router.get("/results/{result_id}", response_class=HTMLResponse)
-def result_detail_view(request: Request, result_id: str) -> HTMLResponse:
-    """Render results dashboard page for a specific execution result."""
-    context = _common_context(
-        request, page_title="Result Dashboard", active_section="results"
-    )
-    context["result_id"] = result_id
+    context["run_id"] = str(run_id)
     return templates.TemplateResponse(request, "results/detail.html", context)

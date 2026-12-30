@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Runs</h1>
+    <p class="page-description">Every study run known to the service, newest first.</p>
+</div>
+
+<div class="card">
+    <h2 class="card-title">Study Runs</h2>
+    <p id="runs-loading" class="text-muted">Loading runs...</p>
+    <p id="runs-empty" class="text-muted" style="display:none;">
+        No runs yet. Start one from the <a href="/study/edit">Study Editor</a>.
+    </p>
+    <div id="runs-error" class="error-box" role="alert" style="display:none;"></div>
+    <div id="runs-table-wrap" class="data-table-wrap" style="display:none;">
+        <table class="data-table" id="runs-table">
+            <thead>
+                <tr>
+                    <th>Study</th>
+                    <th>State</th>
+                    <th>Progress</th>
+                    <th>Simulations</th>
+                    <th>Created</th>
+                </tr>
+            </thead>
+            <tbody id="runs-body"></tbody>
+        </table>
+    </div>
+    <div class="page-actions">
+        <button type="button" id="runs-load-more" class="swr-button" style="display:none;">Load more</button>
+    </div>
+</div>
+
+<script>
+const RUNS_LOADING = document.getElementById('runs-loading');
+const RUNS_EMPTY = document.getElementById('runs-empty');
+const RUNS_ERROR = document.getElementById('runs-error');
+const RUNS_TABLE_WRAP = document.getElementById('runs-table-wrap');
+const RUNS_BODY = document.getElementById('runs-body');
+const RUNS_LOAD_MORE = document.getElementById('runs-load-more');
+
+let runsNext = null;
+let runsLoading = false;
+
+function show(el, visible) {
+    el.style.display = visible ? 'block' : 'none';
+}
+
+async function readErrorMessage(response, fallback) {
+    try {
+        const data = await response.json();
+        const detail = data && data.detail;
+        if (detail && detail.error && detail.error.message) {
+            return String(detail.error.message);
+        }
+        if (Array.isArray(detail) && detail.length) {
+            const first = detail[0];
+            if (first && first.msg) {
+                const where = Array.isArray(first.loc) && first.loc.length > 1
+                    ? first.loc.slice(1).join('.') + ': '
+                    : '';
+                return where + String(first.msg);
+            }
+        }
+        if (typeof detail === 'string' && detail) return detail;
+    } catch (error) {
+        // Use the fallback when the response is not JSON.
+    }
+    return fallback || 'Failed to load runs';
+}
+
+function formatDateTime(value) {
+    if (!value) return '-';
+    return String(value).substring(0, 19).replace('T', ' ');
+}
+
+function formatProgress(value) {
+    if (typeof value !== 'number' || Number.isNaN(value)) return '-';
+    return value.toFixed(1) + '%';
+}
+
+function stateClass(state) {
+    return 'status-badge status-' + String(state || 'queued');
+}
+
+function makeCell(text) {
+    const td = document.createElement('td');
+    td.textContent = text == null ? '-' : String(text);
+    return td;
+}
+
+function makeRunRow(run) {
+    const tr = document.createElement('tr');
+
+    const studyCell = document.createElement('td');
+    const link = document.createElement('a');
+    link.href = '/runs/' + encodeURIComponent(run.uuid);
+    link.textContent = run.study_name;
+    studyCell.appendChild(link);
+    tr.appendChild(studyCell);
+
+    const stateCell = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = stateClass(run.state);
+    badge.textContent = run.state || '-';
+    stateCell.appendChild(badge);
+    tr.appendChild(stateCell);
+
+    tr.appendChild(makeCell(formatProgress(run.progress_percentage)));
+    tr.appendChild(makeCell(run.units));
+    tr.appendChild(makeCell(formatDateTime(run.created_at)));
+    return tr;
+}
+
+async function loadRuns(before) {
+    if (runsLoading) return;
+    runsLoading = true;
+    const append = before != null;
+    if (append) {
+        RUNS_LOAD_MORE.disabled = true;
+        RUNS_LOAD_MORE.textContent = 'Loading...';
+    } else {
+        show(RUNS_EMPTY, false);
+        show(RUNS_ERROR, false);
+        show(RUNS_TABLE_WRAP, false);
+        show(RUNS_LOADING, true);
+        RUNS_BODY.replaceChildren();
+        show(RUNS_LOAD_MORE, false);
+    }
+
+    try {
+        const url = '/api/v1/runs' + (before != null ? '?before=' + encodeURIComponent(before) : '');
+        const response = await fetch(url);
+        if (!response.ok) {
+            throw new Error(await readErrorMessage(response, 'Failed to load runs'));
+        }
+        const page = await response.json();
+        const runs = Array.isArray(page.runs) ? page.runs : [];
+        const fragment = document.createDocumentFragment();
+        runs.forEach(run => fragment.appendChild(makeRunRow(run)));
+        RUNS_BODY.appendChild(fragment);
+
+        const hasRows = RUNS_BODY.children.length > 0;
+        show(RUNS_TABLE_WRAP, hasRows);
+        show(RUNS_EMPTY, !hasRows);
+        runsNext = page.next || null;
+        show(RUNS_LOAD_MORE, runsNext != null);
+    } catch (error) {
+        RUNS_ERROR.textContent = error && error.message ? error.message : 'Failed to load runs';
+        show(RUNS_TABLE_WRAP, RUNS_BODY.children.length > 0);
+        show(RUNS_EMPTY, false);
+        show(RUNS_ERROR, true);
+        show(RUNS_LOAD_MORE, runsNext != null);
+    } finally {
+        runsLoading = false;
+        show(RUNS_LOADING, false);
+        RUNS_LOAD_MORE.disabled = false;
+        RUNS_LOAD_MORE.textContent = 'Load more';
+    }
+}
+
+RUNS_LOAD_MORE.addEventListener('click', () => {
+    if (runsNext != null) loadRuns(runsNext);
+});
+
+loadRuns(null);
+</script>
+{% endblock %}

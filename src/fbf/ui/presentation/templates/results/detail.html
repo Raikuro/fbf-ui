@@ -3,59 +3,20 @@
 {% block content %}
 <div class="page-header">
     <nav class="breadcrumb">
-        <a href="/persistence">Experiments</a>
+        <a href="/runs">Runs</a>
         <span class="separator">/</span>
-        <span class="current">Result Dashboard</span>
+        <span class="current">Results</span>
     </nav>
-    <h1 class="page-title" id="result-title">Loading Result...</h1>
+    <h1 class="page-title" id="result-title">Results</h1>
     <p class="page-description" id="result-subtitle"></p>
 </div>
 
-<div class="card" id="summary-card" style="display:none;">
-    <h2 class="card-title">Result Summary</h2>
-    <div class="summary-grid" id="summary-grid"></div>
-</div>
+<p id="results-loading" class="text-muted">Loading results...</p>
 
-<div class="card" id="wealth-card" style="display:none;">
-    <h2 class="card-title">Terminal Wealth Distribution</h2>
-    <div class="chart-container">
-        <canvas id="wealth-chart"></canvas>
-    </div>
-</div>
-
-<div class="card" id="failure-card" style="display:none;">
-    <h2 class="card-title">Failure Timeline</h2>
-    <div class="chart-container">
-        <canvas id="failure-chart"></canvas>
-    </div>
-</div>
-
-<div class="card" id="trajectory-card" style="display:none;">
-    <h2 class="card-title">Aggregate Portfolio Trajectory</h2>
-    <div class="chart-container chart-container-wide">
-        <canvas id="trajectory-chart"></canvas>
-    </div>
-</div>
-
-<div class="card" id="cohort-heatmap-card" style="display:none;">
-    <h2 class="card-title">Cohort × Horizon Heatmap</h2>
-    <div class="p11-controls" id="p11-controls" style="display:none;">
-        <label for="p11-param-select" class="p11-label">Parameter Combination:</label>
-        <select id="p11-param-select" class="p11-select">
-            <option value="">-- Select Parameters --</option>
-        </select>
-    </div>
-    <div id="p11-loading" class="p11-loading" style="display:none;">
-        Loading heatmap data...
-    </div>
-    <div id="p11-empty" class="p11-empty" style="display:none;">
-        No parameter combinations available for this result.
-    </div>
-    <div id="p11-error" class="p11-error" style="display:none;"></div>
-    <div id="p11-heatmap-container" class="p11-heatmap-container" style="display:none;">
-        <canvas id="cohort-heatmap-chart"></canvas>
-    </div>
-    <div id="p11-summary" class="p11-summary" style="display:none;"></div>
+<div class="card" id="result-state" style="display:none;">
+    <h2 class="card-title">Run State</h2>
+    <p>This run is not completed yet. State: <strong id="result-state-value"></strong></p>
+    <p style="margin-top:0.75rem;"><a id="result-state-run-link" class="link-button" href="#">View run</a></p>
 </div>
 
 <div class="card" id="error-card" style="display:none;">
@@ -63,104 +24,302 @@
     <p id="error-message" class="text-muted"></p>
 </div>
 
+<div id="chart-notice" class="notice-box" role="alert" style="display:none;"></div>
+
+<div class="card" id="configuration-card" style="display:none;">
+    <h2 class="card-title">Configuration</h2>
+    <div class="p11-controls" id="p11-controls">
+        <label for="p11-param-select" class="p11-label">Configuration:</label>
+        <select id="p11-param-select" class="p11-select"></select>
+    </div>
+</div>
+
+<div class="card" id="summary-card" style="display:none;">
+    <h2 class="card-title">Result Summary</h2>
+    <div class="summary-grid" id="summary-grid"></div>
+</div>
+
+<div id="statistics-error" class="notice-box" role="alert" style="display:none;"></div>
+
+<div class="card" id="wealth-card" style="display:none;">
+    <h2 class="card-title">Terminal Wealth Distribution</h2>
+    <div class="chart-container">
+        <canvas id="wealth-chart" role="img" aria-label="Bar chart of terminal wealth percentiles"></canvas>
+    </div>
+</div>
+
+<div class="card" id="failure-card" style="display:none;">
+    <h2 class="card-title">Failure Timeline</h2>
+    <div class="chart-container">
+        <canvas id="failure-chart" role="img" aria-label="Bar chart of failure months"></canvas>
+    </div>
+</div>
+
+<div class="card" id="trajectory-card" style="display:none;">
+    <h2 class="card-title">Portfolio Trajectories of Notable Cohorts</h2>
+    <p class="text-muted">Three real cohorts: the lowest, median, and highest terminal wealth.</p>
+    <div class="p11-controls" style="margin-top:0.75rem;">
+        <label for="trajectory-start-month" class="p11-label">Start month</label>
+        <select id="trajectory-start-month" class="p11-select">
+            <option value="">Select a start month</option>
+        </select>
+    </div>
+    <div id="trajectory-error" class="notice-box" role="alert" style="display:none;"></div>
+    <div class="chart-container chart-container-wide">
+        <canvas id="trajectory-chart" role="img" aria-label="Line chart of portfolio wealth by month for three notable cohorts"></canvas>
+    </div>
+</div>
+
+<div class="card" id="cohort-heatmap-card" style="display:none;">
+    <h2 class="card-title">Cohort × Horizon Heatmap</h2>
+    <div id="p11-loading" class="p11-loading" style="display:none;">
+        Loading heatmap data...
+    </div>
+    <div id="p11-empty" class="p11-empty" style="display:none;">
+        No parameter combinations available for this result.
+    </div>
+    <div id="p11-error" class="p11-error" role="alert" style="display:none;"></div>
+    <div id="p11-heatmap-container" class="p11-heatmap-container" style="display:none;">
+        <canvas id="cohort-heatmap-chart" role="img" aria-label="Heatmap of cohort success and failure by horizon"></canvas>
+    </div>
+    <div id="p11-summary" class="p11-summary" style="display:none;"></div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-matrix@2.0.1/dist/chartjs-chart-matrix.min.js"></script>
 <script>
-const RESULT_ID = '{{ result_id }}';
+const RUN_ID = {{ run_id | tojson }};
 
-let wealthChartInstance = null;
-let failureChartInstance = null;
-let trajectoryChartInstance = null;
-let cohortHeatmapInstance = null;
-let p11Parameters = [];
+const RESULTS_LOADING = document.getElementById('results-loading');
+const RESULT_TITLE = document.getElementById('result-title');
+const RESULT_SUBTITLE = document.getElementById('result-subtitle');
+const RESULT_STATE = document.getElementById('result-state');
+const RESULT_STATE_VALUE = document.getElementById('result-state-value');
+const RESULT_STATE_RUN_LINK = document.getElementById('result-state-run-link');
+const ERROR_CARD = document.getElementById('error-card');
+const ERROR_MESSAGE = document.getElementById('error-message');
+const CHART_NOTICE = document.getElementById('chart-notice');
+const CONFIGURATION_CARD = document.getElementById('configuration-card');
+const P11_SELECT = document.getElementById('p11-param-select');
+const SUMMARY_CARD = document.getElementById('summary-card');
+const SUMMARY_GRID = document.getElementById('summary-grid');
+const STATISTICS_ERROR = document.getElementById('statistics-error');
+const WEALTH_CARD = document.getElementById('wealth-card');
+const FAILURE_CARD = document.getElementById('failure-card');
+const TRAJECTORY_CARD = document.getElementById('trajectory-card');
+const TRAJECTORY_SELECT = document.getElementById('trajectory-start-month');
+const TRAJECTORY_ERROR = document.getElementById('trajectory-error');
+const HEATMAP_CARD = document.getElementById('cohort-heatmap-card');
+const P11_LOADING = document.getElementById('p11-loading');
+const P11_EMPTY = document.getElementById('p11-empty');
+const P11_ERROR = document.getElementById('p11-error');
+const P11_CONTAINER = document.getElementById('p11-heatmap-container');
+const P11_SUMMARY = document.getElementById('p11-summary');
 
-async function loadResultDashboard() {
+let configurations = [];
+let currency = null;
+let selectedConfiguration = null;
+let currentStatistics = null;
+let generation = 0;
+let activeController = null;
+
+let notableTrajectories = [];
+let trajectoryBaseErrors = [];
+let monthTrajectoryError = '';
+let chosenMonth = null;
+let monthLoadId = 0;
+let monthController = null;
+
+let wealthChart = null;
+let failureChart = null;
+let trajectoryChart = null;
+let cohortHeatmap = null;
+
+function show(el, visible) {
+    el.style.display = visible ? 'block' : 'none';
+}
+
+function hasChart() {
+    return typeof window.Chart !== 'undefined' && typeof window.Chart === 'function';
+}
+
+function hasMatrix() {
+    if (!hasChart()) return false;
     try {
-        await Promise.all([
-            loadSummary(),
-            loadStatistics(),
-            loadTrajectory(),
-            loadP11Parameters(),
-        ]);
-    } catch (error) {
-        showError('Failed to load result data. Check that the result exists and the database is accessible.');
-    }
-}
-
-async function loadSummary() {
-    const response = await fetch('/api/v1/persistence/results/' + RESULT_ID + '/summary');
-    if (!response.ok) {
-        if (response.status === 404) {
-            showError('Result not found. The result ID may be invalid or the result has not been persisted yet.');
-            return;
+        const registry = window.Chart.registry;
+        if (registry && registry.controllers && typeof registry.controllers.get === 'function') {
+            return Boolean(registry.controllers.get('matrix'));
         }
-        throw new Error('Summary API returned ' + response.status);
+        return Boolean(window.Chart.controllers && window.Chart.controllers.matrix);
+    } catch (error) {
+        return false;
     }
-    const data = await response.json();
-
-    document.getElementById('result-title').textContent =
-        'Result Dashboard — ' + data.result_id.substring(0, 8) + '...';
-    document.getElementById('result-subtitle').textContent =
-        data.total_units + ' simulation units executed on ' + formatDateTime(data.executed_at);
-
-    renderSummaryCard(data);
 }
 
-async function loadStatistics() {
-    const response = await fetch('/api/v1/persistence/results/' + RESULT_ID + '/statistics');
+async function readErrorMessage(response, fallback) {
+    try {
+        const data = await response.json();
+        const detail = data && data.detail;
+        if (detail && detail.error && detail.error.message) {
+            return String(detail.error.message);
+        }
+        if (Array.isArray(detail) && detail.length) {
+            const first = detail[0];
+            if (first && first.msg) {
+                const where = Array.isArray(first.loc) && first.loc.length > 1
+                    ? first.loc.slice(1).join('.') + ': '
+                    : '';
+                return where + String(first.msg);
+            }
+        }
+        if (typeof detail === 'string' && detail) return detail;
+    } catch (error) {
+        // Use the fallback when the response is not JSON.
+    }
+    return fallback || 'Request failed';
+}
+
+async function fetchJson(url, options) {
+    const response = await fetch(url, options);
     if (!response.ok) {
-        if (response.status === 404) return;
-        throw new Error('Statistics API returned ' + response.status);
+        const error = new Error(await readErrorMessage(response, 'Request failed'));
+        error.status = response.status;
+        throw error;
     }
-    const data = await response.json();
-
-    renderWealthChart(data);
-    renderFailureChart(data);
+    return response.json();
 }
 
-async function loadTrajectory() {
-    const response = await fetch('/api/v1/persistence/results/' + RESULT_ID + '/trajectory');
-    if (!response.ok) {
-        if (response.status === 404) return;
-        throw new Error('Trajectory API returned ' + response.status);
-    }
-    const data = await response.json();
-
-    renderTrajectoryChart(data);
+function formatDateTime(value) {
+    if (!value) return '-';
+    return String(value).substring(0, 19).replace('T', ' ');
 }
 
-function renderSummaryCard(data) {
-    const card = document.getElementById('summary-card');
-    const grid = document.getElementById('summary-grid');
-    card.style.display = 'block';
-
-    const entries = [
-        ['Total Units', data.total_units],
-        ['Successful', data.success_count],
-        ['Failed', data.failure_count],
-        ['Success Rate', (data.success_rate * 100).toFixed(1) + '%'],
-        ['Executed', formatDateTime(data.executed_at)],
-    ];
-
-    let html = '<dl class="metadata-list">';
-    for (const [label, value] of entries) {
-        html += '<dt>' + label + '</dt>';
-        html += '<dd>' + escapeHtml(String(value)) + '</dd>';
-    }
-    html += '</dl>';
-    grid.innerHTML = html;
+function formatMonth(value) {
+    if (!value) return '-';
+    return String(value).substring(0, 7);
 }
 
-function renderWealthChart(data) {
-    const tw = data.terminal_wealth;
+function formatMoney(value, code) {
+    if (value == null || value === '') return '-';
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '-';
+    const formatted = number.toLocaleString('en-US', { maximumFractionDigits: 0 });
+    return code ? formatted + ' ' + code : formatted;
+}
+
+function formatMoneyShort(value) {
+    if (value == null || !Number.isFinite(Number(value))) return '-';
+    const number = Number(value);
+    const abs = Math.abs(number);
+    if (abs >= 1000000) return (number / 1000000).toFixed(1) + 'M';
+    if (abs >= 1000) return (number / 1000).toFixed(0) + 'K';
+    return String(Math.round(number));
+}
+
+function destroyChart(chart) {
+    if (chart) chart.destroy();
+}
+
+function hideAllChartCards() {
+    show(WEALTH_CARD, false);
+    show(FAILURE_CARD, false);
+    show(TRAJECTORY_CARD, false);
+    show(HEATMAP_CARD, false);
+    show(P11_LOADING, false);
+}
+
+function renderRunState(run) {
+    show(RESULTS_LOADING, false);
+    show(ERROR_CARD, false);
+    show(RESULT_STATE, true);
+    RESULT_STATE_VALUE.textContent = run.state;
+    RESULT_STATE_RUN_LINK.href = '/runs/' + encodeURIComponent(run.uuid);
+    hideAllChartCards();
+    show(CONFIGURATION_CARD, false);
+    show(SUMMARY_CARD, false);
+    show(STATISTICS_ERROR, false);
+    show(CHART_NOTICE, false);
+    RESULT_TITLE.textContent = 'Results';
+    RESULT_SUBTITLE.textContent = run.study_name ? String(run.study_name) : '';
+}
+
+function showError(message) {
+    show(RESULTS_LOADING, false);
+    ERROR_MESSAGE.textContent = message;
+    show(ERROR_CARD, true);
+}
+
+function parameterLabel(config) {
+    const keys = [];
+    configurations.forEach(item => {
+        Object.keys(item.parameters || {}).forEach(key => {
+            if (!keys.includes(key)) keys.push(key);
+        });
+    });
+    const changing = keys.filter(key => {
+        const values = new Set(configurations.map(item => {
+            const parameters = item.parameters || {};
+            return JSON.stringify(Object.prototype.hasOwnProperty.call(parameters, key) ? parameters[key] : null);
+        }));
+        return values.size > 1;
+    });
+    const shown = changing.length ? changing : keys;
+    if (!shown.length) return 'Configuration ' + config.configuration_index;
+    return shown.map(key => {
+        const parameters = config.parameters || {};
+        const value = Object.prototype.hasOwnProperty.call(parameters, key) ? parameters[key] : '-';
+        return key + ': ' + String(value);
+    }).join(' | ');
+}
+
+function buildConfigurationSelector() {
+    const options = configurations.map(config => {
+        const option = document.createElement('option');
+        option.value = String(config.configuration_index);
+        option.textContent = parameterLabel(config);
+        return option;
+    });
+    P11_SELECT.replaceChildren(...options);
+    show(CONFIGURATION_CARD, true);
+}
+
+function addSummaryEntry(dl, label, value) {
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value == null || value === '' ? '-' : String(value);
+    dl.appendChild(dt);
+    dl.appendChild(dd);
+}
+
+function renderSummary(config) {
+    show(SUMMARY_CARD, true);
+    const dl = document.createElement('dl');
+    dl.className = 'metadata-list';
+    const simulations = Number(config.simulations) || 0;
+    const successes = Number(config.successes) || 0;
+    addSummaryEntry(dl, 'Configuration', parameterLabel(config));
+    addSummaryEntry(dl, 'Simulations', config.simulations);
+    addSummaryEntry(dl, 'Successful', config.successes);
+    addSummaryEntry(dl, 'Failed', Math.max(0, simulations - successes));
+    addSummaryEntry(
+        dl,
+        'Success Rate',
+        config.success_rate == null ? '-' : (Number(config.success_rate) * 100).toFixed(1) + '%'
+    );
+    addSummaryEntry(dl, 'Lowest Final Wealth', formatMoney(config.lowest_final_wealth, currency));
+    addSummaryEntry(dl, 'Median Final Wealth', formatMoney(config.median_final_wealth, currency));
+    addSummaryEntry(dl, 'Highest Final Wealth', formatMoney(config.highest_final_wealth, currency));
+    SUMMARY_GRID.replaceChildren(dl);
+}
+
+function renderWealthChart(statistics) {
+    const wealth = statistics.terminal_wealth;
     const labels = ['Min', 'P10', 'P25', 'Median', 'P75', 'P90', 'Max'];
-    const values = [tw.min, tw.p10, tw.p25, tw.median, tw.p75, tw.p90, tw.max];
-
-    const card = document.getElementById('wealth-card');
-    card.style.display = 'block';
-
-    if (wealthChartInstance) wealthChartInstance.destroy();
-    wealthChartInstance = new Chart(document.getElementById('wealth-chart'), {
+    const values = [wealth.min, wealth.p10, wealth.p25, wealth.median, wealth.p75, wealth.p90, wealth.max];
+    show(WEALTH_CARD, true);
+    destroyChart(wealthChart);
+    wealthChart = new Chart(document.getElementById('wealth-chart'), {
         type: 'bar',
         data: {
             labels: labels,
@@ -180,15 +339,18 @@ function renderWealthChart(data) {
                 tooltip: {
                     callbacks: {
                         label: function(ctx) {
-                            return formatCurrency(ctx.parsed.y);
-                        }
-                    }
-                }
+                            return formatMoney(ctx.parsed.y, currency);
+                        },
+                    },
+                },
             },
             scales: {
                 y: {
                     beginAtZero: false,
-                    ticks: { color: '#94a3b8', callback: function(v) { return formatCurrencyShort(v); } },
+                    ticks: {
+                        color: '#94a3b8',
+                        callback: function(value) { return formatMoneyShort(value); },
+                    },
                     grid: { color: 'rgba(255,255,255,0.05)' },
                 },
                 x: {
@@ -200,22 +362,20 @@ function renderWealthChart(data) {
     });
 }
 
-function renderFailureChart(data) {
-    const buckets = data.failure_months.histogram;
-    const card = document.getElementById('failure-card');
-    card.style.display = 'block';
-
-    let labels, values;
+function renderFailureChart(statistics) {
+    const buckets = statistics.failure_months.histogram || [];
+    show(FAILURE_CARD, true);
+    let labels;
+    let values;
     if (buckets.length === 0) {
         labels = ['No Failures'];
         values = [0];
     } else {
-        labels = buckets.map(function(b) { return 'Month ' + b.month; });
-        values = buckets.map(function(b) { return b.count; });
+        labels = buckets.map(bucket => 'Month ' + bucket.month);
+        values = buckets.map(bucket => bucket.count);
     }
-
-    if (failureChartInstance) failureChartInstance.destroy();
-    failureChartInstance = new Chart(document.getElementById('failure-chart'), {
+    destroyChart(failureChart);
+    failureChart = new Chart(document.getElementById('failure-chart'), {
         type: 'bar',
         data: {
             labels: labels,
@@ -246,38 +406,66 @@ function renderFailureChart(data) {
     });
 }
 
-function renderTrajectoryChart(data) {
-    const card = document.getElementById('trajectory-card');
-    card.style.display = 'block';
+function updateTrajectoryError() {
+    const messages = trajectoryBaseErrors.slice();
+    if (monthTrajectoryError) messages.push(monthTrajectoryError);
+    if (!messages.length) {
+        TRAJECTORY_ERROR.textContent = '';
+        show(TRAJECTORY_ERROR, false);
+        return;
+    }
+    TRAJECTORY_ERROR.textContent = messages.join(' ');
+    show(TRAJECTORY_ERROR, true);
+}
 
-    var COLORS = {
-        'p10': '#ef4444',
-        'p25': '#f97316',
-        'p50': '#38bdf8',
-        'p75': '#22c55e',
-        'p90': '#a855f7',
-    };
-    var FALLBACK = ['#6b7280', '#06b6d4', '#eab308', '#ec4899', '#14b8a6'];
-
-    var datasets = data.percentiles.map(function(p, idx) {
-        var key = 'p' + p.toFixed(0);
-        var color = COLORS[key] || FALLBACK[idx % FALLBACK.length];
-        return {
-            label: 'P' + p.toFixed(0),
-            data: data.series[key] || [],
-            borderColor: color,
-            backgroundColor: 'transparent',
-            borderWidth: 2,
-            pointRadius: 0,
-            tension: 0.1,
-        };
+function renderStartMonthSelector(statistics) {
+    const options = [document.createElement('option')];
+    options[0].value = '';
+    options[0].textContent = 'Select a start month';
+    (statistics.cohorts || []).forEach(cohort => {
+        const option = document.createElement('option');
+        option.value = String(cohort.cohort_index);
+        option.textContent = String(cohort.cohort_date);
+        options.push(option);
     });
+    TRAJECTORY_SELECT.replaceChildren(...options);
+    TRAJECTORY_SELECT.value = chosenMonth && chosenMonth.cohort_index != null
+        ? String(chosenMonth.cohort_index)
+        : '';
+}
 
-    if (trajectoryChartInstance) trajectoryChartInstance.destroy();
-    trajectoryChartInstance = new Chart(document.getElementById('trajectory-chart'), {
+function renderTrajectoryChart() {
+    show(TRAJECTORY_CARD, true);
+    const colors = {
+        'Lowest': '#ef4444',
+        'Median': '#38bdf8',
+        'Highest': '#22c55e',
+        'Start month': '#f59e0b',
+    };
+    const specs = notableTrajectories.slice();
+    if (chosenMonth && !specs.some(item => Number(item.cohort_index) === Number(chosenMonth.cohort_index))) {
+        specs.push(chosenMonth);
+    }
+    let maxMonths = 0;
+    specs.forEach(item => {
+        maxMonths = Math.max(maxMonths, (item.months || []).length);
+    });
+    const labels = [];
+    for (let month = 0; month < maxMonths; month += 1) labels.push(month);
+    const datasets = specs.map(item => ({
+        label: item.label,
+        data: (item.months || []).map(point => Number(point.wealth)),
+        borderColor: colors[item.role] || '#6b7280',
+        backgroundColor: 'transparent',
+        borderWidth: 2,
+        pointRadius: 0,
+        tension: 0.1,
+    }));
+    destroyChart(trajectoryChart);
+    trajectoryChart = new Chart(document.getElementById('trajectory-chart'), {
         type: 'line',
         data: {
-            labels: data.months.map(String),
+            labels: labels,
             datasets: datasets,
         },
         options: {
@@ -291,18 +479,21 @@ function renderTrajectoryChart(data) {
                 tooltip: {
                     callbacks: {
                         label: function(ctx) {
-                            return ctx.dataset.label + ': ' + formatCurrency(ctx.parsed.y);
-                        }
-                    }
-                }
+                            return ctx.dataset.label + ': ' + formatMoney(ctx.parsed.y, currency);
+                        },
+                    },
+                },
             },
             scales: {
                 y: {
-                    ticks: { color: '#94a3b8', callback: function(v) { return formatCurrencyShort(v); } },
+                    ticks: {
+                        color: '#94a3b8',
+                        callback: function(value) { return formatMoneyShort(value); },
+                    },
                     grid: { color: 'rgba(255,255,255,0.05)' },
                 },
                 x: {
-                    ticks: { color: '#94a3b8', maxTicksLimit: 12 },
+                    ticks: { color: '#94a3b8' },
                     grid: { display: false },
                     title: { display: true, text: 'Month', color: '#94a3b8' },
                 },
@@ -311,188 +502,85 @@ function renderTrajectoryChart(data) {
     });
 }
 
-function showError(message) {
-    document.getElementById('error-card').style.display = 'block';
-    document.getElementById('error-message').textContent = message;
-}
-
-function formatDateTime(iso) {
-    if (!iso) return '-';
-    return iso.substring(0, 19).replace('T', ' ');
-}
-
-function formatCurrency(v) {
-    if (v == null) return '-';
-    return v.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-}
-
-function formatCurrencyShort(v) {
-    if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
-    if (v >= 1000) return (v / 1000).toFixed(0) + 'K';
-    return String(v);
-}
-
-function escapeHtml(text) {
-    if (text == null) return '';
-    var div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
-
-async function loadP11Parameters() {
-    var card = document.getElementById('cohort-heatmap-card');
-    card.style.display = 'block';
-
-    try {
-        var response = await fetch('/api/v1/persistence/results/' + RESULT_ID + '/parameters');
-        if (!response.ok) {
-            if (response.status === 404) {
-                document.getElementById('p11-empty').style.display = 'block';
-                return;
-            }
-            throw new Error('Parameters API returned ' + response.status);
-        }
-        var data = await response.json();
-        p11Parameters = data.parameters || [];
-
-        if (p11Parameters.length === 0) {
-            document.getElementById('p11-empty').style.display = 'block';
-            return;
-        }
-
-        var select = document.getElementById('p11-param-select');
-        select.innerHTML = '<option value="">-- Select Parameters --</option>';
-        p11Parameters.forEach(function(p, idx) {
-            var option = document.createElement('option');
-            option.value = idx;
-            option.textContent = 'Equity: ' + (p.equity_allocation * 100).toFixed(0) +
-                '% | WR: ' + (p.withdrawal_rate * 100).toFixed(1) + '%';
-            select.appendChild(option);
-        });
-
-        document.getElementById('p11-controls').style.display = 'block';
-        select.addEventListener('change', function() {
-            var idx = select.value;
-            if (idx !== '') {
-                loadP11CohortGrid(p11Parameters[parseInt(idx)]);
-            } else {
-                document.getElementById('p11-heatmap-container').style.display = 'none';
-                document.getElementById('p11-summary').style.display = 'none';
-            }
-        });
-    } catch (error) {
-        document.getElementById('p11-error').style.display = 'block';
-        document.getElementById('p11-error').textContent = 'Failed to load parameters: ' + error.message;
-    }
-}
-
-async function loadP11CohortGrid(params) {
-    document.getElementById('p11-loading').style.display = 'block';
-    document.getElementById('p11-heatmap-container').style.display = 'none';
-    document.getElementById('p11-summary').style.display = 'none';
-    document.getElementById('p11-error').style.display = 'none';
-
-    try {
-        var url = '/api/v1/persistence/results/' + RESULT_ID + '/cohort-grid' +
-            '?equity_allocation=' + params.equity_allocation +
-            '&withdrawal_rate=' + params.withdrawal_rate;
-        var response = await fetch(url);
-        if (!response.ok) {
-            var errBody = await response.json().catch(function() { return {}; });
-            var msg = errBody.detail && errBody.detail.error && errBody.detail.error.message
-                ? errBody.detail.error.message
-                : 'Cohort grid API returned ' + response.status;
-            throw new Error(msg);
-        }
-        var gridData = await response.json();
-        renderCohortHeatmap(gridData);
-    } catch (error) {
-        document.getElementById('p11-error').style.display = 'block';
-        document.getElementById('p11-error').textContent = 'Failed to load heatmap: ' + error.message;
-    } finally {
-        document.getElementById('p11-loading').style.display = 'none';
-    }
-}
-
 function renderCohortHeatmap(gridData) {
-    var container = document.getElementById('p11-heatmap-container');
-    container.style.display = 'block';
+    const cohorts = gridData.cohorts || [];
+    const horizons = gridData.horizons || [];
+    show(P11_LOADING, false);
+    if (!cohorts.length || !horizons.length) {
+        show(P11_CONTAINER, false);
+        show(P11_SUMMARY, false);
+        show(P11_EMPTY, true);
+        return;
+    }
+    show(P11_EMPTY, false);
+    show(P11_ERROR, false);
 
-    var cohorts = gridData.cohorts;
-    var horizons = gridData.horizons;
-    var grid = gridData.grid;
-
-    var yearLabels = cohorts.map(function(c) {
-        return c.length >= 4 ? c.substring(0, 4) : c;
-    });
-
-    var matrixData = [];
-    for (var h = 0; h < horizons.length; h++) {
-        for (var c = 0; c < cohorts.length; c++) {
-            var success = grid.success[c][h];
-            var fm = grid.failure_month[c][h];
-            var tw = grid.terminal_wealth[c][h];
+    const grid = gridData.grid;
+    const matrixData = [];
+    for (let h = 0; h < horizons.length; h += 1) {
+        for (let c = 0; c < cohorts.length; c += 1) {
+            const success = grid.success[c][h];
+            if (success === null || success === undefined) continue;
             matrixData.push({
-                x: yearLabels[c],
+                x: cohorts[c],
                 y: horizons[h] + 'y',
                 v: success ? 1 : 0,
-                fm: fm,
-                tw: tw,
+                fm: grid.failure_month[c][h],
+                tw: grid.terminal_wealth[c][h],
                 cohort: cohorts[c],
                 horizon: horizons[h],
             });
         }
     }
 
-    var ctx = document.getElementById('cohort-heatmap-chart').getContext('2d');
-    if (cohortHeatmapInstance) cohortHeatmapInstance.destroy();
-
-    cohortHeatmapInstance = new Chart(ctx, {
+    show(P11_CONTAINER, true);
+    if (cohortHeatmap) cohortHeatmap.destroy();
+    cohortHeatmap = new Chart(document.getElementById('cohort-heatmap-chart').getContext('2d'), {
         type: 'matrix',
         data: {
             datasets: [{
                 label: 'Cohort Heatmap',
                 data: matrixData,
                 backgroundColor: function(ctx) {
-                    var v = ctx.dataset.data[ctx.dataIndex].v;
-                    return v === 1 ? 'rgba(34, 197, 94, 0.7)' : 'rgba(239, 68, 68, 0.7)';
+                    const value = ctx.dataset.data[ctx.dataIndex].v;
+                    return value === 1 ? 'rgba(34, 197, 94, 0.7)' : 'rgba(239, 68, 68, 0.7)';
                 },
                 borderColor: function(ctx) {
-                    var v = ctx.dataset.data[ctx.dataIndex].v;
-                    return v === 1 ? '#22c55e' : '#ef4444';
+                    const value = ctx.dataset.data[ctx.dataIndex].v;
+                    return value === 1 ? '#22c55e' : '#ef4444';
                 },
                 borderWidth: 1,
                 width: function(ctx) {
-                    var a = ctx.chart.chartArea;
-                    if (!a) return 10;
-                    return (a.right - a.left) / yearLabels.length - 2;
+                    const area = ctx.chart.chartArea;
+                    if (!area) return 10;
+                    return (area.right - area.left) / cohorts.length - 2;
                 },
                 height: function(ctx) {
-                    var a = ctx.chart.chartArea;
-                    if (!a) return 10;
-                    return (a.bottom - a.top) / horizons.length - 2;
+                    const area = ctx.chart.chartArea;
+                    if (!area) return 10;
+                    return (area.bottom - area.top) / horizons.length - 2;
                 },
             }],
         },
         options: {
             responsive: true,
             maintainAspectRatio: true,
-            aspectRatio: yearLabels.length > 50 ? 3 : yearLabels.length > 20 ? 2 : 1.5,
+            aspectRatio: cohorts.length > 50 ? 3 : cohorts.length > 20 ? 2 : 1.5,
             plugins: {
                 legend: { display: false },
                 tooltip: {
                     callbacks: {
                         title: function(items) {
                             if (!items.length) return '';
-                            var d = items[0].raw;
-                            return d.cohort + ' | ' + d.horizon + ' years';
+                            const point = items[0].raw;
+                            return point.cohort + ' | ' + point.horizon + ' years';
                         },
                         label: function(ctx) {
-                            var d = ctx.raw;
-                            var status = d.v === 1 ? 'SUCCESS' : 'FAILURE';
-                            var lines = ['Status: ' + status];
-                            if (d.fm != null) lines.push('Failure Month: ' + d.fm);
-                            if (d.tw != null) lines.push('Terminal Wealth: ' + formatCurrency(d.tw));
+                            const point = ctx.raw;
+                            const status = point.v === 1 ? 'SUCCESS' : 'FAILURE';
+                            const lines = ['Status: ' + status];
+                            if (point.fm != null) lines.push('Failure Month: ' + point.fm);
+                            if (point.tw != null) lines.push('Terminal Wealth: ' + formatMoney(point.tw, currency));
                             return lines;
                         },
                     },
@@ -501,19 +589,23 @@ function renderCohortHeatmap(gridData) {
             scales: {
                 x: {
                     type: 'category',
-                    labels: yearLabels,
+                    labels: cohorts,
                     ticks: {
                         color: '#94a3b8',
                         maxRotation: 90,
-                        autoSkip: yearLabels.length > 40,
-                        maxTicksLimit: yearLabels.length > 50 ? 30 : yearLabels.length > 20 ? 20 : yearLabels.length,
+                        autoSkip: cohorts.length > 40,
+                        maxTicksLimit: cohorts.length > 50 ? 30 : cohorts.length > 20 ? 20 : cohorts.length,
+                        callback: function(value) {
+                            const label = this.getLabelForValue(value);
+                            return label && label.length >= 4 ? label.substring(0, 4) : label;
+                        },
                     },
                     grid: { display: false },
-                    title: { display: true, text: 'Start Year', color: '#94a3b8' },
+                    title: { display: true, text: 'Start Month', color: '#94a3b8' },
                 },
                 y: {
                     type: 'category',
-                    labels: horizons.map(function(h) { return h + 'y'; }),
+                    labels: horizons.map(horizon => horizon + 'y'),
                     ticks: { color: '#94a3b8' },
                     grid: { color: 'rgba(255,255,255,0.05)' },
                     title: { display: true, text: 'Horizon', color: '#94a3b8' },
@@ -522,49 +614,280 @@ function renderCohortHeatmap(gridData) {
         },
     });
 
-    var summary = document.getElementById('p11-summary');
-    summary.style.display = 'block';
-    summary.innerHTML = '<span class="p11-stat">' + gridData.success_count + ' successful</span>' +
-        '<span class="p11-stat p11-stat-fail">' + gridData.failure_count + ' failed</span>' +
-        '<span class="p11-stat">' + gridData.total_units + ' total</span>';
+    const summary = document.getElementById('p11-summary');
+    const successSpan = document.createElement('span');
+    successSpan.className = 'p11-stat';
+    successSpan.textContent = String(gridData.success_count) + ' successful';
+    const failureSpan = document.createElement('span');
+    failureSpan.className = 'p11-stat p11-stat-fail';
+    failureSpan.textContent = String(gridData.failure_count) + ' failed';
+    const totalSpan = document.createElement('span');
+    totalSpan.className = 'p11-stat';
+    totalSpan.textContent = String(gridData.total_units) + ' total';
+    summary.replaceChildren(successSpan, failureSpan, totalSpan);
+    show(P11_SUMMARY, true);
 }
 
-loadResultDashboard();
+async function loadGrid(gen, configurationIndex, signal) {
+    show(P11_LOADING, true);
+    show(P11_CONTAINER, false);
+    show(P11_SUMMARY, false);
+    show(P11_ERROR, false);
+    show(P11_EMPTY, false);
+    try {
+        const base = '/api/v1/runs/' + encodeURIComponent(RUN_ID)
+            + '/configurations/' + encodeURIComponent(configurationIndex);
+        const gridData = await fetchJson(base + '/cohort-grid', { signal: signal });
+        if (gen !== generation) return;
+        renderCohortHeatmap(gridData);
+    } catch (error) {
+        if (error && error.name === 'AbortError') return;
+        if (gen !== generation) return;
+        show(P11_LOADING, false);
+        P11_ERROR.textContent = error && error.message ? error.message : 'Failed to load cohort grid';
+        show(P11_ERROR, true);
+    }
+}
+
+async function loadNotableTrajectories(gen, configurationIndex, statistics, signal) {
+    const base = '/api/v1/runs/' + encodeURIComponent(RUN_ID)
+        + '/configurations/' + encodeURIComponent(configurationIndex);
+    const notable = statistics.notable_cohorts || {};
+    const cohortsByIndex = new Map();
+    (statistics.cohorts || []).forEach(cohort => {
+        cohortsByIndex.set(Number(cohort.cohort_index), cohort.cohort_date);
+    });
+    const entries = [
+        { role: 'Lowest', index: notable.lowest },
+        { role: 'Median', index: notable.median },
+        { role: 'Highest', index: notable.highest },
+    ];
+    const arrived = [];
+    const errors = [];
+    for (const entry of entries) {
+        if (gen !== generation) return;
+        try {
+            const trajectory = await fetchJson(
+                base + '/trajectories/' + encodeURIComponent(entry.index),
+                { signal: signal }
+            );
+            if (gen !== generation) return;
+            const cohortDate = trajectory.cohort_date || cohortsByIndex.get(Number(entry.index)) || '';
+            arrived.push({
+                role: entry.role,
+                cohort_index: entry.index,
+                cohort_date: cohortDate,
+                label: entry.role + ', ' + formatMonth(cohortDate),
+                months: trajectory.months || [],
+            });
+        } catch (error) {
+            if (error && error.name === 'AbortError') return;
+            if (gen !== generation) return;
+            errors.push(error && error.message ? error.message : 'Failed to load trajectory');
+        }
+    }
+    if (gen !== generation) return;
+    notableTrajectories = arrived;
+    trajectoryBaseErrors = errors;
+    chosenMonth = null;
+    monthTrajectoryError = '';
+    renderStartMonthSelector(statistics);
+    renderTrajectoryChart();
+    updateTrajectoryError();
+}
+
+function loadConfiguration(config) {
+    if (!config) return;
+    selectedConfiguration = config;
+    const gen = ++generation;
+    if (activeController) activeController.abort();
+    activeController = new AbortController();
+    const signal = activeController.signal;
+
+    monthLoadId += 1;
+    if (monthController) {
+        monthController.abort();
+        monthController = null;
+    }
+    chosenMonth = null;
+    monthTrajectoryError = '';
+    notableTrajectories = [];
+    trajectoryBaseErrors = [];
+    currentStatistics = null;
+
+    show(STATISTICS_ERROR, false);
+    renderSummary(config);
+
+    if (hasChart()) {
+        show(WEALTH_CARD, false);
+        show(FAILURE_CARD, false);
+        show(TRAJECTORY_CARD, false);
+        destroyChart(wealthChart);
+        destroyChart(failureChart);
+        destroyChart(trajectoryChart);
+        wealthChart = null;
+        failureChart = null;
+        trajectoryChart = null;
+    }
+
+    if (!hasChart()) {
+        hideAllChartCards();
+        CHART_NOTICE.textContent = 'Charts are unavailable because Chart.js could not be loaded. The summary is still available.';
+        show(CHART_NOTICE, true);
+        return;
+    }
+
+    if (!hasMatrix()) {
+        CHART_NOTICE.textContent = 'The cohort heatmap is unavailable because chartjs-chart-matrix could not be loaded.';
+        show(CHART_NOTICE, true);
+        show(HEATMAP_CARD, false);
+        show(P11_LOADING, false);
+    } else {
+        show(CHART_NOTICE, false);
+        show(HEATMAP_CARD, true);
+        loadGrid(gen, config.configuration_index, signal);
+    }
+
+    const base = '/api/v1/runs/' + encodeURIComponent(RUN_ID)
+        + '/configurations/' + encodeURIComponent(config.configuration_index);
+    fetchJson(base + '/statistics', { signal: signal })
+        .then(statistics => {
+            if (gen !== generation) return null;
+            currentStatistics = statistics;
+            show(STATISTICS_ERROR, false);
+            renderWealthChart(statistics);
+            renderFailureChart(statistics);
+            return statistics;
+        })
+        .catch(error => {
+            if (error && error.name === 'AbortError') return null;
+            if (gen !== generation) return null;
+            STATISTICS_ERROR.textContent = error && error.message
+                ? error.message
+                : 'Failed to load statistics';
+            show(STATISTICS_ERROR, true);
+            return null;
+        })
+        .then(statistics => {
+            if (!statistics || gen !== generation) return;
+            loadNotableTrajectories(gen, config.configuration_index, statistics, signal);
+        });
+}
+
+async function loadStartMonth() {
+    const gen = generation;
+    const config = selectedConfiguration;
+    const statistics = currentStatistics;
+    if (!config || !statistics) return;
+    monthLoadId += 1;
+    const requestId = monthLoadId;
+    if (monthController) monthController.abort();
+    monthController = null;
+    monthTrajectoryError = '';
+
+    const raw = TRAJECTORY_SELECT.value;
+    if (!raw) {
+        chosenMonth = null;
+        renderTrajectoryChart();
+        updateTrajectoryError();
+        return;
+    }
+    const index = Number(raw);
+    if (notableTrajectories.some(item => Number(item.cohort_index) === index)) {
+        chosenMonth = null;
+        renderTrajectoryChart();
+        updateTrajectoryError();
+        return;
+    }
+
+    monthController = new AbortController();
+    const base = '/api/v1/runs/' + encodeURIComponent(RUN_ID)
+        + '/configurations/' + encodeURIComponent(config.configuration_index);
+    try {
+        const trajectory = await fetchJson(base + '/trajectories/' + encodeURIComponent(index), {
+            signal: monthController.signal,
+        });
+        if (gen !== generation || requestId !== monthLoadId) return;
+        const cohortDate = trajectory.cohort_date || '';
+        chosenMonth = {
+            role: 'Start month',
+            cohort_index: index,
+            cohort_date: cohortDate,
+            label: 'Start month, ' + formatMonth(cohortDate),
+            months: trajectory.months || [],
+        };
+        renderTrajectoryChart();
+        updateTrajectoryError();
+    } catch (error) {
+        if (error && error.name === 'AbortError') return;
+        if (gen !== generation || requestId !== monthLoadId) return;
+        monthTrajectoryError = error && error.message ? error.message : 'Failed to load start month trajectory';
+        updateTrajectoryError();
+    }
+}
+
+P11_SELECT.addEventListener('change', () => {
+    const value = P11_SELECT.value;
+    const config = configurations.find(item => String(item.configuration_index) === value);
+    if (!config) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('configuration', String(config.configuration_index));
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+    loadConfiguration(config);
+});
+
+TRAJECTORY_SELECT.addEventListener('change', () => {
+    loadStartMonth();
+});
+
+async function initialize() {
+    try {
+        const runResponse = await fetch('/api/v1/runs/' + encodeURIComponent(RUN_ID));
+        if (!runResponse.ok) {
+            showError(await readErrorMessage(runResponse, 'Run not found.'));
+            return;
+        }
+        const run = await runResponse.json();
+        RESULT_TITLE.textContent = run.study_name ? 'Results — ' + run.study_name : 'Results';
+        RESULT_SUBTITLE.textContent = 'Run ' + run.uuid;
+        if (run.state !== 'completed') {
+            renderRunState(run);
+            return;
+        }
+        show(RESULTS_LOADING, true);
+        const resultsResponse = await fetch('/api/v1/runs/' + encodeURIComponent(RUN_ID) + '/results');
+        if (!resultsResponse.ok) {
+            showError(await readErrorMessage(resultsResponse, 'Failed to load results.'));
+            return;
+        }
+        const results = await resultsResponse.json();
+        configurations = Array.isArray(results.configurations) ? results.configurations : [];
+        currency = results.currency || null;
+        show(RESULTS_LOADING, false);
+        if (!configurations.length) {
+            showError('No configurations are available for this run.');
+            return;
+        }
+        buildConfigurationSelector();
+        const requested = new URLSearchParams(window.location.search).get('configuration');
+        const selected = configurations.find(item => String(item.configuration_index) === requested)
+            || configurations[0];
+        P11_SELECT.value = String(selected.configuration_index);
+        loadConfiguration(selected);
+    } catch (error) {
+        if (error && error.name === 'AbortError') return;
+        showError(error && error.message ? error.message : 'Failed to load results.');
+    }
+}
+
+initialize();
 </script>
 
 <style>
-.breadcrumb {
-    font-size: 0.9rem;
-    margin-bottom: 0.5rem;
-    color: var(--text-muted);
-}
-.breadcrumb a {
-    color: var(--accent-blue);
-    text-decoration: none;
-}
-.breadcrumb a:hover {
-    text-decoration: underline;
-}
-.breadcrumb .separator {
-    margin: 0 0.4rem;
-    color: var(--text-muted);
-}
-.breadcrumb .current {
-    color: var(--text-muted);
-}
 .summary-grid {
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 0.4rem 1.5rem;
-}
-.metadata-list dt {
-    color: var(--text-muted);
-    font-size: 0.85rem;
-    font-weight: 500;
-}
-.metadata-list dd {
-    color: var(--text-main);
-    margin-bottom: 0.5rem;
 }
 .chart-container {
     position: relative;
@@ -573,9 +896,6 @@ loadResultDashboard();
 }
 .chart-container-wide {
     height: 350px;
-}
-.text-muted {
-    color: var(--text-muted);
 }
 .p11-controls {
     margin-bottom: 1rem;
@@ -593,6 +913,7 @@ loadResultDashboard();
     padding: 0.5rem 0.75rem;
     font-size: 0.9rem;
     min-width: 280px;
+    max-width: 100%;
 }
 .p11-select:focus {
     outline: none;

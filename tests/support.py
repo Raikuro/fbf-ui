@@ -32,10 +32,26 @@ class FakeService(ThreadingHTTPServer):
         self.requests: list[ReceivedRequest] = []
         self.headers: dict[str, str] = {}
         self.answers: dict[tuple[str, str], list[tuple[int, Any]]] = {}
+        self.query_answers: dict[
+            tuple[str, str, tuple[tuple[str, str], ...]],
+            list[tuple[int, Any]],
+        ] = {}
 
     def answer(self, method: str, path: str, body: Any, status: int = 200) -> None:
         """Add an answer to a route. The last one is repeated."""
         self.answers.setdefault((method, path), []).append((status, body))
+
+    def answer_query(
+        self,
+        method: str,
+        path: str,
+        query: dict[str, str],
+        body: Any,
+        status: int = 200,
+    ) -> None:
+        """Add an answer to a route with a specific query. The last one is repeated."""
+        key = (method, path, tuple(sorted(query.items())))
+        self.query_answers.setdefault(key, []).append((status, body))
 
     def refuse(self, method: str, path: str, status: int, message: str) -> None:
         """Add an error in the envelope of the service."""
@@ -62,7 +78,11 @@ class _Handler(BaseHTTPRequestHandler):
                 body,
             )
         )
-        answers = self.server.answers[(self.command, parts.path)]
+        query = dict(parse_qsl(parts.query))
+        query_key = (self.command, parts.path, tuple(sorted(query.items())))
+        answers = self.server.query_answers.get(query_key)
+        if answers is None:
+            answers = self.server.answers[(self.command, parts.path)]
         status, answer = answers.pop(0) if len(answers) > 1 else answers[0]
         if answer is None:
             return
