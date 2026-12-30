@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 from support import FakeService
 
@@ -57,6 +58,37 @@ def test_preview_with_optional_targets(
     data = response.json()
     assert data["final_value_target_values"] == [100000.0, 200000.0]
     assert len(data["parameter_axes"]) == 4
+
+
+@pytest.mark.parametrize(
+    ("workers", "batches", "batch_bytes", "expected_workers", "expected_memory"),
+    [
+        (8, 3, 4096, 3, 12288),
+        (2, 5, 3072, 2, 6144),
+    ],
+)
+def test_preview_caps_workers_to_batches_for_memory_estimate(
+    client: TestClient,
+    service: FakeService,
+    workers: int,
+    batches: int,
+    batch_bytes: int,
+    expected_workers: int,
+    expected_memory: int,
+) -> None:
+    service.answer(
+        "POST",
+        "/estimates",
+        _estimate()
+        | {"workers": workers, "batches": batches, "batch_bytes": batch_bytes},
+    )
+
+    response = client.post("/api/v1/study/preview", json=PAYLOAD)
+
+    assert response.status_code == 200
+    assert response.json()["workers"] == expected_workers
+    assert response.json()["worker_bytes"] == batch_bytes
+    assert response.json()["memory_bytes"] == expected_memory
 
 
 def test_preview_core_error_is_400(client: TestClient) -> None:

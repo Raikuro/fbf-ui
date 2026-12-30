@@ -155,3 +155,21 @@ def test_a_study_from_its_yaml_to_its_charts(ui: TestClient) -> None:
     assert grid["horizons"] == [30, 60]
     filled = sum(cell is not None for row in grid["grid"]["success"] for cell in row)
     assert filled == grid["total_units"]
+
+
+def test_run_can_be_paused_resumed_and_is_listed_once(ui: TestClient) -> None:
+    form = _post(ui, "/study/parse-text", {"yaml_content": _STUDY})
+    uuid = _post(ui, "/runs", form, 201)["uuid"]
+
+    paused = ui.post(f"/api/v1/runs/{uuid}/pause")
+    if paused.status_code == 409:
+        assert paused.json()["detail"]["error"]["code"] == "run_state"
+    else:
+        assert paused.status_code == 200, paused.text
+        assert paused.json()["state"] == "paused"
+        resumed = ui.post(f"/api/v1/runs/{uuid}/resume")
+        assert resumed.status_code == 200, resumed.text
+        assert resumed.json()["state"] in ("queued", "running")
+
+    _completed(ui, uuid)
+    assert [run["uuid"] for run in _get(ui, "/runs")["runs"]].count(uuid) == 1

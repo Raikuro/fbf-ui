@@ -293,6 +293,58 @@ def test_cancel_finished_run_is_409(client: TestClient, service: FakeService) ->
     assert response.json()["detail"]["error"]["code"] == "RUN_FINISHED"
 
 
+@pytest.mark.parametrize(
+    ("action", "state"),
+    [("pause", "paused"), ("resume", "running")],
+)
+def test_pause_and_resume_post_to_service_and_return_run(
+    client: TestClient, service: FakeService, action: str, state: str
+) -> None:
+    service.answer("POST", f"/runs/{UUID}/{action}", run_answer(state=state))
+
+    response = client.post(f"/api/v1/runs/{UUID}/{action}")
+
+    assert response.status_code == 200
+    assert response.json()["uuid"] == UUID
+    assert response.json()["state"] == state
+    assert [(request.method, request.path) for request in service.requests] == [
+        ("POST", f"/runs/{UUID}/{action}")
+    ]
+
+
+@pytest.mark.parametrize("action", ["pause", "resume"])
+def test_pause_and_resume_service_conflict_is_preserved(
+    client: TestClient, service: FakeService, action: str
+) -> None:
+    service.answer(
+        "POST",
+        f"/runs/{UUID}/{action}",
+        {"error": {"code": "RUN_NOT_ALLOWED", "message": "This action is not allowed"}},
+        409,
+    )
+
+    response = client.post(f"/api/v1/runs/{UUID}/{action}")
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["error"] == {
+        "code": "RUN_NOT_ALLOWED",
+        "message": "This action is not allowed",
+    }
+    assert [(request.method, request.path) for request in service.requests] == [
+        ("POST", f"/runs/{UUID}/{action}")
+    ]
+
+
+@pytest.mark.parametrize("action", ["pause", "resume"])
+def test_pause_and_resume_bad_uuid_is_422_without_service_request(
+    client: TestClient, service: FakeService, action: str
+) -> None:
+    response = client.post(f"/api/v1/runs/not-a-uuid/{action}")
+
+    assert response.status_code == 422
+    assert service.requests == []
+
+
 def test_statistics_are_calculated_by_hand(
     client: TestClient, service: FakeService
 ) -> None:

@@ -14,8 +14,10 @@ from typing import Any
 import pytest
 import uvicorn
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
+from support import FakeService
 
 from fbf.ui.main import create_app
+from fbf.ui.settings import Settings
 
 APP_HOST = "127.0.0.1"
 
@@ -27,12 +29,33 @@ def _free_port() -> int:
 
 
 @pytest.fixture(scope="module")
-def app_server() -> Generator[SimpleNamespace]:
+def fake_service() -> Generator[FakeService]:
+    fake = FakeService()
+    thread = threading.Thread(target=fake.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield fake
+    finally:
+        fake.shutdown()
+        fake.server_close()
+        thread.join(timeout=5)
+
+
+@pytest.fixture(autouse=True)
+def _reset_fake(fake_service: FakeService) -> None:
+    fake_service.answers.clear()
+    fake_service.query_answers.clear()
+    fake_service.requests.clear()
+    fake_service.headers.clear()
+
+
+@pytest.fixture(scope="module")
+def app_server(fake_service: FakeService) -> Generator[SimpleNamespace]:
     port = _free_port()
     url = f"http://{APP_HOST}:{port}"
     server = uvicorn.Server(
         uvicorn.Config(
-            create_app(),
+            create_app(Settings(api_url=fake_service.url)),
             host=APP_HOST,
             port=port,
             log_level="error",
@@ -477,6 +500,51 @@ def test_form_has_no_data_directory_field(page: Page, app_server: SimpleNamespac
     _open(page, app_server)
     expect(page.locator("#study-data-dir")).to_have_count(0)
     expect(page.locator("#data-dir-error")).to_have_count(0)
+
+
+@pytest.mark.parametrize(
+    ("batches", "workers", "batch_bytes", "expected_memory", "expected_batches"),
+    [
+        (4, 3, 8 * 1024 * 1024, "24.0 MiB (3 workers, 8.0 MiB each)", "In 4 batches"),
+        (1, 8, 1024 * 1024, "1.0 MiB", "In one batch"),
+    ],
+)
+def test_preview_shows_memory_and_batch_count(
+    page: Page,
+    app_server: SimpleNamespace,
+    fake_service: FakeService,
+    batches: int,
+    workers: int,
+    batch_bytes: int,
+    expected_memory: str,
+    expected_batches: str,
+) -> None:
+    fake_service.answer(
+        "POST",
+        "/estimates",
+        {
+            "study_name": "Preview Study",
+            "simulations": 100,
+            "run_bytes": batch_bytes * batches,
+            "batch_units": 25,
+            "batch_bytes": batch_bytes,
+            "batches": batches,
+            "workers": workers,
+        },
+    )
+    _open(page, app_server)
+    page.locator("#study-name").fill("Preview Study")
+    page.locator("#allocation-type").select_option("ConstantAllocationPolicy")
+    page.locator("#withdrawal-type").select_option("FixedRealWithdrawalPolicy")
+
+    with page.expect_response("**/api/v1/study/validate-form"):
+        page.get_by_role("button", name="Validate Configuration").click()
+    expect(page.locator("#preview-btn")).to_be_enabled()
+    with page.expect_response("**/api/v1/study/preview"):
+        page.get_by_role("button", name="Preview Study Plan").click()
+
+    expect(page.locator("#preview-memory")).to_have_text(expected_memory)
+    expect(page.locator("#preview-batches")).to_have_text(expected_batches)
 
 
 def test_execute_follows_the_run_and_links_to_run_and_results(
