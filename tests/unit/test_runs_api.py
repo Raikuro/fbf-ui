@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
+import pytest
+import yaml
 from fastapi.testclient import TestClient
+from fbf.core import StudyConfiguration, StudyDefinition
+from fbf.core.domain import Currency, Money
 from support import UUID, FakeService, run_answer
 
 CONFIG_PAYLOAD = {
@@ -174,6 +180,344 @@ def test_missing_configuration_is_404(
     client: TestClient, service: FakeService
 ) -> None:
     service.answer("GET", f"/runs/{UUID}/results", _results_payload())
+    service.answer(
+        "GET", f"/runs/{UUID}/outcomes", {"complete": True, "outcomes": [], "next": None}
+    )
+    grid = client.get(f"/api/v1/runs/{UUID}/configurations/9/cohort-grid")
+    assert grid.status_code == 404
     response = client.get(f"/api/v1/runs/{UUID}/configurations/9/statistics")
     assert response.status_code == 404
     assert response.json()["detail"]["error"]["code"] == "CONFIGURATION_NOT_FOUND"
+
+
+def test_create_sends_study_definition_matching_core(
+    client: TestClient, service: FakeService
+) -> None:
+    payload = {
+        **CONFIG_PAYLOAD,
+        "description": "hidden setting",
+    }
+    payload["source_yaml"] = """\
+metadata:
+  name: Test study
+  description: hidden setting
+expense_ratio: 0.005
+allocation_policy:
+  type: ConstantAllocationPolicy
+  equity_allocation: [0.6]
+withdrawal_policy:
+  type: FixedRealWithdrawalPolicy
+  withdrawal_rate: [0.04]
+cohorts:
+  horizon_years: [30]
+"""
+    service.answer("POST", "/runs", run_answer())
+    response = client.post("/api/v1/runs", json=payload)
+    assert response.status_code == 201
+    sent = service.requests[0].body.decode("utf-8")
+    expected = StudyDefinition(
+        StudyConfiguration.from_yaml(yaml.safe_load(payload["source_yaml"])),
+        Money(Decimal("1000000"), Currency.EUR),
+    ).to_text()
+    assert sent == expected
+
+
+def test_invalid_study_is_400_and_sends_nothing(
+    client: TestClient, service: FakeService
+) -> None:
+    response = client.post(
+        "/api/v1/runs",
+        json={**CONFIG_PAYLOAD, "allocation_policy_type": "INVALID_TYPE"},
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"]["error"]["code"] == "INVALID_STUDY"
+    assert service.requests == []
+
+
+def test_progress_for_zero_batches(client: TestClient, service: FakeService) -> None:
+    service.answer("GET", f"/runs/{UUID}", run_answer(batches_total=0, batches_completed=0))
+    response = client.get(f"/api/v1/runs/{UUID}")
+    assert response.status_code == 200
+    assert response.json()["progress_percentage"] == 0.0
+
+
+def test_bad_uuid_is_422_and_sends_nothing(
+    client: TestClient, service: FakeService
+) -> None:
+    response = client.get("/api/v1/runs/not-a-uuid")
+    assert response.status_code == 422
+    assert isinstance(response.json()["detail"], list)
+    assert service.requests == []
+
+
+def test_unknown_run_is_404(client: TestClient, service: FakeService) -> None:
+    service.answer(
+        "GET",
+        f"/runs/{UUID}",
+        {"error": {"code": "RUN_NOT_FOUND", "message": "Unknown run"}},
+        404,
+    )
+    response = client.get(f"/api/v1/runs/{UUID}")
+    assert response.status_code == 404
+    assert response.json()["detail"]["error"]["code"] == "RUN_NOT_FOUND"
+
+
+def test_cancel_finished_run_is_409(client: TestClient, service: FakeService) -> None:
+    service.answer(
+        "POST",
+        f"/runs/{UUID}/cancel",
+        {"error": {"code": "RUN_FINISHED", "message": "The run is finished"}},
+        409,
+    )
+    response = client.post(f"/api/v1/runs/{UUID}/cancel")
+    assert response.status_code == 409
+    assert response.json()["detail"]["error"]["code"] == "RUN_FINISHED"
+
+
+def test_statistics_are_calculated_by_hand(
+    client: TestClient, service: FakeService
+) -> None:
+    service.answer("GET", f"/runs/{UUID}/results", _results_payload())
+    service.answer(
+        "GET",
+        f"/runs/{UUID}/outcomes",
+        {
+            "complete": True,
+            "outcomes": [
+                _outcome(final_wealth="0", success=False, failure_month=12, max_drawdown=None),
+                _outcome(final_wealth="100", success=True, failure_month=None, max_drawdown=0.25),
+                _outcome(final_wealth="300", success=True, failure_month=None, max_drawdown=0.75),
+                _outcome(final_wealth="600", success=True, failure_month=None, max_drawdown=0.50),
+            ],
+            "next": None,
+        },
+    )
+    response = client.get(f"/api/v1/runs/{UUID}/configurations/0/statistics")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["terminal_wealth"] == {
+        "min": 0.0,
+        "max": 600.0,
+        "mean": 250.0,
+        "median": 200.0,
+        "p10": pytest.approx(30.0),
+        "p25": 75.0,
+        "p75": 375.0,
+        "p90": pytest.approx(510.0),
+    }
+    assert data["failure_months"]["histogram"] == [{"month": 12, "count": 1}]
+    assert data["max_drawdown"] == {
+        "min": 0.25,
+        "max": 0.75,
+        "mean": 0.5,
+        "median": 0.5,
+    }
+
+
+def test_notable_cohorts_lowest_is_earliest_depletion(
+    client: TestClient, service: FakeService
+) -> None:
+    service.answer("GET", f"/runs/{UUID}/results", _results_payload())
+    service.answer(
+        "GET",
+        f"/runs/{UUID}/outcomes",
+        {
+            "complete": True,
+            "outcomes": [
+                _outcome(
+                    cohort_index=0, cohort_date="2000-01-01",
+                    final_wealth="0", success=False, failure_month=48,
+                ),
+                _outcome(
+                    cohort_index=1, cohort_date="2001-01-01",
+                    final_wealth="0", success=False, failure_month=12,
+                ),
+                _outcome(
+                    cohort_index=2, cohort_date="2002-01-01",
+                    final_wealth="100", success=True,
+                ),
+            ],
+            "next": None,
+        },
+    )
+    response = client.get(f"/api/v1/runs/{UUID}/configurations/0/statistics")
+    assert response.status_code == 200
+    assert response.json()["notable_cohorts"]["lowest"] == 1
+
+
+def test_precise_wealth_strings_order_before_float_conversion(
+    client: TestClient, service: FakeService
+) -> None:
+    service.answer("GET", f"/runs/{UUID}/results", _results_payload())
+    low = "100000000000000000000000000001"
+    high = "100000000000000000000000000002"
+    service.answer(
+        "GET",
+        f"/runs/{UUID}/outcomes",
+        {
+            "complete": True,
+            "outcomes": [
+                _outcome(cohort_index=0, final_wealth=high),
+                _outcome(cohort_index=1, final_wealth=low),
+            ],
+            "next": None,
+        },
+    )
+    response = client.get(f"/api/v1/runs/{UUID}/configurations/0/statistics")
+    assert response.status_code == 200
+    assert response.json()["notable_cohorts"]["lowest"] == 1
+    assert response.json()["notable_cohorts"]["highest"] == 0
+
+
+def test_one_cohort_grid(client: TestClient, service: FakeService) -> None:
+    service.answer("GET", f"/runs/{UUID}/results", _results_payload())
+    service.answer(
+        "GET",
+        f"/runs/{UUID}/outcomes",
+        {"complete": True, "outcomes": [_outcome(cohort_index=0)], "next": None},
+    )
+    response = client.get(f"/api/v1/runs/{UUID}/configurations/0/cohort-grid")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["cohorts"] == ["2000-01-01"]
+    assert data["horizons"] == [30]
+    assert data["total_units"] == 1
+
+
+def test_grid_of_two_horizons(
+    client: TestClient, service: FakeService
+) -> None:
+    c30 = _configuration(configuration_index=0, parameters={
+        "equity_allocation": "0.6", "horizon_years": 30
+    })
+    other = _configuration(configuration_index=2, parameters={
+        "equity_allocation": "0.8", "horizon_years": 30
+    })
+    c40 = _configuration(configuration_index=1, parameters={
+        "equity_allocation": "0.6", "horizon_years": 40
+    })
+    service.answer(
+        "GET",
+        f"/runs/{UUID}/results",
+        _results_payload(configurations=[c40, other, c30]),
+    )
+    service.answer(
+        "GET",
+        f"/runs/{UUID}/outcomes",
+        {"complete": True, "outcomes": [
+            _outcome(cohort_index=0, cohort_date="2000-01-01", success=True, final_wealth="100")
+        ], "next": None},
+    )
+    service.answer(
+        "GET",
+        f"/runs/{UUID}/outcomes",
+        {"complete": True, "outcomes": [
+            _outcome(
+                cohort_index=0,
+                cohort_date="2000-01-01",
+                success=False,
+                failure_month=12,
+                final_wealth="0",
+            ),
+            _outcome(cohort_index=1, cohort_date="2001-01-01", success=True, final_wealth="200")
+        ], "next": None},
+    )
+    response = client.get(f"/api/v1/runs/{UUID}/configurations/0/cohort-grid")
+    assert response.status_code == 200
+    data = response.json()
+    asked = [item.query for item in service.requests if item.path.endswith("/outcomes")]
+    assert [query["configuration_index"] for query in asked] == ["0", "1"]
+    assert data["horizons"] == [30, 40]
+    assert data["cohorts"] == ["2000-01-01", "2001-01-01"]
+    assert data["grid"]["success"] == [[True, False], [None, True]]
+    assert data["grid"]["terminal_wealth"] == [[100.0, 0.0], [None, 200.0]]
+    assert data["total_units"] == 3
+    assert data["success_count"] == 2
+    assert data["failure_count"] == 1
+
+
+def test_grid_rejects_configuration_without_horizon(
+    client: TestClient, service: FakeService
+) -> None:
+    configuration = _configuration(
+        configuration_index=0,
+        parameters={"equity_allocation": "0.6"},
+    )
+    service.answer(
+        "GET",
+        f"/runs/{UUID}/results",
+        _results_payload(configurations=[configuration]),
+    )
+    response = client.get(f"/api/v1/runs/{UUID}/configurations/0/cohort-grid")
+    assert response.status_code == 400
+    assert response.json()["detail"]["error"]["code"] == "INVALID_PARAMETERS"
+
+
+def test_grid_rejects_configuration_with_no_simulations(
+    client: TestClient, service: FakeService
+) -> None:
+    service.answer("GET", f"/runs/{UUID}/results", _results_payload())
+    service.answer(
+        "GET",
+        f"/runs/{UUID}/outcomes",
+        {"complete": True, "outcomes": [], "next": None},
+    )
+    response = client.get(f"/api/v1/runs/{UUID}/configurations/0/cohort-grid")
+    assert response.status_code == 404
+    assert response.json()["detail"]["error"]["code"] == "CONFIGURATION_NOT_FOUND"
+
+
+def test_service_stopped_is_503_in_routes() -> None:
+    from fbf.ui.main import create_app
+    from fbf.ui.settings import Settings
+
+    with TestClient(create_app(Settings(api_url="http://127.0.0.1:1"))) as stopped:
+        routes = [
+            ("get", "/api/v1/runs"),
+            ("post", f"/api/v1/runs/{UUID}/cancel"),
+            ("get", f"/api/v1/runs/{UUID}"),
+            ("get", f"/api/v1/optimize/{UUID}/result"),
+            ("get", f"/api/v1/optimize/{UUID}/distribution?withdrawal_rate=0.04"),
+            ("get", f"/api/v1/runs/{UUID}/results"),
+            ("get", f"/api/v1/runs/{UUID}/configurations/0/statistics"),
+            ("get", f"/api/v1/runs/{UUID}/configurations/0/cohort-grid"),
+            ("get", f"/api/v1/runs/{UUID}/configurations/0/trajectories/0"),
+        ]
+        answers = [getattr(stopped, method)(path) for method, path in routes]
+        answers.append(stopped.post("/api/v1/runs", json=CONFIG_PAYLOAD))
+        search = {"equity_allocation": "0.75", "horizon_years": 30}
+        answers.append(stopped.post("/api/v1/optimize", json=search))
+        for response in answers:
+            assert response.status_code == 503
+            assert response.json()["detail"]["error"]["code"] == "service_unavailable"
+
+
+def test_same_request_makes_two_service_requests(
+    client: TestClient, service: FakeService
+) -> None:
+    service.answer("GET", f"/runs/{UUID}", run_answer())
+    service.answer("GET", f"/runs/{UUID}", run_answer(study_name="Second"))
+    first = client.get(f"/api/v1/runs/{UUID}")
+    second = client.get(f"/api/v1/runs/{UUID}")
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert len(service.requests) == 2
+
+
+def test_trajectory_changed_error_is_preserved(
+    client: TestClient, service: FakeService
+) -> None:
+    service.answer(
+        "GET",
+        f"/runs/{UUID}/trajectories",
+        {"error": {"code": "trajectories_changed", "message": "The trajectories changed"}},
+        409,
+    )
+    response = client.get(
+        f"/api/v1/runs/{UUID}/configurations/0/trajectories/0"
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["error"] == {
+        "code": "trajectories_changed",
+        "message": "The trajectories changed",
+    }
