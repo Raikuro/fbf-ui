@@ -115,7 +115,7 @@ def test_cwd_independence(tmp_path: object) -> None:
     try:
         os.chdir(str(tmp_path))
         app = create_app()
-        with TestClient(app) as test_client:
+        with TestClient(app, base_url="http://localhost") as test_client:
             res = test_client.get("/")
             assert res.status_code == 200
             assert "<title>Dashboard — FIRE Backtesting Framework</title>" in res.text

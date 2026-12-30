@@ -73,7 +73,8 @@ def ui(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
             env=environment,
         )
     try:
-        with TestClient(create_app(Settings(f"http://127.0.0.1:{port}"))) as client:
+        app = create_app(Settings(f"http://127.0.0.1:{port}"))
+        with TestClient(app, base_url="http://localhost") as client:
             end = time.monotonic() + _DEADLINE_SECONDS
             while client.get("/api/v1/runs").status_code != 200:
                 assert time.monotonic() < end and process.poll() is None, log.read_text()

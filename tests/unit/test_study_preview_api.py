@@ -90,7 +90,8 @@ def test_preview_service_stopped_is_503(
     from fbf.ui.main import create_app
     from fbf.ui.settings import Settings
 
-    with TestClient(create_app(Settings(api_url="http://127.0.0.1:1"))) as stopped:
+    app = create_app(Settings(api_url="http://127.0.0.1:1"))
+    with TestClient(app, base_url="http://localhost") as stopped:
         response = stopped.post("/api/v1/study/preview", json=PAYLOAD)
     assert response.status_code == 503
     assert response.json()["detail"]["error"]["code"] == "service_unavailable"

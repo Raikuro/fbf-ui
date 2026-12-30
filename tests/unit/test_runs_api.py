@@ -490,7 +490,8 @@ def test_service_stopped_is_503_in_routes() -> None:
     from fbf.ui.main import create_app
     from fbf.ui.settings import Settings
 
-    with TestClient(create_app(Settings(api_url="http://127.0.0.1:1"))) as stopped:
+    app = create_app(Settings(api_url="http://127.0.0.1:1"))
+    with TestClient(app, base_url="http://localhost") as stopped:
         routes = [
             ("get", "/api/v1/runs"),
             ("post", f"/api/v1/runs/{UUID}/cancel"),

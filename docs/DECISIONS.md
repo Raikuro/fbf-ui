@@ -10,7 +10,7 @@ in place. When it no longer applies, delete it. Git keeps the old text.
 ## Decision Index
 
 Cite decisions by number. `ADR 001` to `ADR 006` are `D001` to `D006`. A new decision
-takes the next number, D013, with the heading `## Dnnn. <Title>` and a row here. Numbers
+takes the next number, D014, with the heading `## Dnnn. <Title>` and a row here. Numbers
 of deleted decisions are not reused.
 
 | No. | Decision |
@@ -24,6 +24,7 @@ of deleted decisions are not reused.
 | D009 | [D009. CI Trigger and Development Version](#d009-ci-trigger-and-development-version) |
 | D011 | [D011. A Rate Search Is One Study with Both Criteria](#d011-a-rate-search-is-one-study-with-both-criteria) |
 | D012 | [D012. Show One Configuration at a Time](#d012-show-one-configuration-at-a-time) |
+| D013 | [D013. Only This Computer](#d013-only-this-computer) |
 
 ---
 
@@ -187,3 +188,18 @@ slow. Downsampling, because the exact start months that fail are the point of th
 load from a CDN with pinned versions.
 
 **Tests:** `tests/unit/test_runs_api.py`, `tests/browser/test_results_playwright.py`.
+
+---
+
+## D013. Only This Computer
+
+**Decision:** The server listens on the loopback address and has no authentication. It refuses, with 403, a request whose
+`Host` is not `127.0.0.1` or `localhost`, and a change whose `Origin` is not one of them, with any port. A request without
+`Origin`, as `curl` sends it, is accepted.
+
+**Why:** It is a door to the runs of `fbf-api`, which does the same (its D005). A web page open in the browser of this
+computer could otherwise read or cancel them.
+
+**Consequence:** The UI cannot be used from another computer, or through a proxy that changes the `Host`.
+
+**Tests:** `tests/unit/test_local_only.py`.
