@@ -3,10 +3,10 @@
 Where things stand now. The coordinator rewrites this file at the end of each block and
 always before stopping. It holds one current state, not a log: Git keeps earlier ones.
 
-- **Done last:** the comparator, `/compare` (D015).
+- **Done last:** the export of a run and of each chart (D016).
 - **In progress:** nothing.
 - **Waiting for the owner:** card 013, a look at the UI in real use, which the owner deferred.
-- **Next step:** card [011](improvements/011-export-results.md), export results. The order of work of the
+- **Next step:** card [012](improvements/012-small-end-to-end-tests.md), small end-to-end tests. The order of work of the
   repositories is in `../fbf-core/docs/ROADMAP.md`.
 
 ## Known test failures

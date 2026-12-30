@@ -250,7 +250,8 @@ two runs can start in different months.
 
 **Decision:** `/runs/{uuid}/package` gives a completed run as a ZIP: `study.yaml`, `summary.csv` and `outcomes.csv`, equal to those of
 `fbf export`, and `manifest.json`, with the run, `definition_hash`, `data_hash`, the versions, the initial capital, and the SHA-256 of each
-file. Each chart is saved as an image or as its figures in CSV, and both name the run, the configuration, the versions, and the hashes.
+file. Each chart is saved as an image or as its figures in CSV, and both name the run, the configuration or the parameters
+shown, the versions, and the hashes.
 
 The service keeps the definition as JSON, and `study_yaml` writes its YAML. The server reads that YAML again and compares its
 `definition_hash` with that of the run. If they differ, `study_repeats_run` is false, `study_note` says why, and the package adds `definition.json`, the

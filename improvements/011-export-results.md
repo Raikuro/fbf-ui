@@ -1,6 +1,6 @@
 # 011 - Export Results with What Is Needed to Repeat Them (P14)
 
-- **Status:** approved
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** medium
 - **Created:** 2026-12-30
@@ -35,8 +35,14 @@ Unit tests of the package. The real flow is in card 012.
 
 ## Acceptance criteria
 
-- [ ] Running `study.yaml` of a package again gives the same `definition_hash` and the same outcomes
-- [ ] The CSV files are equal to those of `fbf export`
-- [ ] The memory of the server does not grow with the size of the run
-- [ ] The export of an unfinished run is refused with a clear message
-- [ ] `CAPABILITY_MATRIX.md` is updated
+- [x] Running `study.yaml` of a package again gives the same `definition_hash` and the same outcomes
+- [x] The CSV files are equal to those of `fbf export`
+- [x] The memory of the server does not grow with the size of the run
+- [x] The export of an unfinished run is refused with a clear message
+- [x] `CAPABILITY_MATRIX.md` is updated
+
+## Resolution
+
+D016. Every study of the repositories gives the same `definition_hash` through its exported YAML. With a real service, the CSV
+files are equal to those of `fbf export`, and a run of 782,550 simulations raised the memory of the server from 87 to 100 MB.
+A run with another initial capital is repeated with `fbf run --initial-capital`, and its package says so.
