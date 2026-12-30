@@ -10,7 +10,7 @@ in place. When it no longer applies, delete it. Git keeps the old text.
 ## Decision Index
 
 Cite decisions by number. `ADR 001` to `ADR 006` are `D001` to `D006`. A new decision
-takes the next number, D015, with the heading `## Dnnn. <Title>` and a row here. Numbers
+takes the next number, D016, with the heading `## Dnnn. <Title>` and a row here. Numbers
 of deleted decisions are not reused.
 
 | No. | Decision |
@@ -26,6 +26,7 @@ of deleted decisions are not reused.
 | D012 | [D012. Show One Configuration at a Time](#d012-show-one-configuration-at-a-time) |
 | D013 | [D013. Only This Computer](#d013-only-this-computer) |
 | D014 | [D014. The Board Reads the Whole List Again](#d014-the-board-reads-the-whole-list-again) |
+| D015 | [D015. Compare Chosen Configurations](#d015-compare-chosen-configurations) |
 
 ---
 
@@ -101,7 +102,7 @@ Prevents duplicate financial configuration models while preventing presentation/
 Financial visualizations (cohort heatmaps, SWR curves, glidepath comparisons) require data transformation before rendering.
 
 ### Decision
-All financial calculations belong to `fbf-core`, and the UI reads their results from `fbf-api`. A chart whose data must be derived (bins, units, marks) is a specification built by `fbf.ui.visualization`, as those of `/optimize`; a chart that only draws the figures of a DTO, as those of `/results/{run_id}`, is built in its page from that DTO. Each chart has one implementation. The UI may count, sort, group, and take percentiles of the outcomes that it received; it never judges success or calculates a rate.
+All financial calculations belong to `fbf-core`, and the UI reads their results from `fbf-api`. A chart whose data must be derived (bins, units, marks) is a specification built by `fbf.ui.visualization`, as those of `/optimize`; a chart that only draws the figures of a DTO, as those of `/results/{run_id}` and `/compare`, is built in its page from that DTO. Each chart has one implementation. The UI may count, sort, group, and take percentiles of the outcomes that it received; it never judges success or calculates a rate.
 
 ```text
 fbf-api answer
@@ -218,3 +219,25 @@ does not say how long a run was paused.
 **Alternatives rejected:** Asking only for the active runs, because a run started or resumed elsewhere would not appear.
 
 **Tests:** `tests/browser/test_runs_playwright.py`.
+
+---
+
+## D015. Compare Chosen Configurations
+
+**Decision:** `/compare` compares from two to six configurations, of one run or of several, and the URL holds the choice. The
+figures are those of `/runs/{uuid}/results`. The simulations are read only for the chosen configurations, to find the start months
+that fail in one and not in another. A start month is a year and a month, and each pair is counted over the months that both have.
+
+The success curve uses every configuration of one run that differs from a chosen one only in the two parameters shown.
+
+Different currencies are refused. Other differences between the runs give a warning: data, version of Core, initial capital,
+start months, and the settings of the study that are not parameters of a configuration, such as `expense_ratio`. Without the last
+one, two columns with the same parameters and different figures would have no explanation.
+
+**Why:** The articles that the studies reproduce compare a few strategies in these ways. The simulations of a whole run can be
+millions, and those of a configuration are about 2,000.
+
+**Alternatives rejected:** A ranking of the configurations of a run, which `fbf compare` gives. Comparing by the index of the cohort, because
+two runs can start in different months.
+
+**Tests:** `tests/unit/test_compare_api.py`, `tests/browser/test_compare_playwright.py`, `tests/integration/test_real_service.py`.

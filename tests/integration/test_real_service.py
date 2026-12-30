@@ -173,3 +173,42 @@ def test_run_can_be_paused_resumed_and_is_listed_once(ui: TestClient) -> None:
 
     _completed(ui, uuid)
     assert [run["uuid"] for run in _get(ui, "/runs")["runs"]].count(uuid) == 1
+
+
+def test_comparison_of_runs(ui: TestClient) -> None:
+    uuids = []
+    texts = (
+        _STUDY,
+        _STUDY + "expense_ratio: 0.0005\n",
+        _STUDY.replace("start_date: 1960", "start_date: 1965"),
+    )
+    for text in texts:
+        form = _post(ui, "/study/parse-text", {"yaml_content": text})
+        uuids.append(_post(ui, "/runs", form, 201)["uuid"])
+    for uuid in uuids:
+        _completed(ui, uuid)
+    results = [_get(ui, f"/runs/{uuid}/results")["configurations"] for uuid in uuids]
+    # The one with most failures: 60 years, or the pairs could be empty.
+    index = min(range(len(results[0])), key=lambda item: results[0][item]["success_rate"])
+
+    query = "&".join(f"c={uuid}:{index}" for uuid in uuids[:2])
+    comparison = _get(ui, f"/compare?{query}")
+    assert [item["code"] for item in comparison["warnings"]] == ["settings"]
+    assert comparison["different_parameters"] == []
+    assert [item["configuration"] for item in comparison["configurations"]] == [
+        items[index] for items in results[:2]
+    ]
+
+    months = _get(ui, f"/compare/start-months?{query}")
+    assert months["warnings"] == []
+    only_first, only_second = (len(pair["start_months"]) for pair in months["pairs"])
+    # The service counts the successes by itself. The costs can only make more months fail.
+    assert only_first == 0
+    assert only_second == results[0][index]["successes"] - results[1][index]["successes"] > 0
+
+    # The same month has another index in a run that starts later.
+    months = _get(ui, f"/compare/start-months?c={uuids[0]}:{index}&c={uuids[2]}:{index}")
+    assert [item["code"] for item in months["warnings"]] == ["start_months"]
+    assert len(months["start_months"]) == results[2][index]["simulations"] == 72
+    assert months["start_months"][0] == {"month": "1965-01", "cohort_indexes": [60, 0]}
+    assert [pair["start_months"] for pair in months["pairs"]] == [[], []]

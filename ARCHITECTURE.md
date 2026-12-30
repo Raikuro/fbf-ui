@@ -38,7 +38,7 @@ Presentation     server-rendered pages; their JavaScript calls the API layer
      │ HTTP / DTOs
 API layer        FastAPI routers
      │
-Orchestration    StudyService, run_service, optimization_service
+Orchestration    StudyService, run_service, optimization_service, compare_service
      │                                   │
 ApiClient ──HTTP──► fbf-api        Visualization (chart specifications)
 ```
@@ -54,9 +54,10 @@ ApiClient ──HTTP──► fbf-api        Visualization (chart specifications
 * `StudyService`: parses YAML, maps it to the form and back, and writes the definition that the service receives. Validation and preview ask the service for an estimate.
 * `run_service`: sends, lists, cancels, pauses, and resumes runs, and builds the statistics, the cohort grid, and the trajectories of one configuration ([D012](docs/DECISIONS.md)).
 * `optimization_service`: sends a rate search as a study, and reads its curve and highest rates ([D011](docs/DECISIONS.md)).
+* `compare_service`: compares chosen configurations of one run or of several ([D015](docs/DECISIONS.md)).
 
 ### 2.3 Visualization Architecture
-`fbf.ui.visualization` builds specifications for charts with derived data, such as bins, units, or marks. Charts that only draw DTO figures, such as those of `/results/{run_id}`, are built in their page ([ADR 005](docs/DECISIONS.md)).
+`fbf.ui.visualization` builds specifications for charts with derived data, such as bins, units, or marks. Charts that only draw DTO figures, such as those of `/results/{run_id}` and `/compare`, are built in their page ([ADR 005](docs/DECISIONS.md)).
 
 ---
 

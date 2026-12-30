@@ -14,7 +14,7 @@ Where each `fbf-cli` capability is available in the UI. Pending phases are descr
 | `fbf optimize`, `fbf highest-rates` | `/optimize` | `/optimize`, `/optimize/{id}/result`, `/optimize/{id}/distribution` | available, for one portfolio and one horizon |
 | `fbf list` | `/runs` | `/runs` | available |
 | `fbf results` | `/results/{id}`, one configuration at a time | `/runs/{id}/results` | available |
-| `fbf compare` | `/compare` (placeholder) | none | P13 |
+| `fbf compare` | `/compare`, from two to six configurations of one run or of several, without a ranking | `/compare` | available |
 | `fbf export` | none | none | P14 |
 | `fbf config` | none | none | not planned: each client has its own settings file |
 
@@ -24,6 +24,8 @@ The UI also offers what the CLI does not:
   path (`/study/parse-path`), shows a preview (`/study/preview`), and exports the edited study as YAML
   (`/study/export`);
 - charts of one configuration of a run at `/results/{id}` (`/runs/{id}/configurations/{index}` with
-  `/statistics`, `/cohort-grid`, and `/trajectories/{cohort}`).
+  `/statistics`, `/cohort-grid`, and `/trajectories/{cohort}`);
+- the success curve of a run and the start months that differ between configurations, at `/compare` (`/compare/curve`,
+  `/compare/start-months`).
 
 Everything is run and stored by `fbf-api` ([ADR 002](DECISIONS.md#adr-002-ecosystem-dependency-strategy--independence)).

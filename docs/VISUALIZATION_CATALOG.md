@@ -26,10 +26,19 @@ A summary card shows the totals and the success rate.
 | SWR sensitivity curve (lines) | Which withdrawal rate is safe? | withdrawal rate (%); success rate (%), for capital not depleted and for capital preserved, with the maximum rate of each | `/optimize/{run_id}/result` ([D011](DECISIONS.md#d011-a-rate-search-is-one-study-with-both-criteria)) |
 | Terminal wealth histogram | What is left at a selected rate? | 20 equal bins of real EUR up to P95 and one open-ended bin; number of cohorts, with P10, P50, and P90 | `/optimize/{run_id}/distribution` |
 
+### Comparator, `/compare`
+
+From two to six configurations ([D015](DECISIONS.md#d015-compare-chosen-configurations)), with their figures in a table.
+
+| Chart | Question it answers | Axes | Data |
+|---|---|---|---|
+| Success curve (lines) | How does the success rate depend on a parameter? | one numeric parameter; success rate (%), one line for each value of another | `/compare/curve` |
+| Start months that differ (table) | Which start months fail in one configuration and not in another? | the configuration that fails; the one that does not | `/compare/start-months` |
+| Wealth from one start month (lines) | How do the configurations evolve from the same month? | month; wealth of each configuration | `/runs/{id}/configurations/{index}/trajectories/{cohort}` |
+
 ## Not Built
 
 | Visualization | Purpose | Needs | Phase |
 |---|---|---|---|
-| Multi-strategy comparison | Compare runs: trajectories, metric cards, differences between heatmaps | results of several runs | P13 |
 | Valuation sensitivity (CAPE) | Failure probability and safe rate by CAPE at the start of retirement | CAPE per cohort from the dataset | unassigned |
 | Equity glidepath analysis | Compare static allocations with changing ones, by safe rate, drawdown, and median wealth | results of several strategies | unassigned |

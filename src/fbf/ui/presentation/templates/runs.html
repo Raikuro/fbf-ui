@@ -126,6 +126,7 @@ function renderActions(container, run) {
     const allowed = allowedRunActions(run.state);
     const busy = inFlightActions.has(run.uuid);
     let view = container.querySelector('[data-action="view"]');
+    let compare = container.querySelector('[data-action="compare"]');
     let pause = container.querySelector('[data-action="pause"]');
     let resume = container.querySelector('[data-action="resume"]');
     let cancel = container.querySelector('[data-action="cancel"]');
@@ -140,7 +141,6 @@ function renderActions(container, run) {
         view.href = '/results/' + encodeURIComponent(run.uuid);
         view.setAttribute('aria-label', 'View results for ' + run.study_name);
         if (!view.parentNode) container.appendChild(view);
-        let compare = container.querySelector('[data-action="compare"]');
         if (!compare) {
             compare = document.createElement('a');
             compare.dataset.action = 'compare';
@@ -150,12 +150,8 @@ function renderActions(container, run) {
         compare.href = '/compare?run=' + encodeURIComponent(run.uuid);
         compare.setAttribute('aria-label', 'Compare configurations of ' + run.study_name);
         if (!compare.parentNode) container.appendChild(compare);
-    } else if (view) {
-        view.remove();
-        const compare = container.querySelector('[data-action="compare"]');
-        if (compare) compare.remove();
     } else {
-        const compare = container.querySelector('[data-action="compare"]');
+        if (view) view.remove();
         if (compare) compare.remove();
     }
 
