@@ -1,6 +1,6 @@
 # 004 - Pages Announce Finished Features as Future
 
-- **Status:** approved
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** medium
 - **Created:** 2026-12-28
@@ -33,5 +33,10 @@ Check that the pages link to the working features. Remove the check for "Phase P
 
 ## Acceptance criteria
 
-- [ ] No page announces a finished feature as future.
-- [ ] Only `/compare` keeps a placeholder until P13.
+- [x] No page announces a finished feature as future.
+- [x] Only `/compare` keeps a placeholder until P13.
+
+## Resolution
+
+`/study` redirects to `/study/edit`, which now loads a study from a file, a path of the server, or pasted YAML.
+`/results` redirects to `/runs`. The start page links to the pages that work.

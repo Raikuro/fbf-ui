@@ -184,6 +184,7 @@ footer {
 }
 
 .swr-field input,
+.swr-field textarea,
 .swr-controls select {
     width: 100%;
     max-width: 100%;
@@ -193,6 +194,10 @@ footer {
     background-color: var(--bg-main);
     color: var(--text-main);
     font-size: 0.95rem;
+}
+
+.swr-field textarea {
+    resize: vertical;
 }
 
 .swr-field input[aria-invalid="true"] {
@@ -622,4 +627,12 @@ footer {
     .swr-curve-container {
         height: 380px;
     }
+}
+
+.card li a {
+    color: var(--accent-blue);
+}
+
+.load-form {
+    margin-top: 1rem;
 }

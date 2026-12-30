@@ -7,6 +7,36 @@
 </div>
 
 <div class="card">
+    <h2 class="card-title">Load a Study</h2>
+    <div id="study-load-error" class="error-box" role="alert" hidden></div>
+    <div class="swr-actions">
+        <button type="button" class="swr-button" onclick="loadFromFile()">Load from File</button>
+    </div>
+    <form id="load-path-form" class="load-form">
+        <div class="swr-field">
+            <label for="study-path">Path on the server</label>
+            <input type="text" id="study-path" name="path" placeholder="studies/my_study.yaml" aria-describedby="study-path-hint">
+            <p id="study-path-hint" class="text-muted">Relative to the folder where the UI was started.</p>
+        </div>
+        <div class="swr-actions">
+            <button type="submit" class="swr-button">Load from Path</button>
+        </div>
+    </form>
+    <details class="swr-details">
+        <summary>Paste YAML</summary>
+        <form id="load-text-form" class="load-form">
+            <div class="swr-field">
+                <label for="study-yaml">YAML text</label>
+                <textarea id="study-yaml" name="yaml_content" rows="6"></textarea>
+            </div>
+            <div class="swr-actions">
+                <button type="submit" class="swr-button">Load Text</button>
+            </div>
+        </form>
+    </details>
+</div>
+
+<div class="card">
     <h2 class="card-title">Configuration Editor</h2>
     <p class="page-description">Use the form below to edit study configuration. Fields are validated against Core rules in real-time.</p>
 
@@ -105,7 +135,6 @@
                     <button type="button" id="preview-btn" onclick="previewStudyPlan()" disabled>Preview Study Plan</button>
                     <button type="button" id="execute-btn" onclick="executeStudy()" disabled>Execute Study</button>
                     <button type="button" onclick="resetForm()">Reset Form</button>
-                    <button type="button" onclick="loadFromFile()">Load from File</button>
                 </div>
             </form>
         </div>
@@ -176,6 +205,18 @@
     document.addEventListener('DOMContentLoaded', function() {
         initializeArrayFields();
         setupRealTimeValidation();
+        document.getElementById('load-path-form').addEventListener('submit', function(event) {
+            event.preventDefault();
+            loadStudy('/api/v1/study/parse-path', {
+                path: document.getElementById('study-path').value
+            });
+        });
+        document.getElementById('load-text-form').addEventListener('submit', function(event) {
+            event.preventDefault();
+            loadStudy('/api/v1/study/parse-text', {
+                yaml_content: document.getElementById('study-yaml').value
+            });
+        });
     });
 
     function initializeArrayFields() {
@@ -392,6 +433,7 @@
     function resetForm() {
         invalidatePreview();
         loadRequest += 1;
+        clearLoadError();
         loadedTexts = {};
         document.getElementById('study-form').reset();
         addedPolicyOptions.forEach(option => option.remove());
@@ -421,37 +463,51 @@
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = '.yaml,.yml';
-        input.onchange = function(e) {
-            const file = e.target.files[0];
+        input.onchange = function(event) {
+            const file = event.target.files[0];
             if (file) {
-                const request = ++loadRequest;
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const yamlContent = String(e.target.result || '');
-                    fetch('/api/v1/study/parse-text', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify({ yaml_content: yamlContent }),
-                    })
-                    .then(async response => {
-                        const data = await response.json();
-                        if (request !== loadRequest) return;
-                        if (!response.ok) {
-                            throw new Error(data.detail?.error?.message || 'Error loading YAML file');
-                        }
-                        populateForm(data);
-                    })
-                    .catch(error => {
-                        console.error('Error loading file:', error);
-                        alert(error.message);
-                    });
-                };
-                reader.readAsText(file);
+                loadStudy('/api/v1/study/parse-text', async function() {
+                    return { yaml_content: await file.text() };
+                });
             }
         };
         input.click();
+    }
+
+    async function loadStudy(endpoint, payload) {
+        const request = ++loadRequest;
+        clearLoadError();
+        try {
+            const body = typeof payload === 'function' ? await payload() : payload;
+            if (request !== loadRequest) return;
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            if (!response.ok) {
+                const message = await readApiError(
+                    response, `Could not load study (HTTP ${response.status}).`
+                );
+                if (request !== loadRequest) return;
+                throw new Error(message);
+            }
+            const data = await response.json();
+            if (request !== loadRequest) return;
+            populateForm(data);
+            clearLoadError();
+        } catch (error) {
+            if (request !== loadRequest) return;
+            const message = error instanceof Error ? error.message : 'Could not load study.';
+            document.getElementById('study-load-error').textContent = message;
+            document.getElementById('study-load-error').hidden = false;
+        }
+    }
+
+    function clearLoadError() {
+        const error = document.getElementById('study-load-error');
+        error.textContent = '';
+        error.hidden = true;
     }
 
     function populateForm(configDTO) {

@@ -19,22 +19,17 @@ def test_dashboard_route(client: TestClient) -> None:
     assert "<title>Dashboard — FIRE Backtesting Framework</title>" in html
     assert 'class="nav-link active"' in html
     assert 'href="/" class="nav-link active"' in html
-    assert 'href="/study" class="nav-link "' in html
+    assert 'href="/study/edit" class="nav-link "' in html
     assert f"v{ui_version}" in html
     assert f"v{core_version}" in html
     assert 'href="/static/css/app.css"' in html
 
 
 def test_study_route(client: TestClient) -> None:
-    """Verify GET /study renders study page with study nav active."""
-    response = client.get("/study")
-    assert response.status_code == 200
-    html = response.text
-    assert "<title>Study Configuration — FIRE Backtesting Framework</title>" in html
-    assert 'href="/study" class="nav-link active"' in html
-    assert 'href="/" class="nav-link "' in html
-    assert 'href="/runs" class="nav-link "' in html
-    assert "Phase P5" in html
+    """Verify GET /study redirects to the study editor."""
+    response = client.get("/study", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/study/edit"
 
 
 def test_run_route(client: TestClient) -> None:
@@ -44,7 +39,7 @@ def test_run_route(client: TestClient) -> None:
     html = response.text
     assert "<title>Runs — FIRE Backtesting Framework</title>" in html
     assert 'href="/runs" class="nav-link active"' in html
-    assert 'href="/study" class="nav-link "' in html
+    assert 'href="/study/edit" class="nav-link "' in html
 
 
 def test_run_detail_route(client: TestClient) -> None:
@@ -65,18 +60,15 @@ def test_result_detail_route(client: TestClient) -> None:
     assert response.status_code == 200
     html = response.text
     assert "<title>Results — FIRE Backtesting Framework</title>" in html
-    assert 'href="/results" class="nav-link active"' in html
+    assert 'href="/runs" class="nav-link active"' in html
     assert run_id in html
 
 
 def test_results_route(client: TestClient) -> None:
-    """Verify GET /results renders results page with results nav active."""
-    response = client.get("/results")
-    assert response.status_code == 200
-    html = response.text
-    assert "<title>Results &amp; Visualization — FIRE Backtesting Framework</title>" in html
-    assert 'href="/results" class="nav-link active"' in html
-    assert 'href="/runs" class="nav-link "' in html
+    """Verify GET /results redirects to the runs list."""
+    response = client.get("/results", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/runs"
 
 
 def test_compare_route(client: TestClient) -> None:
@@ -86,6 +78,43 @@ def test_compare_route(client: TestClient) -> None:
     html = response.text
     assert "<title>Strategy Comparator — FIRE Backtesting Framework</title>" in html
     assert 'href="/compare" class="nav-link active"' in html
+
+
+def test_dashboard_links_to_functional_pages(client: TestClient) -> None:
+    response = client.get("/")
+    assert response.status_code == 200
+    main = response.text.split("<main>", 1)[1].split("</main>", 1)[0]
+    for path in ("/study/edit", "/runs", "/optimize", "/compare"):
+        assert f'href="{path}"' in main
+
+
+def test_navigation_has_no_results_entry(client: TestClient) -> None:
+    response = client.get("/")
+    assert response.status_code == 200
+    nav = response.text.split("<nav>", 1)[1].split("</nav>", 1)[0]
+    assert 'href="/results"' not in nav
+
+
+def test_only_compare_keeps_placeholder_and_no_completed_phase_text(
+    client: TestClient,
+) -> None:
+    pages = (
+        "/",
+        "/study/edit",
+        "/runs",
+        "/optimize",
+        "/runs/11111111-1111-4111-8111-111111111111",
+        "/results/11111111-1111-4111-8111-111111111111",
+    )
+    for path in pages:
+        response = client.get(path)
+        assert response.status_code == 200
+        for text in ("placeholder-badge", "Scaffolding", "Phase P"):
+            assert text not in response.text, f"{text} found on {path}"
+
+    compare = client.get("/compare")
+    assert compare.status_code == 200
+    assert "placeholder-badge" in compare.text
 
 
 def test_removed_run_and_persistence_routes(client: TestClient) -> None:

@@ -20,9 +20,9 @@ Where each `fbf-cli` capability is available in the UI. Pending phases are descr
 
 The UI also offers what the CLI does not:
 
-- loading a study from an upload, a server path, or pasted YAML at `/study`
-  (`/study/upload`, `/study/parse-path`, `/study/parse-text`), and a form editor at
-  `/study/edit`, with a preview (`/study/preview`), which exports the edited study as YAML (`/study/export`);
+- a form editor at `/study/edit`, which loads a study from a file or pasted YAML (`/study/parse-text`) or a server
+  path (`/study/parse-path`), shows a preview (`/study/preview`), and exports the edited study as YAML
+  (`/study/export`);
 - charts of one configuration of a run at `/results/{id}` (`/runs/{id}/configurations/{index}` with
   `/statistics`, `/cohort-grid`, and `/trajectories/{cohort}`).
 

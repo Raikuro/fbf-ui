@@ -187,8 +187,260 @@ def _load_yaml(page: Page, yaml_content: str) -> None:
     expect(page.locator("#withdrawal-type")).to_have_value("Part49WithdrawalPolicy")
 
 
+def _study_response(name: str, source_yaml: str = "study yaml") -> dict[str, Any]:
+    return {
+        "name": name,
+        "description": "Loaded",
+        "version": "1.0",
+        "allocation_policy_type": "ConstantAllocationPolicy",
+        "allocation_policy_values": [0.0, 1.0],
+        "withdrawal_policy_type": "Part49WithdrawalPolicy",
+        "withdrawal_policy_values": [0.04],
+        "horizon_years": [30],
+        "final_value_target_values": None,
+        "source_yaml": source_yaml,
+    }
+
+
 def _open(page: Page, app_server: SimpleNamespace) -> None:
     page.goto(f"{app_server.url}/study/edit")
+
+
+def test_load_from_path_submits_on_enter_and_populates_form(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    posted: list[dict[str, Any]] = []
+
+    def parse_path(route: Any) -> None:
+        posted.append(route.request.post_data_json)
+        _fulfill(route, _study_response("Path Study"))
+
+    page.route("**/api/v1/study/parse-path", parse_path)
+    page.route(
+        "**/api/v1/study/validate-form",
+        lambda route: _fulfill(route, _valid_response()),
+    )
+    _open(page, app_server)
+    path = "examples/baseline_study.yaml"
+    page.locator("#study-path").fill(path)
+    with page.expect_response("**/api/v1/study/parse-path"):
+        page.locator("#study-path").press("Enter")
+
+    assert posted == [{"path": path}]
+    expect(page.locator("#study-name")).to_have_value("Path Study")
+
+
+def test_pasted_yaml_submits_exact_text_and_populates_form(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    posted: list[dict[str, Any]] = []
+
+    def parse_text(route: Any) -> None:
+        posted.append(route.request.post_data_json)
+        _fulfill(route, _study_response("Pasted Study", "metadata:\n  name: Pasted\n"))
+
+    page.route("**/api/v1/study/parse-text", parse_text)
+    page.route(
+        "**/api/v1/study/validate-form",
+        lambda route: _fulfill(route, _valid_response()),
+    )
+    _open(page, app_server)
+    yaml_content = "metadata:\n  name: Pasted\nallocation_policy: {}\n"
+    page.locator("details.swr-details").locator("summary").click()
+    page.locator("#study-yaml").fill(yaml_content)
+    with page.expect_response("**/api/v1/study/parse-text"):
+        page.get_by_role("button", name="Load Text").click()
+
+    assert posted == [{"yaml_content": yaml_content}]
+    expect(page.locator("#study-name")).to_have_value("Pasted Study")
+
+
+def test_refused_path_keeps_form_and_later_success_clears_error(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    attempts = 0
+
+    def parse_path(route: Any) -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            _fulfill(
+                route,
+                {
+                    "detail": {
+                        "error": {
+                            "code": "FILE_NOT_FOUND",
+                            "message": "Study file not found",
+                        }
+                    }
+                },
+                status=404,
+            )
+        else:
+            _fulfill(route, _study_response("Loaded Later"))
+
+    page.route("**/api/v1/study/parse-path", parse_path)
+    page.route(
+        "**/api/v1/study/validate-form",
+        lambda route: _fulfill(route, _valid_response()),
+    )
+    _open(page, app_server)
+    page.locator("#study-name").fill("Keep This Study")
+    page.locator("#study-path").fill("missing.yaml")
+    with page.expect_response("**/api/v1/study/parse-path"):
+        page.get_by_role("button", name="Load from Path").click()
+
+    expect(page.locator("#study-load-error")).to_have_text("Study file not found")
+    expect(page.locator("#study-name")).to_have_value("Keep This Study")
+    page.locator("#study-path").fill("good.yaml")
+    with page.expect_response("**/api/v1/study/parse-path"):
+        page.get_by_role("button", name="Load from Path").click()
+
+    expect(page.locator("#study-name")).to_have_value("Loaded Later")
+    expect(page.locator("#study-load-error")).to_be_hidden()
+
+
+def test_load_error_message_is_rendered_as_text(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    message = '<img src=x onerror="alert(1)"> not found'
+    page.route(
+        "**/api/v1/study/parse-path",
+        lambda route: _fulfill(
+            route,
+            {"detail": {"error": {"code": "FILE_NOT_FOUND", "message": message}}},
+            status=404,
+        ),
+    )
+    _open(page, app_server)
+    page.locator("#study-path").fill("missing.yaml")
+    with page.expect_response("**/api/v1/study/parse-path"):
+        page.get_by_role("button", name="Load from Path").click()
+
+    expect(page.locator("#study-load-error")).to_have_text(message)
+    expect(page.locator("#study-load-error img")).to_have_count(0)
+
+
+def test_late_success_from_old_load_does_not_replace_new_load(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    held: list[Any] = []
+
+    def parse_path(route: Any) -> None:
+        if route.request.post_data_json["path"] == "slow.yaml":
+            held.append(route)
+        else:
+            _fulfill(route, _study_response("Second Study"))
+
+    page.route("**/api/v1/study/parse-path", parse_path)
+    page.route(
+        "**/api/v1/study/validate-form",
+        lambda route: _fulfill(route, _valid_response()),
+    )
+    _open(page, app_server)
+    page.locator("#study-path").fill("slow.yaml")
+    with page.expect_request("**/api/v1/study/parse-path"):
+        page.get_by_role("button", name="Load from Path").click()
+    page.locator("#study-path").fill("fast.yaml")
+    with page.expect_response("**/api/v1/study/parse-path"):
+        page.get_by_role("button", name="Load from Path").click()
+    expect(page.locator("#study-name")).to_have_value("Second Study")
+
+    with page.expect_response("**/api/v1/study/parse-path"):
+        _fulfill(held[0], _study_response("First Study"))
+    page.wait_for_timeout(300)  # Time for the page to handle the late answer.
+    expect(page.locator("#study-name")).to_have_value("Second Study")
+
+
+def test_late_failure_from_old_load_does_not_show_error(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    held: list[Any] = []
+
+    def parse_path(route: Any) -> None:
+        if route.request.post_data_json["path"] == "slow.yaml":
+            held.append(route)
+        else:
+            _fulfill(route, _study_response("Second Study"))
+
+    page.route("**/api/v1/study/parse-path", parse_path)
+    page.route(
+        "**/api/v1/study/validate-form",
+        lambda route: _fulfill(route, _valid_response()),
+    )
+    _open(page, app_server)
+    page.locator("#study-path").fill("slow.yaml")
+    with page.expect_request("**/api/v1/study/parse-path"):
+        page.get_by_role("button", name="Load from Path").click()
+    page.locator("#study-path").fill("fast.yaml")
+    with page.expect_response("**/api/v1/study/parse-path"):
+        page.get_by_role("button", name="Load from Path").click()
+    expect(page.locator("#study-name")).to_have_value("Second Study")
+
+    with page.expect_response("**/api/v1/study/parse-path"):
+        _fulfill(
+            held[0],
+            {"detail": {"error": {"code": "FILE_NOT_FOUND", "message": "Old load failed"}}},
+            status=404,
+        )
+    page.wait_for_timeout(300)  # Time for the page to handle the late answer.
+    expect(page.locator("#study-load-error")).to_be_hidden()
+    expect(page.locator("#study-name")).to_have_value("Second Study")
+
+
+def test_file_load_without_connection_shows_error(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    page.route("**/api/v1/study/parse-text", lambda route: route.abort())
+    _open(page, app_server)
+    page.locator("#study-name").fill("Keep This Study")
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Load from File").click()
+    chooser.value.set_files(
+        {"name": "study.yaml", "mimeType": "application/yaml", "buffer": b"metadata: {}"}
+    )
+
+    expect(page.get_by_role("alert")).not_to_be_empty()
+    expect(page.locator("#study-name")).to_have_value("Keep This Study")
+
+
+def test_reset_clears_load_error(page: Page, app_server: SimpleNamespace) -> None:
+    page.route(
+        "**/api/v1/study/parse-path",
+        lambda route: _fulfill(
+            route,
+            {"detail": {"error": {"code": "FILE_NOT_FOUND", "message": "Not found"}}},
+            status=404,
+        ),
+    )
+    _open(page, app_server)
+    page.locator("#study-path").fill("missing.yaml")
+    with page.expect_response("**/api/v1/study/parse-path"):
+        page.get_by_role("button", name="Load from Path").click()
+    expect(page.locator("#study-load-error")).to_be_visible()
+
+    page.get_by_role("button", name="Reset Form").click()
+
+    expect(page.locator("#study-load-error")).to_be_hidden()
+
+
+def test_loading_controls_do_not_validate_form(
+    page: Page, app_server: SimpleNamespace
+) -> None:
+    validations: list[dict[str, Any]] = []
+
+    def validate(route: Any) -> None:
+        validations.append(route.request.post_data_json)
+        _fulfill(route, _valid_response())
+
+    page.route("**/api/v1/study/validate-form", validate)
+    _open(page, app_server)
+    page.locator("#study-path").fill("examples/study.yaml")
+    page.locator("details.swr-details").locator("summary").click()
+    page.locator("#study-yaml").fill("metadata:\n  name: Study\n")
+    page.wait_for_timeout(600)
+
+    assert validations == []
 
 
 def test_new_form_sends_defaults_and_no_target(page: Page, app_server: SimpleNamespace) -> None:

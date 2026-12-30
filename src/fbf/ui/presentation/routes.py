@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fbf.core import __version__ as core_version
 
@@ -36,11 +36,10 @@ def index(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "dashboard.html", context)
 
 
-@presentation_router.get("/study", response_class=HTMLResponse)
-def study_view(request: Request) -> HTMLResponse:
-    """Render study configuration page."""
-    context = _common_context(request, page_title="Study Configuration", active_section="study")
-    return templates.TemplateResponse(request, "study.html", context)
+@presentation_router.get("/study")
+def study_view() -> RedirectResponse:
+    """Redirect to the study configuration editor."""
+    return RedirectResponse("/study/edit")
 
 
 @presentation_router.get("/study/edit", response_class=HTMLResponse)
@@ -76,13 +75,10 @@ def optimize_view(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "optimize.html", context)
 
 
-@presentation_router.get("/results", response_class=HTMLResponse)
-def results_view(request: Request) -> HTMLResponse:
-    """Render results & visualization page."""
-    context = _common_context(
-        request, page_title="Results & Visualization", active_section="results"
-    )
-    return templates.TemplateResponse(request, "results.html", context)
+@presentation_router.get("/results")
+def results_view() -> RedirectResponse:
+    """Redirect to the runs list."""
+    return RedirectResponse("/runs")
 
 
 @presentation_router.get("/compare", response_class=HTMLResponse)
@@ -98,7 +94,7 @@ def compare_view(request: Request) -> HTMLResponse:
 def result_detail_view(request: Request, run_id: UUID) -> HTMLResponse:
     """Render the results page for a run."""
     context = _common_context(
-        request, page_title="Results", active_section="results"
+        request, page_title="Results", active_section="runs"
     )
     context["run_id"] = str(run_id)
     return templates.TemplateResponse(request, "results/detail.html", context)

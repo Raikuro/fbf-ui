@@ -74,8 +74,8 @@ def test_nav_link_swr_follows_run(client: TestClient) -> None:
     assert ">SWR</a>" in nav
     run_index = nav.index('href="/runs"')
     optimize_index = nav.index('href="/optimize"')
-    results_index = nav.index('href="/results"')
-    assert run_index < optimize_index < results_index
+    compare_index = nav.index('href="/compare"')
+    assert run_index < optimize_index < compare_index
 
 
 def test_form_fields_have_labels_and_defaults(client: TestClient) -> None:

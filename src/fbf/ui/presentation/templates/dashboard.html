@@ -8,21 +8,17 @@
 
 <div class="card">
     <h2 class="card-title">System Status</h2>
-    <p>Engine status: <strong>ONLINE</strong></p>
     <p>Core version: <code>{{ core_version }}</code> | UI version: <code>{{ ui_version }}</code></p>
     <p>API Endpoint: <code>/api/v1/health</code></p>
 </div>
 
 <div class="card">
-    <h2 class="card-title">Functional Workspaces</h2>
-    <p>Use the top navigation bar to access functional workspaces:</p>
-    <ul style="margin-left: 1.5rem; margin-top: 0.5rem; color: var(--text-muted);">
-        <li><strong>Study Config:</strong> Scaffolding for YAML loading and parameter editing (P3–P5).</li>
-        <li><strong>Runs:</strong> Submit studies, follow their progress, and open their results.</li>
-        <li><strong>SWR:</strong> Find the safe withdrawal rates of a study.</li>
-        <li><strong>Results:</strong> Explore interactive cohort heatmaps and charts.</li>
-        <li><strong>Compare:</strong> Scaffolding for multi-strategy evaluation (P13).</li>
+    <h2 class="card-title">Pages</h2>
+    <ul style="margin-left: 1.5rem; color: var(--text-muted);">
+        <li><a href="/study/edit">Study Config</a>: load, edit, validate, and run a study.</li>
+        <li><a href="/runs">Runs</a>: follow the runs, pause, resume, or cancel them, and open their results and charts.</li>
+        <li><a href="/optimize">SWR</a>: find the safe withdrawal rates of a portfolio.</li>
+        <li><a href="/compare">Compare</a>: not available yet.</li>
     </ul>
-    <div class="placeholder-badge">Scaffolding Placeholder — Phase P2 Shell</div>
 </div>
 {% endblock %}
