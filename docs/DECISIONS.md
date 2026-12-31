@@ -67,6 +67,8 @@ Runs in the threads of the web server were lost when it restarted, finished resu
 ### Rejected Alternatives
 * *Calls from the browser to the service*: it accepts only local requests of its own address, and its JSON would become the contract of the pages.
 * *A cache of results in the server*: reading a configuration takes less than a second, and a cache would be state again.
+* *One client shared with `fbf-cli`*: D009 of that repository has the reasons.
+* *A linter for the JavaScript*: its files have no syntax errors, the browser tests use the pages, and it would add Node to the tools.
 
 ---
 
