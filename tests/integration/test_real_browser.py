@@ -143,7 +143,7 @@ def _definitions(page: Page, selector: str) -> dict[str, str]:
 
 
 def _expected_money(value: str, currency: str) -> str:
-    return f"{Decimal(value).quantize(Decimal('1'), rounding=ROUND_HALF_UP):,} {currency}"
+    return f"{Decimal(value).quantize(Decimal(1), rounding=ROUND_HALF_UP):,} {currency}"
 
 
 def _from_service(service: RealService, path: str) -> Any:

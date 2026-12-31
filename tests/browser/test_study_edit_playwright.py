@@ -960,4 +960,5 @@ def test_cancel_uses_the_run_cancel_route(
     expect(page.locator("#exec-cancel-btn")).to_be_visible()
     page.locator("#exec-cancel-btn").click()
     expect(page.locator("#exec-status")).to_have_text("cancelled", timeout=5000)
-    assert cancelled and cancelled[0].endswith(f"/api/v1/runs/{run_id}/cancel")
+    assert cancelled
+    assert cancelled[0].endswith(f"/api/v1/runs/{run_id}/cancel")

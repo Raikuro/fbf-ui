@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from fbf.ui.orchestration.api_client import ApiClient, ServiceError
 
 CORE_ERRORS = (ValueError, TypeError, ArithmeticError, LookupError, yaml.YAMLError)
-DEFAULT_INITIAL_WEALTH = Decimal("1000000")
+DEFAULT_INITIAL_WEALTH = Decimal(1000000)
 
 _FORM_FIELDS = (
     "name",

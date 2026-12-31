@@ -213,7 +213,7 @@ cohorts: {horizon_years: [30]}
 """
         )
     )
-    definition = StudyDefinition(config, Money(Decimal("1000000"), Currency.EUR))
+    definition = StudyDefinition(config, Money(Decimal(1000000), Currency.EUR))
     return cast(dict[str, Any], json.loads(definition.to_text()))
 
 

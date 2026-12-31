@@ -604,7 +604,7 @@ def _track_console_errors(page: Page) -> list[str]:
 def _unexpected_console_errors(
     errors: list[str], ignore: tuple[str, ...] = ()
 ) -> list[str]:
-    markers = ("favicon",) + tuple(marker.lower() for marker in ignore)
+    markers = ("favicon", *tuple(marker.lower() for marker in ignore))
     return [
         error
         for error in errors

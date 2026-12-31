@@ -716,7 +716,8 @@ def test_long_error_is_limited_to_three_lines(
     _open(page, app_server)
 
     box = _row(page).locator(".run-row-error").bounding_box()
-    assert box is not None and 0 < box["height"] < 100
+    assert box is not None
+    assert 0 < box["height"] < 100
 
 
 @pytest.mark.parametrize("path", ["/runs", f"/runs/{RUN_ID}"])

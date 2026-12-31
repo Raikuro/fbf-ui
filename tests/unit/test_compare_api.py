@@ -583,7 +583,8 @@ def test_different_currencies_is_400(
     response = client.get("/api/v1/compare", params=[("c", f"{UUID}:0"), ("c", f"{OTHER_UUID}:0")])
     assert response.status_code == 400
     assert _error(response)["code"] == "DIFFERENT_CURRENCIES"
-    assert "EUR" in _error(response)["message"] and "USD" in _error(response)["message"]
+    assert "EUR" in _error(response)["message"]
+    assert "USD" in _error(response)["message"]
 
 
 @pytest.mark.parametrize("selection", [
@@ -771,7 +772,8 @@ def test_curve_variations_missing_line_bool_text_and_order(
     assert answer["lines"][0]["value"] == "0.6"
     assert [point["x"] for point in answer["lines"][0]["points"]] == [0.04, 0.05]
     assert answer["x_parameters"] == ["x", "line"]
-    assert "text" in answer["line_parameters"] and "bool" not in answer["line_parameters"]
+    assert "text" in answer["line_parameters"]
+    assert "bool" not in answer["line_parameters"]
 
 
 @pytest.mark.parametrize(("params", "code"), [

@@ -11,9 +11,9 @@ from fbf.ui.visualization.models import (
 from fbf.ui.visualization.transformers import ResultVisualizationTransformer
 
 __all__ = [
-    "ChartSpecDTO",
     "ChartDatasetDTO",
+    "ChartSpecDTO",
     "ReproducibilityEnvelopeDTO",
-    "TerminalWealthPercentilesDTO",
     "ResultVisualizationTransformer",
+    "TerminalWealthPercentilesDTO",
 ]

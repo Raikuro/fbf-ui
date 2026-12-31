@@ -12,7 +12,7 @@ from fbf.core import StudyDefinition
 from fbf.core.domain import Currency, Money
 from support import UUID, FakeService, run_answer
 
-RATES = [Decimal(index) / Decimal("1000") for index in range(101)]
+RATES = [Decimal(index) / Decimal(1000) for index in range(101)]
 
 
 def _configuration(rate_index: int, target: str) -> dict[str, object]:
@@ -119,7 +119,7 @@ def test_start_optimization_submits_search_study(
     assert list(config.withdrawal_policy_values) == RATES
     assert list(config.horizon_years) == [30]
     assert list(config.final_value_target_values or ()) == [0, 1]
-    assert definition.initial_wealth == Money(Decimal("500000"), Currency.EUR)
+    assert definition.initial_wealth == Money(Decimal(500000), Currency.EUR)
 
 
 def test_start_optimization_rejects_extra_fields(client: TestClient) -> None:

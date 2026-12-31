@@ -504,9 +504,7 @@ def success_curve(
     fixed = {
         name: base.parameters[name]
         for name in varying
-        if name != selected_x
-        and name != selected_line
-        and name in base.parameters
+        if name not in (selected_x, selected_line) and name in base.parameters
     }
     if selected_x is None:
         return SuccessCurveDTO(
@@ -529,7 +527,7 @@ def success_curve(
             comparison_key(parameters.get(name))
             == comparison_key(base.parameters.get(name))
             for name in names
-            if name != selected_x and name != selected_line
+            if name not in (selected_x, selected_line)
         )
         raw_x = parameters.get(selected_x)
         if not matches_base or raw_x is None:

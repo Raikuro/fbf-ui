@@ -115,9 +115,8 @@ class RealService:
     def wait_until(self, check: Callable[[], bool], description: str) -> None:
         end = time.monotonic() + _DEADLINE_SECONDS
         while not check():
-            assert time.monotonic() < end and self._process.poll() is None, (
-                f"{description}\n{self.log_text()}"
-            )
+            assert time.monotonic() < end, f"{description}\n{self.log_text()}"
+            assert self._process.poll() is None, f"{description}\n{self.log_text()}"
             time.sleep(0.2)
 
     def _marker_count(self, marker: str) -> int:
@@ -185,7 +184,8 @@ def _create_run(ui: httpx2.Client, text: str) -> str:
 def _completed(ui: httpx2.Client, uuid: str) -> None:
     end = time.monotonic() + _DEADLINE_SECONDS
     while (run := _get(ui, f"/runs/{uuid}"))["state"] != "completed":
-        assert run["state"] in ("queued", "running") and time.monotonic() < end, run
+        assert run["state"] in ("queued", "running"), run
+        assert time.monotonic() < end, run
         time.sleep(0.2)
 
 

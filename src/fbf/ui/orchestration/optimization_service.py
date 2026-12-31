@@ -62,13 +62,13 @@ class SwrCurveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     equity_allocation: Decimal = Field(
-        ge=Decimal("0"), le=Decimal("1"), decimal_places=6, max_digits=7
+        ge=Decimal(0), le=Decimal(1), decimal_places=6, max_digits=7
     )
     horizon_years: int = Field(ge=1, le=60)
     initial_wealth: Decimal = Field(
-        default=Decimal("1000000"),
-        gt=Decimal("0"),
-        le=Decimal("1000000000000"),
+        default=Decimal(1000000),
+        gt=Decimal(0),
+        le=Decimal(1000000000000),
         decimal_places=2,
         max_digits=15,
     )
@@ -133,7 +133,7 @@ class SwrCurveResultDTO(BaseModel):
 
 def _search_configuration(request: SwrCurveRequest) -> StudyConfiguration:
     rates = [
-        str(Decimal(index) / Decimal("1000")) for index in range(101)
+        str(Decimal(index) / Decimal(1000)) for index in range(101)
     ]
     data: dict[str, Any] = {
         "metadata": {"name": "SWR Optimization", "version": "1.0"},
@@ -209,7 +209,7 @@ def _search_rates(
     }
     if len(allocations) != 1 or len(horizons) != 1:
         raise _not_search("The run is not a withdrawal-rate search.")
-    if targets != {Decimal("0"), Decimal("1")}:
+    if targets != {Decimal(0), Decimal(1)}:
         raise _not_search("The run does not have both targets.")
 
     all_names = set().union(
@@ -235,18 +235,18 @@ def _search_rates(
             raise _not_search("The run has duplicate configurations.")
         targets_at_rate[target] = configuration
     for targets_at_rate in by_rate.values():
-        if set(targets_at_rate) != {Decimal("0"), Decimal("1")}:
+        if set(targets_at_rate) != {Decimal(0), Decimal(1)}:
             raise _not_search("A rate of the run does not have both targets.")
 
     if len(by_rate) < 2:
         raise _not_search("The run has only one withdrawal rate.")
 
     depletion = {
-        rate: targets_at_rate[Decimal("0")]
+        rate: targets_at_rate[Decimal(0)]
         for rate, targets_at_rate in by_rate.items()
     }
     preservation = {
-        rate: targets_at_rate[Decimal("1")]
+        rate: targets_at_rate[Decimal(1)]
         for rate, targets_at_rate in by_rate.items()
     }
     return depletion, preservation
@@ -345,9 +345,9 @@ def get_result(
     ]
     solutions_by_target = _highest_rates(client, uuid, target)
     solutions = [
-        _solution(SwrCriterion.DEPLETION, solutions_by_target.get(Decimal("0"))),
+        _solution(SwrCriterion.DEPLETION, solutions_by_target.get(Decimal(0))),
         _solution(
-            SwrCriterion.PRESERVATION, solutions_by_target.get(Decimal("1"))
+            SwrCriterion.PRESERVATION, solutions_by_target.get(Decimal(1))
         ),
     ]
 

@@ -718,7 +718,7 @@ def test_page_errors_and_wrong_outcome_counts_never_finish_zip(
     stream = open_package(client, UUID)
     partial: list[bytes] = []
 
-    with pytest.raises(RuntimeError, match="second page|1 arrived"):
+    with pytest.raises(RuntimeError, match=r"second page|1 arrived"):
         for chunk in stream:
             partial.append(chunk)
 
