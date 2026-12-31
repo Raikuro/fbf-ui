@@ -148,7 +148,7 @@ def _search_configuration(request: SwrCurveRequest) -> StudyConfiguration:
         "cohorts": {"horizon_years": [request.horizon_years]},
         "final_value_target": ["0", "1"],
     }
-    return StudyConfiguration.from_yaml(data)
+    return StudyConfiguration.from_mapping(data)
 
 
 def submit_search(client: ApiClient, request: SwrCurveRequest) -> RunDTO:

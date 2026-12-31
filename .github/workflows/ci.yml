@@ -34,7 +34,7 @@ jobs:
         run: |
           for repository in fbf-ui fbf-api; do
             python -m venv "$repository/.venv"
-            "$repository/.venv/bin/pip" install -e "fbf-core[numba]" -e "./$repository[dev]"
+            "$repository/.venv/bin/pip" install -e "fbf-core" -e "./$repository[dev]"
           done
 
       - name: Install the browser of the tests
@@ -83,7 +83,7 @@ jobs:
       - name: Install the built wheel in a fresh environment
         run: |
           python -m venv /tmp/smoke-test
-          /tmp/smoke-test/bin/pip install "fbf-core[numba] @ git+https://github.com/Raikuro/fbf-core@main"
+          /tmp/smoke-test/bin/pip install "fbf-core @ git+https://github.com/Raikuro/fbf-core@main"
           /tmp/smoke-test/bin/pip install dist/*.whl
 
       - name: Check that the installed server gives its pages and its static files

@@ -41,8 +41,8 @@ def _present(target: dict[str, Any], key: str, value: Any) -> None:
 def study_yaml(definition: dict[str, Any]) -> str:
     """Return the study YAML of a definition of fbf-api.
 
-    It is the inverse of ``StudyConfiguration.from_yaml``. The caller compares the hashes, because
-    Core can have settings that this function does not know.
+    It is the inverse of ``StudyConfiguration.from_mapping``. The caller compares the hashes,
+    because Core can have settings that this function does not know.
     """
     config = OPTIONAL_SETTINGS | definition["config"]
     yaml_config: dict[str, Any] = {

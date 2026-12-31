@@ -55,15 +55,15 @@ def test_example_study_survives_dto_json_and_yaml_export(
 
     service = StudyService()
     original_yaml = study_file.read_text(encoding="utf-8")
-    original = StudyConfiguration.from_yaml(yaml.safe_load(original_yaml))
+    original = StudyConfiguration.from_mapping(yaml.safe_load(original_yaml))
     dto = service.parse_yaml_text(original_yaml)
     serialized_dto = StudyConfigDTO.model_validate_json(dto.model_dump_json())
 
-    round_trip = StudyConfiguration.from_yaml(
+    round_trip = StudyConfiguration.from_mapping(
         service.config_dto_to_canonical_dict(serialized_dto)
     )
     exported = service.export_yaml(serialized_dto)
-    exported_round_trip = StudyConfiguration.from_yaml(yaml.safe_load(exported))
+    exported_round_trip = StudyConfiguration.from_mapping(yaml.safe_load(exported))
 
     assert round_trip == original
     assert exported_round_trip == original
@@ -120,11 +120,11 @@ def test_editable_fields_change_only_their_study_configuration_field(
     dto_field: str, config_field: str, value: Any
 ) -> None:
     service = StudyService()
-    original = StudyConfiguration.from_yaml(yaml.safe_load(BASE_YAML))
+    original = StudyConfiguration.from_mapping(yaml.safe_load(BASE_YAML))
     dto = service.parse_yaml_text(BASE_YAML)
     edited = dto.model_copy(update={dto_field: value})
 
-    actual = StudyConfiguration.from_yaml(service.config_dto_to_canonical_dict(edited))
+    actual = StudyConfiguration.from_mapping(service.config_dto_to_canonical_dict(edited))
     if isinstance(value, list):
         if config_field in (
             "allocation_policy_values",
@@ -198,17 +198,17 @@ def test_removing_targets_removes_the_canonical_target() -> None:
     canonical = service.config_dto_to_canonical_dict(dto)
 
     assert "final_value_target" not in canonical
-    assert StudyConfiguration.from_yaml(canonical).final_value_target_values is None
+    assert StudyConfiguration.from_mapping(canonical).final_value_target_values is None
 
 
 def test_withdrawal_policy_type_edit_changes_only_the_policy_type() -> None:
     service = StudyService()
-    original = StudyConfiguration.from_yaml(yaml.safe_load(BASE_YAML))
+    original = StudyConfiguration.from_mapping(yaml.safe_load(BASE_YAML))
     dto = service.parse_yaml_text(BASE_YAML).model_copy(
         update={"withdrawal_policy_type": "ConstantWithdrawalPolicy"}
     )
 
-    actual = StudyConfiguration.from_yaml(service.config_dto_to_canonical_dict(dto))
+    actual = StudyConfiguration.from_mapping(service.config_dto_to_canonical_dict(dto))
 
     assert actual == replace(
         original, withdrawal_policy_type="ConstantWithdrawalPolicy"
@@ -324,7 +324,7 @@ def test_editing_one_value_keeps_the_precision_of_the_others() -> None:
         }
     )
 
-    config = StudyConfiguration.from_yaml(service.config_dto_to_canonical_dict(dto))
+    config = StudyConfiguration.from_mapping(service.config_dto_to_canonical_dict(dto))
 
     expected = (Decimal(precise), Decimal("0.6"))
     assert config.allocation_policy_values == expected

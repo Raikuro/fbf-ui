@@ -167,7 +167,7 @@ def _study_texts(
     texts: dict[str, str] = {}
     try:
         text = study_yaml(definition)
-        config = StudyConfiguration.from_yaml(yaml.safe_load(text))
+        config = StudyConfiguration.from_mapping(yaml.safe_load(text))
         texts["study.yaml"] = text
         default = Money(DEFAULT_INITIAL_WEALTH, Currency.EUR)
         if StudyDefinition(config, default).definition_hash == run["definition_hash"]:

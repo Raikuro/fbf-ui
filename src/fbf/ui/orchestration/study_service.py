@@ -167,7 +167,7 @@ class StudyService:
     def parse_yaml_text(self, raw_text: str) -> StudyConfigDTO:
         """Parse raw YAML text payload into StudyConfigDTO via Core."""
         raw_data = _parse_yaml_mapping(raw_text)
-        config = StudyConfiguration.from_yaml(raw_data)
+        config = StudyConfiguration.from_mapping(raw_data)
         dto = study_configuration_to_dto(config)
         return dto.model_copy(update={"source_yaml": raw_text})
 
@@ -205,7 +205,7 @@ class StudyService:
             return self._new_canonical_dict(config_dto)
 
         source = _parse_yaml_mapping(config_dto.source_yaml)
-        baseline_config = StudyConfiguration.from_yaml(source)
+        baseline_config = StudyConfiguration.from_mapping(source)
         baseline = study_configuration_to_dto(baseline_config)
         canonical = dict(source)
 
@@ -215,7 +215,7 @@ class StudyService:
         self._apply_cohort_edits(canonical, config_dto, baseline)
         self._apply_target_edits(canonical, config_dto, baseline)
 
-        result_config = StudyConfiguration.from_yaml(canonical)
+        result_config = StudyConfiguration.from_mapping(canonical)
         result = study_configuration_to_dto(result_config)
         mismatches = [
             field
@@ -364,7 +364,7 @@ class StudyService:
     def export_yaml(self, config_dto: StudyConfigDTO) -> str:
         """Export a validated canonical study configuration as YAML text."""
         canonical = self.config_dto_to_canonical_dict(config_dto)
-        StudyConfiguration.from_yaml(canonical)
+        StudyConfiguration.from_mapping(canonical)
         return yaml.safe_dump(canonical, sort_keys=False, allow_unicode=True)
 
     def definition_text(
@@ -374,7 +374,7 @@ class StudyService:
     ) -> str:
         """Build the canonical definition text that fbf-api expects."""
         canonical = self.config_dto_to_canonical_dict(config_dto)
-        config = StudyConfiguration.from_yaml(canonical)
+        config = StudyConfiguration.from_mapping(canonical)
         return self._definition_text_from_config(config, initial_wealth)
 
     @staticmethod
@@ -409,7 +409,7 @@ class StudyService:
     ) -> StudyPlanPreviewDTO:
         """Estimate the study and return detailed preview information."""
         canonical = self.config_dto_to_canonical_dict(config_dto)
-        config = StudyConfiguration.from_yaml(canonical)
+        config = StudyConfiguration.from_mapping(canonical)
         text = self._definition_text_from_config(config, DEFAULT_INITIAL_WEALTH)
         estimate = client.estimate(text)
 

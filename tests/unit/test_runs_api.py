@@ -274,7 +274,7 @@ cohorts:
     assert response.status_code == 201
     sent = service.requests[0].body.decode("utf-8")
     expected = StudyDefinition(
-        StudyConfiguration.from_yaml(yaml.safe_load(payload["source_yaml"])),
+        StudyConfiguration.from_mapping(yaml.safe_load(payload["source_yaml"])),
         Money(Decimal(1000000), Currency.EUR),
     ).to_text()
     assert sent == expected

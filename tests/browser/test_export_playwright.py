@@ -203,7 +203,7 @@ def _trajectory(index: int, outcome: dict[str, Any]) -> dict[str, Any]:
 
 
 def _definition() -> dict[str, Any]:
-    config = StudyConfiguration.from_yaml(
+    config = StudyConfiguration.from_mapping(
         yaml.safe_load(
             """\
 metadata: {name: Export browser test, version: '1'}

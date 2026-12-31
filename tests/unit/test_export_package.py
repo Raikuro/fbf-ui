@@ -193,7 +193,7 @@ loans:
 
 
 def _definition(text: str, amount: str = "1000000") -> dict[str, Any]:
-    config = StudyConfiguration.from_yaml(yaml.safe_load(text))
+    config = StudyConfiguration.from_mapping(yaml.safe_load(text))
     definition = StudyDefinition(
         config, Money(Decimal(amount), Currency.EUR)
     )
@@ -202,7 +202,7 @@ def _definition(text: str, amount: str = "1000000") -> dict[str, Any]:
 
 @pytest.mark.parametrize("raw_yaml", _STUDY_YAMLS)
 def test_study_yaml_round_trips_all_supported_mappings(raw_yaml: str) -> None:
-    original = StudyConfiguration.from_yaml(yaml.safe_load(raw_yaml))
+    original = StudyConfiguration.from_mapping(yaml.safe_load(raw_yaml))
     definition = json.loads(
         StudyDefinition(
             original, Money(DEFAULT_INITIAL_WEALTH, Currency.EUR)
@@ -210,7 +210,7 @@ def test_study_yaml_round_trips_all_supported_mappings(raw_yaml: str) -> None:
     )
 
     exported = study_yaml(definition)
-    restored = StudyConfiguration.from_yaml(yaml.safe_load(exported))
+    restored = StudyConfiguration.from_mapping(yaml.safe_load(exported))
 
     assert StudyDefinition(
         restored, Money(DEFAULT_INITIAL_WEALTH, Currency.EUR)
@@ -403,7 +403,7 @@ def _zip(client: PackageClient) -> tuple[bytes, zipfile.ZipFile]:
 
 def test_package_has_expected_order_and_exact_csv_text() -> None:
     definition = _definition(_STUDY_YAMLS[0])
-    config = StudyConfiguration.from_yaml(yaml.safe_load(study_yaml(definition)))
+    config = StudyConfiguration.from_mapping(yaml.safe_load(study_yaml(definition)))
     digest = StudyDefinition(
         config, Money(DEFAULT_INITIAL_WEALTH, Currency.EUR)
     ).definition_hash
@@ -448,7 +448,7 @@ def test_package_has_expected_order_and_exact_csv_text() -> None:
 
 def test_manifest_fields_and_file_digests_match_zip_contents() -> None:
     definition = _definition(_STUDY_YAMLS[0])
-    config = StudyConfiguration.from_yaml(yaml.safe_load(study_yaml(definition)))
+    config = StudyConfiguration.from_mapping(yaml.safe_load(study_yaml(definition)))
     digest = StudyDefinition(
         config, Money(DEFAULT_INITIAL_WEALTH, Currency.EUR)
     ).definition_hash
@@ -492,7 +492,7 @@ def test_study_yaml_can_be_parsed_and_submitted_to_repeat_run(
     client: TestClient, service: FakeService
 ) -> None:
     definition = _definition(_STUDY_YAMLS[0])
-    config = StudyConfiguration.from_yaml(yaml.safe_load(study_yaml(definition)))
+    config = StudyConfiguration.from_mapping(yaml.safe_load(study_yaml(definition)))
     core_definition = StudyDefinition(
         config, Money(DEFAULT_INITIAL_WEALTH, Currency.EUR)
     )
@@ -660,7 +660,7 @@ def test_outcome_pages_are_requested_only_as_stream_advances() -> None:
         [_configuration(0, {"equity_allocation": "0.4"}, 80_000)],
     )
     client.run_answer["definition_hash"] = StudyDefinition(
-        StudyConfiguration.from_yaml(yaml.safe_load(study_yaml(definition))),
+        StudyConfiguration.from_mapping(yaml.safe_load(study_yaml(definition))),
         Money(DEFAULT_INITIAL_WEALTH, Currency.EUR),
     ).definition_hash
     stream = open_package(client, UUID)
