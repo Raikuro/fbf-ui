@@ -790,7 +790,7 @@ def test_heatmap_renders_on_small_screen(
 def test_chartjs_missing_shows_notice_and_keeps_summary(
     page: Page, app_server: SimpleNamespace
 ) -> None:
-    page.route("**/cdn.jsdelivr.net/**", lambda route: route.abort())
+    page.route("**/static/vendor/**", lambda route: route.abort())
     _open(page, app_server)
     expect(page.locator("#chart-notice")).to_be_visible()
     expect(page.locator("#chart-notice")).to_contain_text("Chart.js")
@@ -812,7 +812,7 @@ def test_matrix_plugin_missing_shows_notice_and_renders_other_charts(
         else:
             route.continue_()
 
-    page.route("**/cdn.jsdelivr.net/**", handle_matrix)
+    page.route("**/static/vendor/**", handle_matrix)
     _open(page, app_server)
     expect(page.locator("#chart-notice")).to_be_visible()
     expect(page.locator("#chart-notice")).to_contain_text("chartjs-chart-matrix")

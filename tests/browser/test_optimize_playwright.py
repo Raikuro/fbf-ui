@@ -1098,16 +1098,16 @@ def test_exact_json_sent_for_non_trivial_percents(
     }
 
 
-def test_page_with_cdn_blocked(
+def test_page_without_the_chart_library(
     page: Page, app_server: SimpleNamespace
 ) -> None:
-    cdn_requests: list[str] = []
+    library_requests: list[str] = []
 
-    def _block_cdn(route: Any) -> None:
-        cdn_requests.append(route.request.url)
+    def _block_library(route: Any) -> None:
+        library_requests.append(route.request.url)
         route.abort()
 
-    page.route("**cdn.jsdelivr.net**", _block_cdn)
+    page.route("**/static/vendor/**", _block_library)
     errors = _track_console_errors(page)
     page.goto(_result_url(app_server))
     expect(page.locator("#swr-depletion-value")).to_have_text(
@@ -1131,8 +1131,8 @@ def test_page_with_cdn_blocked(
         "() => Array.from(document.querySelectorAll('details')).map((d) => d.open)"
     )
     assert details_open == [True, True]
-    assert len(cdn_requests) == 1
-    assert "chart.js@4.4.7" in cdn_requests[0]
+    assert len(library_requests) == 1
+    assert "chart-4.4.7.umd.js" in library_requests[0]
     assert _unexpected_console_errors(errors, ("net::err_failed",)) == []
 
 

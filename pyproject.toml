@@ -107,4 +107,4 @@ where = ["src"]
 namespaces = true
 
 [tool.setuptools.package-data]
-"fbf.ui" = ["py.typed", "presentation/static/js/*.js", "presentation/static/css/*.css", "presentation/templates/**/*.html"]
+"fbf.ui" = ["py.typed", "presentation/static/js/*.js", "presentation/static/css/*.css", "presentation/static/vendor/*", "presentation/templates/**/*.html"]

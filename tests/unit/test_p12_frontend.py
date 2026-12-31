@@ -132,10 +132,7 @@ def test_accessibility_and_chart_markup(client: TestClient) -> None:
     assert '<details class="swr-details" open>' not in html
     assert "swr-curve-table" in html
     assert "swr-histogram-table" in html
-    assert (
-        '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>'
-    ) in html
-    assert "chart.js@4.4.7" in html
+    assert '<script src="/static/vendor/chart-4.4.7.umd.js"></script>' in html
     assert '<div id="swr-chart-notice" class="swr-notice" hidden></div>' in html
 
 

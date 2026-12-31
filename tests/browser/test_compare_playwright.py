@@ -562,7 +562,7 @@ def test_a_late_run_does_not_fill_the_picker(page: Page, app_server: SimpleNames
 
 
 def test_without_chart_js_the_tables_are_there(page: Page, app_server: SimpleNamespace) -> None:
-    page.route("**/cdn.jsdelivr.net/**", lambda route: route.abort())
+    page.route("**/static/vendor/**", lambda route: route.abort())
     page.goto(_url(app_server, (RUN_A, 0), (RUN_A, 1)))
     _wait_complete(page)
     expect(page.locator("#compare-chart-notice")).to_be_visible()

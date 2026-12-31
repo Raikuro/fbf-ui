@@ -650,7 +650,7 @@ def test_exports_remain_available_without_chartjs(
     page: Page, app_server: SimpleNamespace, fake_service: FakeService
 ) -> None:
     _run_package_answers(fake_service)
-    page.route("**/cdn.jsdelivr.net/**", lambda route: route.abort())
+    page.route("**/static/vendor/**", lambda route: route.abort())
     page.goto(f"{app_server.url}/results/{RUN_A}")
     expect(page.locator("#wealth-chart")).to_be_hidden()
     expect(page.locator("#wealth-card .export-actions")).to_be_hidden()
