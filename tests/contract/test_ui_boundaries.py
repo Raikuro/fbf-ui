@@ -2,7 +2,7 @@
 
 Enforces architectural rules:
 1. fbf.ui must not import fbf.cli or legacy modules.
-2. fbf.ui must import fbf-core only via Tier 1 facade and Tier 2 modules.
+2. fbf.ui must import only public modules of fbf-core.
 3. fbf.ui presentation layer must not access SQLite directly.
 4. No machine-specific absolute paths in src/ or tests/.
 5. fbf-core must not import fbf.ui.
@@ -11,6 +11,8 @@ Enforces architectural rules:
 from __future__ import annotations
 
 import ast
+import re
+from importlib.util import find_spec
 from pathlib import Path
 
 # Paths
@@ -18,23 +20,8 @@ UI_SRC = Path(__file__).parents[2] / "src" / "fbf" / "ui"
 UI_TESTS = Path(__file__).parents[2] / "tests"
 CORE_SRC = Path(__file__).parents[3] / "fbf-core" / "src" / "fbf" / "core"
 
-# Allowed Core Tier 1 & Tier 2 import prefixes
-ALLOWED_CORE_PREFIXES = (
-    "fbf.core",
-    "fbf.core.domain",
-    "fbf.core.study",
-    "fbf.core.execution",
-    "fbf.core.optimization",
-    "fbf.core.persistence",
-    "fbf.core.errors",
-)
-
-# Forbidden Core Tier 3 prefixes
-FORBIDDEN_CORE_PREFIXES = (
-    "fbf.core.study.internal",
-    "fbf.core.execution.pipeline",
-    "fbf.core.persistence.studies.sqlite.schema",
-)
+# The public modules of Core that a client needs. Core runs nothing here, so not the others.
+ALLOWED_CORE = {"fbf.core", "fbf.core.domain", "fbf.core.study"}
 
 
 def _get_python_files(path: Path) -> list[Path]:
@@ -58,23 +45,41 @@ def test_ui_does_not_import_cli() -> None:
                 )
 
 
-def test_ui_core_tier_discipline() -> None:
-    """Verify fbf.ui imports Core only via Tier 1 and Tier 2 facade modules."""
-    for py_file in _get_python_files(UI_SRC):
-        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
-        for node in ast.walk(tree):
-            module_name = ""
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    module_name = alias.name
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                module_name = node.module
+def _core_modules(path: Path) -> set[str]:
+    modules: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level == 0, f"{path}: use absolute imports"
+            modules.add(node.module or "")
+            if (node.module or "").startswith("fbf.core"):
+                names = {f"{node.module}.{alias.name}" for alias in node.names}
+                modules.update(name for name in names if find_spec(name) is not None)
+    return {module for module in modules if f"{module}.".startswith("fbf.core.")}
 
-            if module_name.startswith("fbf.core"):
-                for forbidden in FORBIDDEN_CORE_PREFIXES:
-                    assert not module_name.startswith(forbidden), (
-                        f"Forbidden Tier 3 Core import '{module_name}' in {py_file}"
-                    )
+
+def test_only_public_core_modules_are_imported() -> None:
+    """Verify fbf.ui and its tests import only public modules of Core."""
+    files = _get_python_files(UI_SRC) + _get_python_files(UI_TESTS)
+    offenders = {
+        f"{path.name}: {module}" for path in files for module in _core_modules(path) - ALLOWED_CORE
+    }
+    assert offenders == set()
+    assert any(_core_modules(path) for path in files)
+
+
+def test_the_pages_load_nothing_from_another_server() -> None:
+    """Verify the UI works without internet."""
+    for page in (UI_SRC / "presentation").rglob("*.html"):
+        addresses = re.findall(
+            r"""<(?:script|link|img)\b[^>]*?\b(?:src|href)=["']([^"']*)""", page.read_text()
+        )
+        for address in addresses:
+            assert address.startswith("/static/"), f"{page}: {address}"
+            assert (UI_SRC / "presentation" / address[1:]).is_file(), f"{page}: {address}"
+    for style in (UI_SRC / "presentation").rglob("*.css"):
+        assert not re.search(r"@import|url\(", style.read_text()), style
 
 
 def test_presentation_does_not_access_sqlite() -> None:
@@ -95,7 +100,7 @@ def test_api_does_not_access_sqlite() -> None:
 
 def test_no_machine_specific_absolute_paths() -> None:
     """Verify no hardcoded machine-specific absolute paths exist in source or tests."""
-    forbidden = ("/" + "home/", "/" + "Users/", "C:" + "\\")
+    forbidden = ("/" + "tmp/", "/" + "home/", "/" + "Users/", "C:" + "\\")
     all_files = [
         f for f in _get_python_files(UI_SRC) + _get_python_files(UI_TESTS)
         if f.name != "test_ui_boundaries.py"
@@ -128,12 +133,9 @@ def test_core_does_not_import_ui() -> None:
 
 
 def test_ui_does_not_use_removed_backends() -> None:
-    """Verify the UI never runs studies, opens a database, or uses threads."""
+    """Verify the UI never opens a database or uses threads."""
     forbidden = (
         "sqlite3",
-        "fbf.core.persistence",
-        "fbf.core.execution",
-        "fbf.core.optimization",
         "concurrent.futures",
         "threading",
     )

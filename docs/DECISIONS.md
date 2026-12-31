@@ -167,8 +167,8 @@ cohort, a fraction of a second.
 existed. A success-rate bar chart, because it loses the horizon. An HTML table, because thousands of DOM cells are
 slow. Downsampling, because the exact start months that fail are the point of the chart.
 
-**Consequences and limits:** The charts need internet access: Chart.js and the matrix plugin
-load from a CDN with pinned versions.
+**Consequences and limits:** Chart.js and the matrix plugin are in `static/vendor/`, so the UI needs no internet. Nothing
+says when there is a new version of them.
 
 **Tests:** `tests/unit/test_runs_api.py`, `tests/browser/test_results_playwright.py`.
 

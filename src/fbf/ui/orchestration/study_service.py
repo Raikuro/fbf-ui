@@ -8,7 +8,7 @@ from typing import Any
 
 import yaml
 from fbf.core import StudyConfiguration, StudyDefinition, count_configurations
-from fbf.core.domain.model.money import Currency, Money
+from fbf.core.domain import Currency, Money
 from pydantic import BaseModel, ConfigDict, Field
 
 from fbf.ui.orchestration.api_client import ApiClient, ServiceError

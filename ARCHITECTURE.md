@@ -41,7 +41,7 @@ ApiClient ──HTTP──► fbf-api        Visualization (chart specifications
 ### 2.1 API Seam & Frontend Independence (ADR 001)
 * FastAPI provides a strongly typed REST / HTTP API boundary.
 * The API exposes decoupled DTOs (`Pydantic` schemas) rather than raw `fbf-core` domain objects.
-* Pages are Jinja2 HTML templates that call the API and draw with Chart.js, loaded from a CDN.
+* Pages are Jinja2 HTML templates that call the API and draw with Chart.js, which is in `static/vendor/`.
 * Another frontend can replace the pages without changing the application or domain contracts.
 
 ### 2.2 Application Orchestration

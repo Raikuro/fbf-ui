@@ -46,7 +46,7 @@ uvicorn fbf.ui.main:app --reload --port 8000
 ```
 
 The address of the service is in [`fbf-ui.toml`](fbf-ui.toml), or in the file that `FBF_UI_CONFIG`
-names. Restart the UI after changing it. The charts need internet access. The health check is
+names. Restart the UI after changing it. The health check is
 `http://127.0.0.1:8000/api/v1/health`.
 
 ---
