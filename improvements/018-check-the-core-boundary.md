@@ -1,6 +1,6 @@
 # 018 - Check the Boundary with Core
 
-- **Status:** approved
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** low
 - **Created:** 2026-12-31
@@ -21,5 +21,9 @@ code, as `fbf-cli` does. Nothing is written to that folder or deleted from it.
 
 ## Acceptance criteria
 
-- [ ] The test fails with an import of a module that is not public
-- [ ] No file imports one
+- [x] The test fails with an import of a module that is not public
+- [x] No file imports one
+
+## Resolution
+
+The test has the exact names of the public modules, and also finds a submodule imported by name.

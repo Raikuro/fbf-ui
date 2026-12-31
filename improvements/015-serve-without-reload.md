@@ -1,6 +1,6 @@
 # 015 - Serve Without the Development Mode
 
-- **Status:** approved
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** medium
 - **Created:** 2026-12-31
@@ -19,5 +19,9 @@ Remove the argument; `README.md` already has the command for development. Delete
 
 ## Acceptance criteria
 
-- [ ] `fbf-ui` uses almost no processor while idle
-- [ ] No page changes
+- [x] `fbf-ui` uses almost no processor while idle
+- [x] No page changes
+
+## Resolution
+
+Without the reload, idle use went from 68 % of a processor to 0 % (8 seconds measured).

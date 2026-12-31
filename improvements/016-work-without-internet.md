@@ -1,6 +1,6 @@
 # 016 - Draw the Charts Without Internet
 
-- **Status:** approved
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** low
 - **Created:** 2026-12-31
@@ -16,4 +16,8 @@ Keep both files in `static/`, with their licence.
 
 ## Acceptance criteria
 
-- [ ] The browser tests pass without internet
+- [x] The browser tests pass without internet
+
+## Resolution
+
+Both files are exact copies from npm, in `static/vendor/`. The browser tests pass in a network without internet.

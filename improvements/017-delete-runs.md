@@ -1,6 +1,6 @@
 # 017 - Delete Runs
 
-- **Status:** approved
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** medium
 - **Created:** 2026-12-31
@@ -16,5 +16,9 @@ A button on a run that has ended, with a confirmation. If a run of the board is 
 
 ## Acceptance criteria
 
-- [ ] The button deletes the run and returns to the board
-- [ ] A run that is not active is the only one with the button
+- [x] The button deletes the run and returns to the board
+- [x] A run that is not active is the only one with the button
+
+## Resolution
+
+The button is in the list and in the page of a run. Lists of runs start again if a run is deleted between two pages.
