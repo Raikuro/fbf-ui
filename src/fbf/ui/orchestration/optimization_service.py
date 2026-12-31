@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import status
 from fbf.core import StudyConfiguration, StudyDefinition
-from fbf.core.domain.model.money import Currency, Money
+from fbf.core.domain import Currency, Money
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fbf.ui.errors import RequestError

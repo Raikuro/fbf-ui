@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 import yaml
-from fbf.core.study.builder import StudyConfiguration
+from fbf.core.study import StudyConfiguration
 
 from fbf.ui.orchestration.study_service import (
     StudyConfigDTO,
