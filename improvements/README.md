@@ -13,9 +13,5 @@ reused. The next number is 019.
 | No. | Improvement | Status | Priority | Version |
 |---|---|---|---|---|
 | 013 | [Try the UI in real use](013-try-the-ui.md) | proposed, deferred | medium | unassigned |
-| 015 | [Serve without the development mode](015-serve-without-reload.md) | done | medium | unassigned |
-| 016 | [Draw the charts without internet](016-work-without-internet.md) | done | low | unassigned |
-| 017 | [Delete runs](017-delete-runs.md) | done | medium | unassigned |
-| 018 | [Check the boundary with Core](018-check-the-core-boundary.md) | done | low | unassigned |
 
 The order of work of all the repositories is in `fbf-core/docs/ROADMAP.md`.

@@ -3,11 +3,12 @@
 Where things stand now. The coordinator rewrites this file at the end of each block and
 always before stopping. It holds one current state, not a log: Git keeps earlier ones.
 
-- **Done last:** review of the architecture and of the documents.
+- **Done last:** runs can be deleted, the charts need no internet, the server has no development mode, and the boundary
+  with Core is checked.
 - **In progress:** nothing.
 - **Waiting for the owner:** card 013, a look at the UI in real use, which
   the owner deferred.
-- **Next step:** cards 017 and 015, approved. The order of work of the repositories is in
+- **Next step:** nothing approved. The order of work of the repositories is in
   `../fbf-core/docs/ROADMAP.md`.
 
 ## Known test failures
