@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import re
+from importlib.util import find_spec
 from pathlib import Path
 
 # Paths
@@ -52,6 +53,9 @@ def _core_modules(path: Path) -> set[str]:
         elif isinstance(node, ast.ImportFrom):
             assert node.level == 0, f"{path}: use absolute imports"
             modules.add(node.module or "")
+            if (node.module or "").startswith("fbf.core"):
+                names = {f"{node.module}.{alias.name}" for alias in node.names}
+                modules.update(name for name in names if find_spec(name) is not None)
     return {module for module in modules if f"{module}.".startswith("fbf.core.")}
 
 
@@ -71,7 +75,11 @@ def test_the_pages_load_nothing_from_another_server() -> None:
         addresses = re.findall(
             r"""<(?:script|link|img)\b[^>]*?\b(?:src|href)=["']([^"']*)""", page.read_text()
         )
-        assert all(address.startswith("/static/") for address in addresses), f"{page}: {addresses}"
+        for address in addresses:
+            assert address.startswith("/static/"), f"{page}: {address}"
+            assert (UI_SRC / "presentation" / address[1:]).is_file(), f"{page}: {address}"
+    for style in (UI_SRC / "presentation").rglob("*.css"):
+        assert not re.search(r"@import|url\(", style.read_text()), style
 
 
 def test_presentation_does_not_access_sqlite() -> None:
