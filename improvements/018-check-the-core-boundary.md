@@ -1,6 +1,6 @@
 # 018 - Check the Boundary with Core
 
-- **Status:** proposed
+- **Status:** approved
 - **Version:** unassigned
 - **Priority:** low
 - **Created:** 2026-12-31
