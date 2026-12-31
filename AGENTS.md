@@ -11,7 +11,7 @@ It contains the web pages of the FIRE Backtesting Framework, their API routes, a
 |----------|-------|
 | Package name | `fbf-ui` |
 | Root namespace | `fbf.ui` |
-| Runtime dependencies | `fbf-core[numba]`, `pyyaml>=6.0`, `fastapi>=0.110.0`, `uvicorn>=0.28.0`, `pydantic>=2.6.0`, `jinja2>=3.1.0` |
+| Runtime dependencies | `fbf-core[numba]`, `pyyaml>=6.0`, `fastapi>=0.110.0`, `uvicorn>=0.28.0`, `pydantic>=2.6.0`, `jinja2>=3.1.0`, `python-multipart>=0.0.9` |
 | Python requirement | ≥ 3.13 |
 | Console entry point | `fbf-ui` |
 

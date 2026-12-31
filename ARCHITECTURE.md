@@ -1,6 +1,6 @@
 # FBF UI Architecture — FIRE Backtesting Framework Web Interface
 
-This document describes the high-level architecture of `fbf-ui`: the web interface, application orchestration layer, visualization pipeline, and API boundaries.
+This document describes the layers of `fbf-ui` and its boundaries.
 
 For architectural decision rationale, see [docs/DECISIONS.md](./docs/DECISIONS.md).
 
@@ -21,17 +21,11 @@ For architectural decision rationale, see [docs/DECISIONS.md](./docs/DECISIONS.m
 The service validates, runs, and stores the studies. `fbf-ui` uses `fbf-core` only to read, edit, and write the
 definition of a study ([ADR 002](docs/DECISIONS.md)).
 
-### Absolute Boundary Rules
-1. **`fbf-ui` never imports `fbf-cli` or `fbf-api`, or runs their commands.**
-2. **`fbf-ui` never duplicates financial, simulation, allocation, or SWR optimization logic.**
-3. **`fbf-core` never imports `fbf-ui`.**
-4. **`fbf-ui` runs no study, opens no database, and keeps no run or result in memory.**
+What the UI must never import or do is in the [Absolute Rules](AGENTS.md#absolute-rules).
 
 ---
 
 ## 2. Layer Architecture
-
-`fbf-ui` is organized into distinct architectural layers:
 
 ```text
 Presentation     server-rendered pages; their JavaScript calls the API layer
@@ -59,7 +53,7 @@ ApiClient ──HTTP──► fbf-api        Visualization (chart specifications
 * `export_service`: streams the package of a run, and `study_yaml` writes its definition as YAML ([D016](docs/DECISIONS.md)).
 
 ### 2.3 Visualization Architecture
-`fbf.ui.visualization` builds specifications for charts with derived data, such as bins, units, or marks. Charts that only draw DTO figures, such as those of `/results/{run_id}` and `/compare`, are built in their page ([ADR 005](docs/DECISIONS.md)).
+[ADR 005](docs/DECISIONS.md#adr-005-visualization-pipeline-architecture) says which charts `fbf.ui.visualization` builds and which the pages build.
 
 ---
 
@@ -71,7 +65,7 @@ How a study reaches the UI, and the limit of the paths of the server, are in [AD
 
 ## 4. Reproducibility Envelope
 
-Every chart specification carries a `ReproducibilityEnvelopeDTO`: the UI version and, when it comes from a run, the Core version that ran it, `definition_hash`, `data_hash`, and the time it finished. The page of the run shows the `definition_hash` and `data_hash`. An exported package or chart has them too ([D016](docs/DECISIONS.md)).
+Every chart specification of `fbf.ui.visualization` carries a `ReproducibilityEnvelopeDTO`: the UI version and, when it comes from a run, the Core version that ran it, `definition_hash`, `data_hash`, and the time it finished. The page of the run shows the `definition_hash` and `data_hash`. An exported package or chart has them too ([D016](docs/DECISIONS.md)).
 
 ---
 
@@ -79,9 +73,9 @@ Every chart specification carries a `ReproducibilityEnvelopeDTO`: the UI version
 
 `tests/contract/test_ui_boundaries.py` checks that:
 - `fbf.ui` does not import `fbf.cli`;
-- `fbf.ui` imports Core only through Tier 1 and Tier 2;
+- `fbf.ui` does not import `fbf.core.study.internal`, `fbf.core.execution.pipeline`, or the SQLite schema of Core;
 - `fbf.ui` does not import SQLite, threads, or the execution, optimization, and persistence modules of Core;
 - no source or test file contains a machine-specific absolute path;
 - `fbf-core` does not import `fbf.ui`.
 
-Reviewers check the other boundary rules in section 1, such as not duplicating financial logic.
+Reviewers check the other [Absolute Rules](AGENTS.md#absolute-rules), such as the rest of the Core tiers.

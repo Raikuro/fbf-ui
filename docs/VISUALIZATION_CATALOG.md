@@ -1,8 +1,7 @@
 # Visualization Catalog — fbf-ui
 
-The charts the UI shows and those still to be built. Financial figures come from
-`fbf-core`; the UI only groups, scales, and labels them
-([ADR 005](DECISIONS.md#adr-005-visualization-pipeline-architecture)).
+The charts the UI shows and those still to be built. Where their figures come from, and
+what the UI may derive, is in [ADR 005](DECISIONS.md#adr-005-visualization-pipeline-architecture).
 
 ## Available
 
@@ -40,7 +39,7 @@ From two to six configurations ([D015](DECISIONS.md#d015-compare-chosen-configur
 
 ## Not Built
 
-| Visualization | Purpose | Needs | Phase |
-|---|---|---|---|
-| Valuation sensitivity (CAPE) | Failure probability and safe rate by CAPE at the start of retirement | CAPE per cohort from the dataset | unassigned |
-| Equity glidepath analysis | Compare static allocations with changing ones, by safe rate, drawdown, and median wealth | results of several strategies | unassigned |
+| Visualization | Purpose | Needs |
+|---|---|---|
+| Valuation sensitivity (CAPE) | Failure probability and safe rate by CAPE at the start of retirement | CAPE per cohort from the dataset |
+| Equity glidepath analysis | Compare static allocations with changing ones, by safe rate, drawdown, and median wealth | results of several strategies |

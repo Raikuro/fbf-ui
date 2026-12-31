@@ -33,20 +33,16 @@ of deleted decisions are not reused.
 
 ## ADR 001: Web Framework & Presentation Architecture
 
-### Context
-`fbf-ui` requires a high-performance, strongly typed web application delivery layer to expose `fbf-core` capabilities and render interactive financial charts.
-
 ### Decision
-We select **FastAPI** + **Uvicorn** + **Pydantic v2** as the application backend framework, combined with server-rendered Jinja2 templates and client-side Chart.js charts.
+**FastAPI**, **Uvicorn**, and **Pydantic v2** for the backend, with server-rendered Jinja2 templates and client-side Chart.js charts.
 
 ### Rationale
-1. Native Python 3.13 support with 100% strict typing.
-2. Fast async execution state polling for long-running backtests.
-3. Explicit REST API seam (Pydantic DTOs) keeping frontend decoupled. A React or Svelte SPA could replace the pages without changing the API.
+1. Python 3.13 with strict typing.
+2. An explicit REST API (Pydantic DTOs) keeps the frontend decoupled. A React or Svelte SPA could replace the pages without changing the API.
 
 ### Rejected Alternatives
 * *Streamlit / Gradio*: Rejected due to state mutation unpredictability, session isolation issues, and lack of explicit layer separation.
-* *Node SPA (React/Vue)*: Rejected to keep installation to one command (`pip install -e .`).
+* *Node SPA (React/Vue)*: Rejected so that installing needs only `pip`.
 
 ---
 
@@ -55,9 +51,9 @@ We select **FastAPI** + **Uvicorn** + **Pydantic v2** as the application backend
 ### Decision
 `fbf-ui` depends on the service `fbf-api` to validate, run, and store studies, and to read their results. It talks to it only over HTTP, with a client of the standard library (`ApiClient`). It has no local mode: without the service, the pages say how to start it.
 
-From `fbf-core` it uses only what reads, edits, and writes a study: `StudyConfiguration`, `StudyDefinition`, `count_configurations`, and `Money`. It runs nothing, plans nothing, and opens no database.
+From `fbf-core` it uses only what reads, edits, and writes a study, and the version of Core. It runs nothing, plans nothing, and opens no database.
 
-It never imports `fbf-cli` or runs it. Both are clients of the same service, so each sees the runs of the other.
+`fbf-cli` is a client of the same service, so each sees the runs of the other.
 
 The server keeps no state: every answer comes from requests to the service made at that moment. The address of the service is `api.url` in `fbf-ui.toml`, at the root of the repository, or in the file that `FBF_UI_CONFIG` names. An unknown setting or a file that cannot be used stops the start.
 
@@ -75,19 +71,16 @@ Runs in the threads of the web server were lost when it restarted, finished resu
 ## ADR 003: Explicit File Semantics & Path Security
 
 ### Decision
-A study reaches the UI in three ways, and none is stored in the server:
-1. **Upload** of a YAML file (`POST /api/v1/study/upload`) or pasted text (`/study/parse-text`).
-2. **Path in the server** (`POST /api/v1/study/parse-path`), which must resolve inside the workspace root (`StudyService.workspace_root`). Paths that leave it, also with `../`, are refused with HTTP 403.
-3. **File of the browser**, read with the HTML5 File API.
+A study reaches the UI in these ways, and none is stored in the server:
+1. **Text**, pasted or read by the page from a file of the browser (`POST /api/v1/study/parse-text`).
+2. **Upload** of a YAML file (`POST /api/v1/study/upload`), which the pages do not use.
+3. **Path in the server** (`POST /api/v1/study/parse-path`), which must resolve inside the directory where the UI was started (`StudyService.workspace_root`). Paths that leave it, also with `../`, are refused with HTTP 403.
 
 The UI writes no file in the server. Studies and results that last are in `fbf-api`, and an export goes to the browser ([D016](#d016-export-a-run-with-what-repeats-it)).
 
 ---
 
 ## ADR 004: Canonical Configuration Model & UI DTO Boundary
-
-### Context
-`fbf-core` defines `StudyConfiguration` as the canonical domain representation for backtest parameters.
 
 ### Decision
 `fbf-core`'s `StudyConfiguration` remains the single canonical source of truth for backtest configuration. `fbf-ui` exposes Pydantic DTOs (`StudyConfigDTO`) at the API layer, adapting to/from `StudyConfiguration` via `StudyService`.
@@ -101,24 +94,10 @@ Prevents duplicate financial configuration models while preventing presentation/
 
 ## ADR 005: Visualization Pipeline Architecture
 
-### Context
-Financial visualizations (cohort heatmaps, SWR curves, glidepath comparisons) require data transformation before rendering.
-
 ### Decision
 All financial calculations belong to `fbf-core`, and the UI reads their results from `fbf-api`. A chart whose data must be derived (bins, units, marks) is a specification built by `fbf.ui.visualization`, as those of `/optimize`; a chart that only draws the figures of a DTO, as those of `/results/{run_id}` and `/compare`, is built in its page from that DTO. Each chart has one implementation. The UI may count, sort, group, and take percentiles of the outcomes that it received; it never judges success or calculates a rate.
 
-```text
-fbf-api answer
-        │
-        ▼
-UI DTOs (run_service, optimization_service)
-        ├── DTO figures ──► Results page ──────────────────┐
-        └── Derived data ─► fbf.ui.visualization ─► Spec ──┤
-                                                           ▼
-                                               Client Renderer (Chart.js)
-```
-
-Financial calculations MUST NOT be implemented inside JS chart code or presentation view templates.
+No financial calculation goes in the JavaScript of the charts or in the templates.
 
 ---
 
@@ -127,7 +106,7 @@ Financial calculations MUST NOT be implemented inside JS chart code or presentat
 ### Decision
 1. The datasets are in the data directory of `fbf-api`. The UI has no data directory and no field for one.
 2. The identity of the data of a run is its `data_hash`, and that of its study, `definition_hash`, as D001 of `fbf-core` defines them. The page of the run shows both, and the chart of `/optimize` carries them.
-3. A study YAML describes the study, not its data. A `dataset:` block is accepted and ignored.
+3. A study YAML describes the study, not where its data are. Its `dataset:` block can set the historical cutoff and the projection; its `identifier` is accepted and ignored.
 
 ### Consequences
 The UI cannot run a study with data that the service does not have.
@@ -188,7 +167,7 @@ cohort, a fraction of a second.
 existed. A success-rate bar chart, because it loses the horizon. An HTML table, because thousands of DOM cells are
 slow. Downsampling, because the exact start months that fail are the point of the chart.
 
-**Consequences and limits:** The page needs internet access: Chart.js and the matrix plugin
+**Consequences and limits:** The charts need internet access: Chart.js and the matrix plugin
 load from a CDN with pinned versions.
 
 **Tests:** `tests/unit/test_runs_api.py`, `tests/browser/test_results_playwright.py`.
