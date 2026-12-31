@@ -72,7 +72,6 @@ def test_example_study_survives_dto_json_and_yaml_export(
 def test_unedited_source_settings_are_preserved() -> None:
     raw = yaml.safe_load(BASE_YAML)
     raw["expense_ratio"] = 0.005
-    raw["debt"] = {"interest_rate": [0.0, 0.015], "ltv_enforcement": False}
     raw["omy"] = {
         "contribution_amount": 100,
         "equity_weight": 0.6,
@@ -84,7 +83,7 @@ def test_unedited_source_settings_are_preserved() -> None:
     del raw["allocation_policy"]["equity_allocation"]
     raw["allocation_policy"]["configurations"] = [{"equity_allocation": 0.6}]
     raw["withdrawal_policy"]["frequency"] = "monthly"
-    raw["dataset"]["path"] = "inputs/sample"
+    raw["dataset"]["historical_data_cutoff"] = "2016-06"
     text = yaml.safe_dump(raw, sort_keys=False)
 
     dto = StudyService().parse_yaml_text(text)
@@ -150,20 +149,24 @@ def test_metadata_can_be_added_to_a_study_without_it() -> None:
     assert service.config_dto_to_canonical_dict(dto) == {**raw, "metadata": {"name": "New"}}
 
 
-def test_editing_one_section_leaves_an_aliased_section_alone() -> None:
+def test_editing_one_list_leaves_an_aliased_list_alone() -> None:
     raw = yaml.safe_load(BASE_YAML)
-    raw["metadata"] = raw["cohorts"] = {"name": "Shared", "horizon_years": [30]}
+    shared = [0.04]
+    raw["allocation_policy"]["equity_allocation"] = shared
+    raw["withdrawal_policy"]["withdrawal_rate"] = shared
     service = StudyService()
-    dto = service.parse_yaml_text(yaml.safe_dump(raw)).model_copy(update={"name": "New"})
+    dto = service.parse_yaml_text(yaml.safe_dump(raw)).model_copy(
+        update={"allocation_policy_values": [0.7]}
+    )
 
     canonical = service.config_dto_to_canonical_dict(dto)
 
-    assert canonical["metadata"]["name"] == "New"
-    assert canonical["cohorts"] == {"name": "Shared", "horizon_years": [30]}
+    assert canonical["allocation_policy"]["equity_allocation"] == [0.7]
+    assert canonical["withdrawal_policy"]["withdrawal_rate"] == [0.04]
 
 
-def test_an_edit_that_core_would_ignore_is_refused() -> None:
-    """A glidepath study ignores ``equity_allocation``, even when the YAML has one."""
+def test_a_constant_weight_for_a_glidepath_study_is_refused() -> None:
+    """The form cannot edit the parameters of a glidepath."""
     raw = yaml.safe_load(BASE_YAML)
     raw["allocation_policy"] = {
         "type": "GlidepathAllocationPolicy",
@@ -171,7 +174,6 @@ def test_an_edit_that_core_would_ignore_is_refused() -> None:
         "end_equity": [0.8],
         "slope": [0.1],
         "mode": ["linear"],
-        "equity_allocation": [0.6],
     }
     service = StudyService()
     dto = service.parse_yaml_text(yaml.safe_dump(raw))

@@ -108,24 +108,31 @@ social_security: {monthly_amount: 1500, start_year: 67}
     """\
 metadata: {name: Debt}
 allocation_policy: {type: ConstantAllocationPolicy, equity_allocation: [0.6]}
-withdrawal_policy: {type: FixedRealWithdrawalPolicy, withdrawal_rate: [0.04]}
+withdrawal_policy: {type: Part52WithdrawalPolicy, withdrawal_rate: [0.04]}
 cohorts: {horizon_years: [30]}
 debt:
   interest_rate: 0.025
   borrow_pct: 0.4
   drawdown_threshold: 0.2
   ltv_limit: 0.7
-  loan_draw_rate: 0.03
   ltv_enforcement: false
   ltv_is_failure: false
   repays: false
   interest_rate_is_real: true
+""",
+    """\
+metadata: {name: Debt with a variable rate}
+allocation_policy: {type: ConstantAllocationPolicy, equity_allocation: [0.6]}
+withdrawal_policy: {type: Part49WithdrawalPolicy, withdrawal_rate: [0.04]}
+cohorts: {horizon_years: [30]}
+debt:
+  loan_draw_rate: 0.03
   variable_rate: {reference: federal_funds, spread: 0.01, inflation_adjustment: 0.02}
 """,
     """\
 metadata: {name: Debt lists}
 allocation_policy: {type: ConstantAllocationPolicy, equity_allocation: [0.6]}
-withdrawal_policy: {type: FixedRealWithdrawalPolicy, withdrawal_rate: [0.04]}
+withdrawal_policy: {type: Part52WithdrawalPolicy, withdrawal_rate: [0.04]}
 cohorts: {horizon_years: [30]}
 debt:
   interest_rate: [0.02, 0.03]
@@ -135,7 +142,7 @@ debt:
     """\
 metadata: {name: Debt on track}
 allocation_policy: {type: ConstantAllocationPolicy, equity_allocation: [0.6]}
-withdrawal_policy: {type: FixedRealWithdrawalPolicy, withdrawal_rate: [0.04]}
+withdrawal_policy: {type: Part52WithdrawalPolicy, withdrawal_rate: [0.04]}
 cohorts: {horizon_years: [30]}
 debt:
   interest_rate: 0.03
