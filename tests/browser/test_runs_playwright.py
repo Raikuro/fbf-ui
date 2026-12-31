@@ -805,7 +805,12 @@ def test_detail_page_cancels_after_asking_and_shows_a_refusal(
 
 
 @pytest.mark.parametrize(
-    "path", ["/runs", f"/runs/{RUN_ID}", f"/optimize?run={RUN_ID}&target=0.95"]
+    "path", [
+        "/runs",
+        f"/runs/{RUN_ID}",
+        f"/results/{RUN_ID}",
+        f"/optimize?run={RUN_ID}&target=0.95",
+    ],
 )
 def test_a_run_that_should_advance_warns_while_there_is_no_supervisor(
     page: Page, app_server: SimpleNamespace, fake_service: FakeService, path: str
@@ -822,10 +827,28 @@ def test_a_run_that_should_advance_warns_while_there_is_no_supervisor(
     expect(warning).to_contain_text("Start it with: fbf-api work")
     expect(warning).to_be_visible()
 
-    for _ in range(3):
-        with page.expect_response(lambda answer: "/api/v1/runs" in answer.url):
-            _advance(page)
-    expect(warning).to_be_hidden()
+    with page.expect_response("**/api/v1/supervisor"):
+        _advance(page, 5000)
+    expect(warning).to_have_text("")
+
+
+@pytest.mark.parametrize("path", [f"/runs/{RUN_ID}", f"/optimize?run={RUN_ID}&target=0.95"])
+def test_the_warning_goes_away_with_a_run_that_was_deleted(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService, path: str
+) -> None:
+    fake_service.answer("GET", f"/runs/{RUN_ID}", _run(state="running"))
+    fake_service.refuse("GET", f"/runs/{RUN_ID}", 404, "run not found")
+    fake_service.answer("GET", "/health", {"supervisor_running": False})
+    page.clock.install()
+    _open(page, app_server, path)
+    warning = page.locator("#supervisor-warning")
+    expect(warning).to_contain_text("No supervisor is running")
+
+    with page.expect_response(lambda answer: answer.status == 404):
+        _advance(page)
+    expect(warning).to_have_text("")
+    _advance(page, 10_000)
+    expect(warning).to_have_text("")
 
 
 def test_a_board_without_waiting_runs_does_not_ask_for_the_supervisor(
@@ -836,5 +859,5 @@ def test_a_board_without_waiting_runs_does_not_ask_for_the_supervisor(
     _open(page, app_server)
 
     expect(_row(page)).to_be_visible()
-    expect(page.locator("#supervisor-warning")).to_be_hidden()
+    expect(page.locator("#supervisor-warning")).to_have_text("")
     assert all(request.path != "/health" for request in fake_service.requests)

@@ -731,13 +731,10 @@ footer {
     }
 }
 
-.supervisor-warning {
+/* It stays in the page when it is empty: a screen reader only announces a region that it knows. */
+.supervisor-warning:not(:empty) {
     margin-bottom: 1rem;
     padding: 0.75rem 1rem;
     border-left: 4px solid var(--accent-amber);
     background: var(--notice-bg);
-}
-
-.supervisor-warning:empty {
-    display: none;
 }

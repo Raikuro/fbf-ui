@@ -167,6 +167,7 @@ async function fetchRun() {
         if (epoch !== actionEpoch) return;
         if (response.status === 404) {
             stopped = true;
+            watchSupervisor([]);
             clearTimeout(pollTimer);
             pollTimer = null;
             show(RUN_LOADING, false);

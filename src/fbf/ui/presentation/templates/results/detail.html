@@ -249,6 +249,7 @@ function hideAllChartCards() {
 }
 
 function renderRunState(run) {
+    watchSupervisor([run]);
     show(RESULTS_LOADING, false);
     show(ERROR_CARD, false);
     show(RESULT_STATE, true);

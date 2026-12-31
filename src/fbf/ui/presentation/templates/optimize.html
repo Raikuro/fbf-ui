@@ -694,6 +694,7 @@
     }
 
     function hideProgress() {
+        watchSupervisor([]);
         var progress = byId('swr-progress');
         progress.hidden = true;
         byId('swr-progress-text').textContent = '';
