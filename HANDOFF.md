@@ -5,9 +5,9 @@ always before stopping. It holds one current state, not a log: Git keeps earlier
 
 - **Done last:** review of the architecture and of the documents.
 - **In progress:** nothing.
-- **Waiting for the owner:** approval of cards 015 to 018, and card 013, a look at the UI in real use, which
+- **Waiting for the owner:** approval of cards 016 and 018, and card 013, a look at the UI in real use, which
   the owner deferred.
-- **Next step:** nothing is approved here. The order of work of the repositories is in
+- **Next step:** cards 017 and 015, approved. The order of work of the repositories is in
   `../fbf-core/docs/ROADMAP.md`.
 
 ## Known test failures
