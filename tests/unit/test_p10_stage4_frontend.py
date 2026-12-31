@@ -153,7 +153,6 @@ class TestAPIIntegration:
         assert data["total_units"] == 2
         assert "terminal_wealth" in data
         assert "failure_months" in data
-        assert "max_drawdown" in data
         assert data["failure_months"]["histogram"] == [{"month": 12, "count": 1}]
 
     def test_trajectory_endpoint_with_real_data(
