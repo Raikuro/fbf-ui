@@ -408,7 +408,6 @@ def test_statistics_are_calculated_by_hand(
     assert data["terminal_wealth"] == {
         "min": 0.0,
         "max": 600.0,
-        "mean": 250.0,
         "median": 200.0,
         "p10": pytest.approx(30.0),
         "p25": 75.0,
@@ -416,12 +415,6 @@ def test_statistics_are_calculated_by_hand(
         "p90": pytest.approx(510.0),
     }
     assert data["failure_months"]["histogram"] == [{"month": 12, "count": 1}]
-    assert data["max_drawdown"] == {
-        "min": 0.25,
-        "max": 0.75,
-        "mean": 0.5,
-        "median": 0.5,
-    }
 
 
 def test_notable_cohorts_lowest_is_earliest_depletion(

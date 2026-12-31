@@ -77,7 +77,6 @@ class TerminalWealthStatsDTO(BaseModel):
 
     min: float
     max: float
-    mean: float
     median: float
     p10: float
     p25: float
@@ -96,15 +95,6 @@ class FailureMonthsHistogramDTO(BaseModel):
     """Histogram of when simulations failed."""
 
     histogram: list[FailureMonthBucketDTO]
-
-
-class MaxDrawdownStatsDTO(BaseModel):
-    """Aggregated max-drawdown statistics."""
-
-    min: float | None
-    max: float | None
-    mean: float | None
-    median: float | None
 
 
 class CohortDTO(BaseModel):
@@ -132,7 +122,6 @@ class ResultStatisticsDTO(BaseModel):
     failure_count: int
     terminal_wealth: TerminalWealthStatsDTO
     failure_months: FailureMonthsHistogramDTO
-    max_drawdown: MaxDrawdownStatsDTO
     cohorts: list[CohortDTO]
     notable_cohorts: NotableCohortsDTO
 
@@ -321,7 +310,6 @@ def _statistics(
 
     wealth_values = sorted(Decimal(outcome["final_wealth"]) for outcome in outcomes)
     wealth = [float(value) for value in wealth_values]
-    mean_wealth = float(sum(wealth_values, Decimal(0)) / total)
 
     month_counts: dict[int, int] = {}
     for outcome in outcomes:
@@ -332,23 +320,6 @@ def _statistics(
         FailureMonthBucketDTO(month=month, count=month_counts[month])
         for month in sorted(month_counts)
     ]
-
-    drawdowns = sorted(
-        float(outcome["max_drawdown"])
-        for outcome in outcomes
-        if outcome["max_drawdown"] is not None
-    )
-    if drawdowns:
-        max_drawdown = MaxDrawdownStatsDTO(
-            min=drawdowns[0],
-            max=drawdowns[-1],
-            mean=sum(drawdowns) / len(drawdowns),
-            median=linear_percentile(drawdowns, 0.5),
-        )
-    else:
-        max_drawdown = MaxDrawdownStatsDTO(
-            min=None, max=None, mean=None, median=None
-        )
 
     cohorts = [
         CohortDTO(
@@ -383,7 +354,6 @@ def _statistics(
         terminal_wealth=TerminalWealthStatsDTO(
             min=wealth[0],
             max=wealth[-1],
-            mean=mean_wealth,
             median=linear_percentile(wealth, 0.5),
             p10=linear_percentile(wealth, 0.10),
             p25=linear_percentile(wealth, 0.25),
@@ -391,7 +361,6 @@ def _statistics(
             p90=linear_percentile(wealth, 0.90),
         ),
         failure_months=FailureMonthsHistogramDTO(histogram=histogram),
-        max_drawdown=max_drawdown,
         cohorts=cohorts,
         notable_cohorts=notable,
     )

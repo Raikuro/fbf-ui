@@ -92,7 +92,7 @@ def main() -> None:
         sys.exit(1)
 
     print(f"Starting FBF UI server v{__version__} on http://127.0.0.1:8000")
-    uvicorn.run("fbf.ui.main:app", host="127.0.0.1", port=8000, reload=True)
+    uvicorn.run("fbf.ui.main:app", host="127.0.0.1", port=8000)
 
 
 if __name__ == "__main__":

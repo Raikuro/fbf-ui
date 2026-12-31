@@ -39,7 +39,7 @@ environment of the installation:
 fbf-ui
 ```
 
-Open `http://127.0.0.1:8000`. To run uvicorn directly:
+Open `http://127.0.0.1:8000`. To start it again by itself after every change in the code, for development:
 
 ```bash
 uvicorn fbf.ui.main:app --reload --port 8000
