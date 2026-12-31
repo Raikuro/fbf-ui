@@ -13,6 +13,6 @@ reused. The next number is 015.
 | No. | Improvement | Status | Priority | Version |
 |---|---|---|---|---|
 | 013 | [Try the UI in real use](013-try-the-ui.md) | proposed, deferred | medium | unassigned |
-| 014 | [Review the architecture and its weak points](014-review-architecture.md) | proposed | medium | unassigned |
+| 014 | [Review the architecture and its weak points](014-review-architecture.md) | approved | medium | unassigned |
 
 The order of work of all the repositories is in `fbf-core/docs/ROADMAP.md`.

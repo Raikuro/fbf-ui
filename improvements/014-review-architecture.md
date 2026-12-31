@@ -1,6 +1,6 @@
 # 014 - Review the Architecture and Its Weak Points
 
-- **Status:** proposed
+- **Status:** approved
 - **Version:** unassigned
 - **Priority:** medium
 - **Created:** 2026-12-31
