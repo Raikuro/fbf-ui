@@ -257,6 +257,7 @@ async function refreshRuns() {
     RUNS_ERROR.textContent = '';
     show(RUNS_ERROR, false);
     replaceRuns(answer.runs);
+    watchSupervisor(answer.runs);
     show(RUNS_LOAD_MORE, answer.next != null);
     scheduleRefresh(3000);
 }

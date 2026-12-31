@@ -69,6 +69,11 @@ class _Handler(BaseHTTPRequestHandler):
     def _serve(self) -> None:
         parts = urlsplit(self.path)
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        route = (self.command, parts.path)
+        if route == ("GET", "/health") and route not in self.server.answers:
+            # Every page with a run also asks this, so it is not one of the requests of a test.
+            self._send(200, {"supervisor_running": True})
+            return
         self.server.requests.append(
             ReceivedRequest(
                 self.command,
@@ -84,8 +89,10 @@ class _Handler(BaseHTTPRequestHandler):
         if answers is None:
             answers = self.server.answers[(self.command, parts.path)]
         status, answer = answers.pop(0) if len(answers) > 1 else answers[0]
-        if answer is None:
-            return
+        if answer is not None:
+            self._send(status, answer)
+
+    def _send(self, status: int, answer: Any) -> None:
         raw = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
         self.send_response(status)
         self.send_header("Content-Length", str(len(raw)))

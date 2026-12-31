@@ -195,6 +195,11 @@ class ApiClient:
             raise self._not_the_service(self._base_url, status)
         return parsed
 
+    def supervisor_running(self) -> bool | None:
+        """Say whether something runs the studies of the service, or None if it does not say."""
+        running = self._request("GET", "/health").get("supervisor_running")
+        return running if isinstance(running, bool) else None
+
     def create_run(self, text: str) -> RunAnswer:
         return cast(RunAnswer, self._request("POST", "/runs", text))
 

@@ -799,6 +799,7 @@
     }
 
     function showExecutionStatus(data) {
+        watchSupervisor([data]);
         document.getElementById('execution-status').style.display = 'block';
         document.getElementById('exec-status').textContent = data.state;
         document.getElementById('exec-job-id').textContent = data.uuid;

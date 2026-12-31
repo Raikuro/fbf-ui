@@ -78,6 +78,7 @@ function addMetadata(label, value) {
 
 function renderRun(run) {
     stopped = false;
+    watchSupervisor([run]);
     show(RUN_LOADING, false);
     show(RUN_PAGE_ERROR, false);
     show(RUN_CARD, true);

@@ -721,6 +721,7 @@
     }
 
     function renderState(state) {
+        watchSupervisor([state]);
         var progress = byId('swr-progress');
         var textEl = byId('swr-progress-text');
         var barWrap = byId('swr-progress-bar-wrap');

@@ -962,3 +962,24 @@ def test_cancel_uses_the_run_cancel_route(
     expect(page.locator("#exec-status")).to_have_text("cancelled", timeout=5000)
     assert cancelled
     assert cancelled[0].endswith(f"/api/v1/runs/{run_id}/cancel")
+
+
+def test_a_sent_study_warns_when_there_is_no_supervisor(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    fake_service.answer("GET", "/health", {"supervisor_running": False})
+    page.route(
+        "**/api/v1/study/validate-form", lambda route: _fulfill(route, _valid_response())
+    )
+    page.route("**/api/v1/study/preview", lambda route: _fulfill(route, _preview_response()))
+    page.route(
+        "**/api/v1/runs", lambda route: _fulfill(route, _run_response(state="queued"), status=201)
+    )
+    _open(page, app_server)
+    page.locator("#study-name").fill("Waiting Study")
+    page.get_by_role("button", name="Validate Configuration").click()
+    page.get_by_role("button", name="Preview Study Plan").click()
+    expect(page.locator("#supervisor-warning")).to_be_hidden()
+    page.get_by_role("button", name="Execute Study").click()
+
+    expect(page.locator("#supervisor-warning")).to_contain_text("No supervisor is running")

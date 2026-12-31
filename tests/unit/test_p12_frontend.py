@@ -112,7 +112,9 @@ def test_accessibility_and_chart_markup(client: TestClient) -> None:
     response = client.get("/optimize")
     assert response.status_code == 200
     html = response.text
-    assert html.count('role="status"') == 1
+    # The warning of every page, and the progress of this one.
+    assert html.count('role="status"') == 2
+    assert '<div id="supervisor-warning" class="supervisor-warning" role="status"></div>' in html
     assert (
         '<div id="swr-progress-text" class="swr-progress-text" '
         'role="status" aria-live="polite"></div>'
