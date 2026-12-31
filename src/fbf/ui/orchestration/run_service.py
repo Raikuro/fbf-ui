@@ -232,6 +232,11 @@ def cancel_run(client: ApiClient, uuid: UUID | str) -> RunDTO:
     return run_dto(client.cancel(uuid))
 
 
+def delete_run(client: ApiClient, uuid: UUID | str) -> None:
+    """Delete one run and its results."""
+    client.delete(uuid)
+
+
 def pause_run(client: ApiClient, uuid: UUID | str) -> RunDTO:
     """Pause one run."""
     return run_dto(client.pause(uuid))

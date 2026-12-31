@@ -89,11 +89,16 @@ class _Handler(BaseHTTPRequestHandler):
         if answers is None:
             answers = self.server.answers[(self.command, parts.path)]
         status, answer = answers.pop(0) if len(answers) > 1 else answers[0]
-        if answer is not None:
+        if answer is not None or status == 204:
             self._send(status, answer)
 
     def _send(self, status: int, answer: Any) -> None:
-        raw = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+        if answer is None:
+            raw = b""
+        elif isinstance(answer, bytes):
+            raw = answer
+        else:
+            raw = json.dumps(answer).encode()
         self.send_response(status)
         self.send_header("Content-Length", str(len(raw)))
         for name, value in self.server.headers.items():
@@ -101,7 +106,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
-    do_GET = do_POST = _serve
+    do_GET = do_POST = do_DELETE = _serve
 
     def log_message(self, format: str, *args: Any) -> None:
         pass

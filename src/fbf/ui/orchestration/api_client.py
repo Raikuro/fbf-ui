@@ -187,6 +187,8 @@ class ApiClient:
             if (method, path) == ("POST", "/runs") and not never_connected:
                 message += "\nThe run may exist."
             raise ServiceError(503, "service_unavailable", message) from error
+        if status == 204 and not raw:
+            return None
         try:
             parsed = json.loads(raw)
         except ValueError as error:
@@ -221,6 +223,9 @@ class ApiClient:
 
     def cancel(self, uuid: UUID | str) -> RunAnswer:
         return cast(RunAnswer, self._request("POST", f"/runs/{uuid}/cancel"))
+
+    def delete(self, uuid: UUID | str) -> None:
+        self._request("DELETE", f"/runs/{uuid}")
 
     def pause(self, uuid: UUID | str) -> RunAnswer:
         return cast(RunAnswer, self._request("POST", f"/runs/{uuid}/pause"))

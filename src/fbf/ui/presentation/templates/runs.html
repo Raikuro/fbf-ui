@@ -2,7 +2,7 @@
 
 {% block content %}
 <div class="page-header">
-    <h1 class="page-title">Runs</h1>
+    <h1 class="page-title" id="runs-title" tabindex="-1">Runs</h1>
     <p class="page-description">Every study run known to the service, newest first.</p>
 </div>
 
@@ -44,6 +44,7 @@ const RUNS_TABLE_WRAP = document.getElementById('runs-table-wrap');
 const RUNS_BODY = document.getElementById('runs-body');
 const RUNS_LOAD_MORE = document.getElementById('runs-load-more');
 const RUNS_ACTION_ERROR = document.getElementById('runs-action-error');
+const RUNS_TITLE = document.getElementById('runs-title');
 let runsLoading = false;
 let loadedPages = 1;
 let refreshTimer = null;
@@ -130,6 +131,7 @@ function renderActions(container, run) {
     let pause = container.querySelector('[data-action="pause"]');
     let resume = container.querySelector('[data-action="resume"]');
     let cancel = container.querySelector('[data-action="cancel"]');
+    let remove = container.querySelector('[data-action="delete"]');
 
     if (run.state === 'completed') {
         if (!view) {
@@ -158,12 +160,18 @@ function renderActions(container, run) {
     pause = setActionButton(container, pause, 'pause', 'Pause', run.study_name);
     resume = setActionButton(container, resume, 'resume', 'Resume', run.study_name);
     cancel = setActionButton(container, cancel, 'cancel', 'Cancel', run.study_name);
-    [pause, resume, cancel].forEach(button => {
+    remove = setActionButton(container, remove, 'delete', 'Delete', run.study_name);
+    [pause, resume, cancel, remove].forEach(button => {
         if (button) button.disabled = busy;
     });
     if (pause) show(pause, allowed.pause);
     if (resume) show(resume, allowed.resume);
     if (cancel) show(cancel, allowed.cancel);
+    if (remove) {
+        show(remove, allowed.delete);
+        // Moving it would lose the focus.
+        if (container.lastElementChild !== remove) container.appendChild(remove);
+    }
 }
 
 function setActionButton(container, button, action, label, studyName) {
@@ -209,20 +217,36 @@ function replaceRuns(runs) {
 }
 
 async function fetchPages() {
-    const runs = [];
-    let next = null;
-    for (let page = 0; page < loadedPages; page += 1) {
-        const url = '/api/v1/runs' + (next ? '?before=' + encodeURIComponent(next) : '');
-        const response = await fetch(url);
-        if (!response.ok) {
-            throw new Error(await readErrorMessage(response, 'Failed to load runs'));
+    async function readPages() {
+        const runs = [];
+        let next = null;
+        for (let page = 0; page < loadedPages; page += 1) {
+            const url = '/api/v1/runs' + (next ? '?before=' + encodeURIComponent(next) : '');
+            const response = await fetch(url);
+            if (response.status === 404 && page > 0) {
+                const error = new Error(await readErrorMessage(response, 'Failed to load runs'));
+                error.restart = true;
+                throw error;
+            }
+            if (!response.ok) {
+                throw new Error(await readErrorMessage(response, 'Failed to load runs'));
+            }
+            const answer = await response.json();
+            runs.push(...answer.runs);
+            next = answer.next;
+            if (!next) break;
         }
-        const answer = await response.json();
-        runs.push(...answer.runs);
-        next = answer.next;
-        if (!next) break;
+        return { runs, next };
     }
-    return { runs, next };
+    let restarts = 0;
+    while (true) {
+        try {
+            return await readPages();
+        } catch (error) {
+            if (!error.restart || restarts >= 3) throw error;
+            restarts += 1;
+        }
+    }
 }
 
 async function refreshRuns() {
@@ -294,6 +318,48 @@ async function performAction(row, action) {
     refreshRuns();
 }
 
+async function performDelete(row) {
+    const uuid = row.dataset.runId;
+    if (inFlightActions.has(uuid)) return;
+    inFlightActions.add(uuid);
+    updateRunRow(row, row._run);
+    RUNS_ACTION_ERROR.textContent = '';
+    show(RUNS_ACTION_ERROR, false);
+    let failed = false;
+    try {
+        await deleteRun(uuid);
+    } catch (error) {
+        failed = true;
+        RUNS_ACTION_ERROR.textContent = error.message || 'Failed to delete run';
+        show(RUNS_ACTION_ERROR, true);
+    }
+    inFlightActions.delete(uuid);
+    listVersion += 1;
+    if (!failed) {
+        const rows = Array.from(RUNS_BODY.children);
+        const index = rows.indexOf(row);
+        const nextRow = rows[index + 1] || rows[index - 1] || null;
+        row.remove();
+        if (!nextRow) {
+            show(RUNS_TABLE_WRAP, false);
+            show(RUNS_EMPTY, true);
+        }
+        // Unless the person has gone to another control meanwhile.
+        if (document.activeElement === document.body) {
+            (nextRow ? nextRow.querySelector('a') : RUNS_TITLE).focus();
+        }
+    } else {
+        const current = findRow(uuid);
+        if (current) {
+            updateRunRow(current, current._run);
+            if (document.activeElement === document.body) {
+                focusFirstAction(current.querySelector('.run-row-actions'), current.querySelector('a'));
+            }
+        }
+    }
+    refreshRuns();
+}
+
 RUNS_LOAD_MORE.addEventListener('click', () => {
     loadedPages += 1;
     listVersion += 1;
@@ -306,6 +372,11 @@ RUNS_BODY.addEventListener('click', event => {
     const button = event.target.closest('button[data-action]');
     if (!button) return;
     const action = button.dataset.action;
+    if (action === 'delete') {
+        if (!window.confirm('Delete this run and its results? This cannot be undone.')) return;
+        performDelete(button.closest('tr'));
+        return;
+    }
     if (action === 'cancel' && !window.confirm('Cancel this run? This action is final.')) return;
     performAction(button.closest('tr'), action);
 });

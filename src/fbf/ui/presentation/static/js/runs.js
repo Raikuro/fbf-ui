@@ -45,6 +45,7 @@ function allowedRunActions(state) {
         pause: state === 'queued' || state === 'running',
         resume: state === 'paused' || state === 'failed',
         cancel: state === 'queued' || state === 'running' || state === 'paused',
+        delete: state === 'completed' || state === 'failed' || state === 'cancelled',
     };
 }
 
@@ -70,4 +71,14 @@ async function postRunAction(uuid, action) {
         throw new Error(await readErrorMessage(response, 'Failed to ' + action + ' run'));
     }
     return response.json();
+}
+
+async function deleteRun(uuid) {
+    const response = await fetch('/api/v1/runs/' + encodeURIComponent(uuid), {
+        method: 'DELETE',
+    });
+    if (response.status === 404) return;
+    if (!response.ok) {
+        throw new Error(await readErrorMessage(response, 'Failed to delete run'));
+    }
 }

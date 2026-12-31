@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Response, status
 from fastapi.responses import StreamingResponse
 
 from fbf.ui.api.dependencies import Client
@@ -62,6 +62,13 @@ def export_run_package(uuid: UUID, client: Client) -> StreamingResponse:
 def cancel_run(uuid: UUID, client: Client) -> RunDTO:
     """Cancel one run."""
     return run_service.cancel_run(client, uuid)
+
+
+@router.delete("/{uuid}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_run(uuid: UUID, client: Client) -> Response:
+    """Delete one run and its results."""
+    run_service.delete_run(client, uuid)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{uuid}/pause", response_model=RunDTO)

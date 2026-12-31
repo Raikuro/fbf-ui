@@ -85,6 +85,41 @@ def test_create_and_get_and_cancel_run(
     assert response.json()["state"] == "cancelled"
 
 
+def test_delete_run_returns_204(client: TestClient, service: FakeService) -> None:
+    service.answer("DELETE", f"/runs/{UUID}", None, 204)
+    response = client.delete(f"/api/v1/runs/{UUID}")
+    assert response.status_code == 204
+    assert response.content == b""
+    assert [(request.method, request.path) for request in service.requests] == [
+        ("DELETE", f"/runs/{UUID}")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "message"),
+    [
+        (404, "RUN_NOT_FOUND", "Unknown run"),
+        (409, "RUN_NOT_ALLOWED", "The run is still active"),
+    ],
+)
+def test_delete_run_passes_service_errors(
+    client: TestClient,
+    service: FakeService,
+    status: int,
+    code: str,
+    message: str,
+) -> None:
+    service.answer(
+        "DELETE",
+        f"/runs/{UUID}",
+        {"error": {"code": code, "message": message}},
+        status,
+    )
+    response = client.delete(f"/api/v1/runs/{UUID}")
+    assert response.status_code == status
+    assert response.json()["detail"]["error"] == {"code": code, "message": message}
+
+
 def test_list_runs_sends_filters(
     client: TestClient, service: FakeService
 ) -> None:

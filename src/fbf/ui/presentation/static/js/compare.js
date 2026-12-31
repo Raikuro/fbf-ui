@@ -69,7 +69,11 @@ let trajectoryExportData = null;
 
 function fetchUrl(url, controller) {
     return fetch(url, controller ? { signal: controller.signal } : undefined).then(async response => {
-        if (!response.ok) throw new Error(await readErrorMessage(response, 'Request failed'));
+        if (!response.ok) {
+            const error = new Error(await readErrorMessage(response, 'Request failed'));
+            error.status = response.status;
+            throw error;
+        }
         return response.json();
     });
 }
@@ -259,7 +263,7 @@ function setLoadingOption(select) {
     select.appendChild(option);
 }
 
-async function loadRunPages(firstLoad) {
+async function loadRunPages(firstLoad, restarts = 0) {
     const selectedRun = RUN_SELECT.value || currentPickerRun;
     clearCardError(PICKER_ERROR);
     if (firstLoad) {
@@ -275,7 +279,16 @@ async function loadRunPages(firstLoad) {
     updateAddState();
     const url = '/api/v1/runs?state=completed'
         + (runPagesNext ? '&before=' + encodeURIComponent(runPagesNext) : '');
-    const answer = await fetchUrl(url);
+    let answer;
+    try {
+        answer = await fetchUrl(url);
+    } catch (error) {
+        if (!firstLoad && runPagesNext && error.status === 404 && restarts < 3) {
+            runOptions.clear();
+            return await loadRunPages(true, restarts + 1);
+        }
+        throw error;
+    }
     answer.runs.forEach(run => runOptions.set(run.uuid, run));
     runPagesNext = answer.next;
     show(LOAD_MORE, runPagesNext != null);

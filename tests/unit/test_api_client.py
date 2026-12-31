@@ -32,6 +32,22 @@ def test_connection_refused_has_503_and_start_instructions() -> None:
     assert "fbf-api serve" in caught.value.message
 
 
+def test_delete_accepts_an_empty_204(service: FakeService) -> None:
+    service.answer("DELETE", f"/runs/{UUID}", None, 204)
+    ApiClient(service.url).delete(UUID)
+    assert [(request.method, request.path) for request in service.requests] == [
+        ("DELETE", f"/runs/{UUID}")
+    ]
+
+
+def test_empty_200_is_still_not_the_service(service: FakeService) -> None:
+    service.answer("DELETE", f"/runs/{UUID}", b"", 200)
+    with pytest.raises(RequestError) as caught:
+        ApiClient(service.url).delete(UUID)
+    assert caught.value.status == 502
+    assert caught.value.code == "not_the_service"
+
+
 def test_html_answer_is_not_the_service(service: FakeService) -> None:
     service.answer("GET", f"/runs/{UUID}", b"<html>200</html>", 200)
     with pytest.raises(RequestError) as caught:

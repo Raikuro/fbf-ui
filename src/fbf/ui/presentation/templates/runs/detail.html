@@ -32,6 +32,7 @@
         <button type="button" id="cancel-run-btn" class="swr-button swr-button-secondary" style="display:none;">Cancel run</button>
         <a id="results-link" class="swr-button" style="display:none; text-decoration:none;" href="#">View results</a>
         <button type="button" id="export-package-btn" class="swr-button swr-button-secondary" style="display:none;">Export package (ZIP)</button>
+        <button type="button" id="delete-run-btn" class="swr-button swr-button-secondary" style="display:none;">Delete run</button>
     </div>
     <p id="export-package-help" class="text-muted" style="display:none; margin-top:0.75rem;">The exported package has the study, the results, and what identifies them, to run it again.</p>
 </div>
@@ -53,6 +54,7 @@ const RUN_ACTION_ERROR = document.getElementById('run-action-error');
 const PAUSE_BUTTON = document.getElementById('pause-run-btn');
 const RESUME_BUTTON = document.getElementById('resume-run-btn');
 const CANCEL_BUTTON = document.getElementById('cancel-run-btn');
+const DELETE_BUTTON = document.getElementById('delete-run-btn');
 const RUN_ACTIONS = document.getElementById('run-actions');
 const RUN_TITLE = document.getElementById('run-title');
 const RESULTS_LINK = document.getElementById('results-link');
@@ -120,12 +122,15 @@ function renderRun(run) {
     show(PAUSE_BUTTON, allowed.pause);
     show(RESUME_BUTTON, allowed.resume);
     show(CANCEL_BUTTON, allowed.cancel);
+    show(DELETE_BUTTON, allowed.delete);
     PAUSE_BUTTON.disabled = actionInFlight !== null;
     RESUME_BUTTON.disabled = actionInFlight !== null;
     CANCEL_BUTTON.disabled = actionInFlight !== null;
+    DELETE_BUTTON.disabled = actionInFlight !== null;
     PAUSE_BUTTON.textContent = 'Pause run';
     RESUME_BUTTON.textContent = 'Resume run';
     CANCEL_BUTTON.textContent = 'Cancel run';
+    DELETE_BUTTON.textContent = 'Delete run';
 
     if (run.state === 'completed') {
         RESULTS_LINK.href = '/results/' + encodeURIComponent(run.uuid);
@@ -204,6 +209,7 @@ function restoreFocus() {
 async function performRunAction(action) {
     if (actionInFlight) return;
     if (action === 'cancel' && !window.confirm('Cancel this run? This action is final.')) return;
+    if (action === 'delete' && !window.confirm('Delete this run and its results? This cannot be undone.')) return;
     actionInFlight = action;
     actionEpoch += 1;
     clearTimeout(pollTimer);
@@ -211,8 +217,16 @@ async function performRunAction(action) {
     PAUSE_BUTTON.disabled = true;
     RESUME_BUTTON.disabled = true;
     CANCEL_BUTTON.disabled = true;
+    DELETE_BUTTON.disabled = true;
     document.getElementById(action + '-run-btn').textContent = 'Sending...';
     try {
+        if (action === 'delete') {
+            await deleteRun(RUN_ID);
+            actionEpoch += 1;
+            actionInFlight = null;
+            window.location.replace('/runs');
+            return;
+        }
         const run = await postRunAction(RUN_ID, action);
         actionEpoch += 1;
         actionInFlight = null;
@@ -226,6 +240,7 @@ async function performRunAction(action) {
         PAUSE_BUTTON.disabled = false;
         RESUME_BUTTON.disabled = false;
         CANCEL_BUTTON.disabled = false;
+        DELETE_BUTTON.disabled = false;
         document.getElementById(action + '-run-btn').textContent = action[0].toUpperCase() + action.slice(1) + ' run';
         restoreFocus();
         schedule(0);
@@ -236,6 +251,7 @@ PAUSE_BUTTON.addEventListener('click', () => performRunAction('pause'));
 RESUME_BUTTON.addEventListener('click', () => performRunAction('resume'));
 FbfExport.packageButton(EXPORT_PACKAGE_BUTTON, EXPORT_PACKAGE_ERROR, RUN_ID);
 CANCEL_BUTTON.addEventListener('click', () => performRunAction('cancel'));
+DELETE_BUTTON.addEventListener('click', () => performRunAction('delete'));
 
 fetchRun();
 </script>

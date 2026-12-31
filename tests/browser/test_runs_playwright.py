@@ -166,9 +166,9 @@ def test_board_shows_exact_actions_for_all_six_run_states(
         ("queued", RUN_ID, ["Pause", "Cancel"]),
         ("running", SECOND_RUN_ID, ["Pause", "Cancel"]),
         ("paused", THIRD_RUN_ID, ["Resume", "Cancel"]),
-        ("completed", FOURTH_RUN_ID, ["View results"]),
-        ("failed", FIFTH_RUN_ID, ["Resume"]),
-        ("cancelled", SIXTH_RUN_ID, []),
+        ("completed", FOURTH_RUN_ID, ["Delete", "View results"]),
+        ("failed", FIFTH_RUN_ID, ["Resume", "Delete"]),
+        ("cancelled", SIXTH_RUN_ID, ["Delete"]),
     ]
     fake_service.answer(
         "GET",
@@ -435,6 +435,23 @@ def test_keyboard_focus_stays_on_action_button_after_refresh(
 
     _advance(page)
 
+    expect(button).to_be_focused()
+
+
+@pytest.mark.parametrize("state", ["completed", "failed"])
+def test_keyboard_focus_stays_on_the_delete_button_after_refresh(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService, state: str
+) -> None:
+    fake_service.answer("GET", "/runs", _page([_run(state=state)]))
+    page.clock.install()
+    _open(page, app_server)
+    button = _row(page).locator('[data-action="delete"]')
+    button.focus()
+
+    with page.expect_response("**/api/v1/runs"):
+        _advance(page)
+    with page.expect_response("**/api/v1/runs"):
+        _advance(page)
     expect(button).to_be_focused()
 
 
@@ -861,3 +878,216 @@ def test_a_board_without_waiting_runs_does_not_ask_for_the_supervisor(
     expect(_row(page)).to_be_visible()
     expect(page.locator("#supervisor-warning")).to_have_text("")
     assert all(request.path != "/health" for request in fake_service.requests)
+
+def test_delete_button_appears_on_board_only_for_ended_runs(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    states = {
+        "queued": RUN_ID,
+        "running": SECOND_RUN_ID,
+        "paused": THIRD_RUN_ID,
+        "completed": FOURTH_RUN_ID,
+        "failed": FIFTH_RUN_ID,
+        "cancelled": SIXTH_RUN_ID,
+    }
+    ended = {"completed", "failed", "cancelled"}
+    fake_service.answer(
+        "GET",
+        "/runs",
+        _page([_run(uuid=uuid, state=state, study_name=state + " study")
+               for state, uuid in states.items()]),
+    )
+
+    _open(page, app_server)
+
+    for state, uuid in states.items():
+        button = _row(page, uuid).locator('[data-action="delete"]')
+        if state in ended:
+            expect(button).to_be_visible()
+            expect(button).to_have_attribute("aria-label", "Delete " + state + " study")
+        else:
+            expect(button).to_be_hidden()
+
+
+@pytest.mark.parametrize(
+    ("state", "visible"),
+    [
+        ("queued", False),
+        ("running", False),
+        ("paused", False),
+        ("completed", True),
+        ("failed", True),
+        ("cancelled", True),
+    ],
+)
+def test_delete_button_appears_on_detail_only_for_ended_runs(
+    page: Page,
+    app_server: SimpleNamespace,
+    fake_service: FakeService,
+    state: str,
+    visible: bool,
+) -> None:
+    fake_service.answer("GET", f"/runs/{RUN_ID}", _run(state=state))
+
+    _open(page, app_server, f"/runs/{RUN_ID}")
+
+    button = page.locator("#delete-run-btn")
+    if visible:
+        expect(button).to_be_visible()
+    else:
+        expect(button).to_be_hidden()
+
+
+@pytest.mark.parametrize("path", ["/runs", f"/runs/{RUN_ID}"])
+def test_delete_confirmation_refusal_sends_nothing(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService, path: str
+) -> None:
+    fake_service.answer("GET", "/runs", _page([_run(state="completed")]))
+    fake_service.answer("GET", f"/runs/{RUN_ID}", _run(state="completed"))
+    _open(page, app_server, path)
+    if path == "/runs":
+        button = _row(page).locator('[data-action="delete"]')
+    else:
+        button = page.locator("#delete-run-btn")
+
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    button.click()
+    page.wait_for_timeout(100)
+
+    assert [r for r in fake_service.requests if r.method == "DELETE"] == []
+
+
+def test_delete_from_board_removes_row_and_focuses_next_row(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    second = _run(uuid=SECOND_RUN_ID, study_name="Second", state="failed")
+    fake_service.answer(
+        "GET", "/runs", _page([_run(state="completed"), second])
+    )
+    fake_service.answer("GET", "/runs", _page([second]))
+    fake_service.answer("DELETE", f"/runs/{RUN_ID}", None, 204)
+    _open(page, app_server)
+    row = _row(page, RUN_ID)
+    button = row.locator('[data-action="delete"]')
+    button.focus()
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    with page.expect_response(f"**/api/v1/runs/{RUN_ID}") as response:
+        button.click()
+
+    assert response.value.request.method == "DELETE"
+    expect(_row(page, RUN_ID)).to_have_count(0)
+    expect(_row(page, SECOND_RUN_ID).locator("a")).to_be_focused()
+
+
+def test_delete_last_row_focuses_the_title(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    fake_service.answer("GET", "/runs", _page([_run(state="completed")]))
+    fake_service.answer("GET", "/runs", _page([]))
+    fake_service.answer("DELETE", f"/runs/{RUN_ID}", None, 204)
+    _open(page, app_server)
+    button = _row(page, RUN_ID).locator('[data-action="delete"]')
+    button.focus()
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    with page.expect_response(f"**/api/v1/runs/{RUN_ID}"):
+        button.click()
+
+    expect(_row(page, RUN_ID)).to_have_count(0)
+    expect(page.locator("#runs-empty")).to_be_visible()
+    expect(page.locator("#runs-title")).to_be_focused()
+
+
+def test_detail_page_delete_returns_to_board(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    path = f"/runs/{RUN_ID}"
+    fake_service.answer("GET", path, _run(state="completed"))
+    fake_service.answer("DELETE", f"/runs/{RUN_ID}", None, 204)
+    fake_service.answer("GET", "/runs", _page([]))
+    _open(page, app_server, path)
+    button = page.locator("#delete-run-btn")
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    with page.expect_request(
+        lambda request: request.method == "DELETE"
+        and request.url.endswith(f"/api/v1/runs/{RUN_ID}")
+    ) as request:
+        button.click()
+
+    assert request.value.method == "DELETE"
+    expect(page).to_have_url(f"{app_server.url}/runs")
+
+
+def test_detail_page_delete_refusal_shows_message_and_restores_buttons(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    path = f"/runs/{RUN_ID}"
+    fake_service.answer("GET", path, _run(state="completed"))
+    fake_service.refuse("DELETE", f"/runs/{RUN_ID}", 409, "Delete was refused")
+    _open(page, app_server, path)
+    button = page.locator("#delete-run-btn")
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    button.click()
+
+    expect(page.locator("#run-action-error")).to_have_text("Delete was refused")
+    expect(page).to_have_url(f"{app_server.url}{path}")
+    expect(button).to_be_enabled()
+    expect(button).to_have_text("Delete run")
+
+
+def test_board_delete_refusal_shows_message_and_keeps_row(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    fake_service.answer("GET", "/runs", _page([_run(state="completed")]))
+    fake_service.refuse("DELETE", f"/runs/{RUN_ID}", 409, "The run is still active")
+    _open(page, app_server)
+    row = _row(page, RUN_ID)
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    row.locator('[data-action="delete"]').click()
+
+    expect(page.locator("#runs-action-error")).to_have_text("The run is still active")
+    expect(row).to_have_count(1)
+    expect(row.locator('[data-action="delete"]')).to_be_enabled()
+
+
+def test_second_page_404_starts_again_from_the_first_page(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    cursor = SECOND_RUN_ID
+    fake_service.answer(
+        "GET",
+        "/runs",
+        _page([_run(uuid=RUN_ID, state="completed")], next_run=cursor),
+    )
+    query = {"limit": "50", "before": cursor}
+    fake_service.answer_query(
+        "GET",
+        "/runs",
+        query,
+        {"error": {"code": "RUN_NOT_FOUND", "message": "Unknown run"}},
+        404,
+    )
+    fake_service.answer_query(
+        "GET",
+        "/runs",
+        query,
+        _page([_run(uuid=THIRD_RUN_ID, state="completed", study_name="Restarted")]),
+    )
+    page.clock.install()
+    _open(page, app_server)
+    expect(_row(page, RUN_ID)).to_be_visible()
+
+    page.get_by_role("button", name="Load more").click()
+
+    expect(_row(page, THIRD_RUN_ID)).to_be_visible()
+    followed = [
+        request
+        for request in fake_service.requests
+        if request.path == "/runs" and request.query.get("before") == cursor
+    ]
+    assert len(followed) == 2
+

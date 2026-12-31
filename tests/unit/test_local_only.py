@@ -49,3 +49,26 @@ def test_local_or_missing_origin_can_cancel(
     service.answer("POST", f"/runs/{UUID}/cancel", run_answer(state="cancelled"))
     response = client.post(f"/api/v1/runs/{UUID}/cancel", headers=headers)
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "origin", ["https://evil.example", "http://localhost.evil.example", "null"]
+)
+def test_foreign_origin_cannot_delete(
+    client: TestClient, service: FakeService, origin: str
+) -> None:
+    response = client.delete(
+        f"/api/v1/runs/{UUID}", headers={"Origin": origin}
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"]["error"]["code"] == "FORBIDDEN_ORIGIN"
+    assert service.requests == []
+
+
+@pytest.mark.parametrize("headers", [{}, {"Origin": "http://127.0.0.1:8000"}])
+def test_local_or_missing_origin_can_delete(
+    client: TestClient, service: FakeService, headers: dict[str, str]
+) -> None:
+    service.answer("DELETE", f"/runs/{UUID}", None, 204)
+    response = client.delete(f"/api/v1/runs/{UUID}", headers=headers)
+    assert response.status_code == 204

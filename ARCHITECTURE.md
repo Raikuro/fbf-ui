@@ -47,7 +47,7 @@ ApiClient ──HTTP──► fbf-api        Visualization (chart specifications
 ### 2.2 Application Orchestration
 * `ApiClient`: the routes of `fbf-api` that the UI uses. A refusal of the service reaches the browser with its status, code, and message. A service that does not answer is a 503 that says how to start it.
 * `StudyService`: parses YAML, maps it to the form and back, and writes the definition that the service receives. Validation and preview ask the service for an estimate.
-* `run_service`: sends, lists, cancels, pauses, and resumes runs, and builds the statistics, the cohort grid, and the trajectories of one configuration ([D012](docs/DECISIONS.md)).
+* `run_service`: sends, lists, cancels, pauses, resumes, and deletes runs, and builds the statistics, the cohort grid, and the trajectories of one configuration ([D012](docs/DECISIONS.md)).
 * `optimization_service`: sends a rate search as a study, and reads its curve and highest rates ([D011](docs/DECISIONS.md)).
 * `compare_service`: compares chosen configurations of one run or of several ([D015](docs/DECISIONS.md)).
 * `export_service`: streams the package of a run, and `study_yaml` writes its definition as YAML ([D016](docs/DECISIONS.md)).
