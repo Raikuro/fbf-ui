@@ -14,7 +14,7 @@ reused. The next number is 019.
 |---|---|---|---|---|
 | 013 | [Try the UI in real use](013-try-the-ui.md) | proposed, deferred | medium | unassigned |
 | 015 | [Serve without the development mode](015-serve-without-reload.md) | approved | medium | unassigned |
-| 016 | [Draw the charts without internet](016-work-without-internet.md) | proposed | low | unassigned |
+| 016 | [Draw the charts without internet](016-work-without-internet.md) | approved | low | unassigned |
 | 017 | [Delete runs](017-delete-runs.md) | approved | medium | unassigned |
 | 018 | [Check the boundary with Core](018-check-the-core-boundary.md) | proposed | low | unassigned |
 

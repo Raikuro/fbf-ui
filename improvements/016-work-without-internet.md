@@ -1,6 +1,6 @@
 # 016 - Draw the Charts Without Internet
 
-- **Status:** proposed
+- **Status:** approved
 - **Version:** unassigned
 - **Priority:** low
 - **Created:** 2026-12-31
