@@ -186,6 +186,8 @@ class ApiClient:
             never_connected = isinstance(reason, ConnectionRefusedError | gaierror)
             if (method, path) == ("POST", "/runs") and not never_connected:
                 message += "\nThe run may exist."
+            if method == "DELETE" and not never_connected:
+                message += "\nThe run may have been deleted."
             raise ServiceError(503, "service_unavailable", message) from error
         if status == 204 and not raw:
             return None

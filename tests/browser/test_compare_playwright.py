@@ -755,3 +755,41 @@ def test_a_late_answer_of_a_card_is_not_drawn(
     assert page.locator("#start-months-table-wrap").inner_text() == table
     _wait_complete(page)
     assert errors == []  # Chart.js refuses to draw twice on a canvas
+
+
+@pytest.mark.parametrize("chosen", [RUN_A, RUN_B])
+def test_more_pages_after_the_last_run_read_was_deleted(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService, chosen: str
+) -> None:
+    new = "33333333-3333-4333-8333-333333333333"
+    first = [_run(RUN_A, "Run A")]
+    fake_service.answers[("GET", "/runs")] = [
+        (200, {"runs": [*first, _run(RUN_B, "Run B")], "next": RUN_B}),
+        (404, {"error": {"code": "run_not_found", "message": "there is no run"}}),
+        (503, {"error": {"code": "x", "message": "The database does not answer."}}),
+        (200, {"runs": first, "next": RUN_A}),
+        (200, {"runs": [_run(new, "Run C")], "next": None}),
+    ]
+    page.goto(f"{app_server.url}/compare")
+    run, configuration = page.locator("#compare-run-select"), page.locator("#compare-config-select")
+    run.select_option(chosen)
+    expect(configuration).to_be_enabled()
+    configuration.select_option("1")
+
+    more = page.locator("#compare-load-more")
+    more.click()
+    expect(page.locator("#compare-picker-error")).to_have_text("The database does not answer.")
+    # A choice that still exists is kept, and the other one is replaced by a whole one.
+    expect(run).to_have_value(RUN_A)
+    expect(configuration).to_have_value("1" if chosen == RUN_A else "0")
+    expect(page.locator("#compare-add")).to_be_enabled()
+
+    more.click()
+    expect(page.locator("#compare-picker-error")).to_be_hidden()
+    more.click()
+    expect(more).to_be_hidden()
+    assert run.locator("option").evaluate_all("items => items.map(item => item.value)") == [
+        RUN_A,
+        new,
+    ]
+    expect(configuration).to_have_value("1" if chosen == RUN_A else "0")

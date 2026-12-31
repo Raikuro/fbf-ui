@@ -263,7 +263,31 @@ function setLoadingOption(select) {
     select.appendChild(option);
 }
 
-async function loadRunPages(firstLoad, restarts = 0) {
+// The next page starts after the last run read. If that run was deleted, read again from the
+// first page until there is a new run, and keep what is already in the list.
+async function readRunPage() {
+    let restarts = 0;
+    while (true) {
+        const url = '/api/v1/runs?state=completed'
+            + (runPagesNext ? '&before=' + encodeURIComponent(runPagesNext) : '');
+        let answer;
+        try {
+            answer = await fetchUrl(url);
+        } catch (error) {
+            if (!runPagesNext || error.status !== 404 || restarts === 3) throw error;
+            restarts += 1;
+            runOptions.delete(runPagesNext);
+            runPagesNext = null;
+            continue;
+        }
+        const known = runOptions.size;
+        answer.runs.forEach(run => runOptions.set(run.uuid, run));
+        runPagesNext = answer.next;
+        if (!restarts || runOptions.size > known || !runPagesNext) return;
+    }
+}
+
+async function loadRunPages(firstLoad) {
     const selectedRun = RUN_SELECT.value || currentPickerRun;
     clearCardError(PICKER_ERROR);
     if (firstLoad) {
@@ -277,20 +301,7 @@ async function loadRunPages(firstLoad, restarts = 0) {
         RUN_SELECT.disabled = true;
     }
     updateAddState();
-    const url = '/api/v1/runs?state=completed'
-        + (runPagesNext ? '&before=' + encodeURIComponent(runPagesNext) : '');
-    let answer;
-    try {
-        answer = await fetchUrl(url);
-    } catch (error) {
-        if (!firstLoad && runPagesNext && error.status === 404 && restarts < 3) {
-            runOptions.clear();
-            return await loadRunPages(true, restarts + 1);
-        }
-        throw error;
-    }
-    answer.runs.forEach(run => runOptions.set(run.uuid, run));
-    runPagesNext = answer.next;
+    await readRunPage();
     show(LOAD_MORE, runPagesNext != null);
     if (!runOptions.size) {
         show(NO_RUNS, true);
@@ -304,7 +315,7 @@ async function loadRunPages(firstLoad, restarts = 0) {
     PICKER_CONTROLS.style.display = '';
     if (firstLoad) await ensurePreselectedRun();
     populateRunSelect(selectedRun);
-    if (firstLoad) {
+    if (firstLoad || currentPickerRun !== selectedRun) {
         await loadConfigurationsForRun(currentPickerRun);
     } else {
         updateAddState();
@@ -409,8 +420,10 @@ LOAD_MORE.addEventListener('click', async () => {
     catch (error) {
         PICKER_ERROR.textContent = error.message || 'Failed to load runs.';
         show(PICKER_ERROR, true);
-        populateRunSelect(currentPickerRun);
+        const selectedRun = currentPickerRun;
+        populateRunSelect(selectedRun);
         updateAddState();
+        if (currentPickerRun !== selectedRun) await loadConfigurationsForRun(currentPickerRun);
     }
     loadingMore = false;
     if (hadFocus && runPagesNext == null) RUN_SELECT.focus();

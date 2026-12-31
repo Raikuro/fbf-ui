@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import threading
+from collections.abc import Callable
 from urllib.error import URLError
 
 import pytest
@@ -123,7 +124,16 @@ def test_definition_is_sent_byte_for_byte(service: FakeService) -> None:
     assert service.requests[0].body == text.encode("utf-8")
 
 
-def test_closed_connection_after_post_says_run_may_exist() -> None:
+@pytest.mark.parametrize(
+    ("request_it", "expected"),
+    [
+        (lambda client: client.create_run("metadata: {}"), "The run may exist"),
+        (lambda client: client.delete(UUID), "The run may have been deleted"),
+    ],
+)
+def test_closed_connection_after_a_change_says_that_it_may_have_worked(
+    request_it: Callable[[ApiClient], object], expected: str
+) -> None:
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.bind(("127.0.0.1", 0))
     listener.listen()
@@ -137,10 +147,10 @@ def test_closed_connection_after_post_says_run_may_exist() -> None:
     thread = threading.Thread(target=close_connection)
     thread.start()
     with pytest.raises(RequestError) as caught:
-        ApiClient(f"http://127.0.0.1:{port}").create_run("metadata: {}")
+        request_it(ApiClient(f"http://127.0.0.1:{port}"))
     thread.join(timeout=5)
     assert caught.value.status == 503
-    assert "The run may exist" in caught.value.message
+    assert expected in caught.value.message
 
 
 @pytest.mark.parametrize("failure", [BrokenPipeError("pipe"), ConnectionResetError("reset")])

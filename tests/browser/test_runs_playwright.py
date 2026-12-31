@@ -1091,3 +1091,56 @@ def test_second_page_404_starts_again_from_the_first_page(
     ]
     assert len(followed) == 2
 
+
+def test_an_old_answer_does_not_bring_a_deleted_run_back(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    runs = [_run(state="completed"), _run(uuid=SECOND_RUN_ID, state="failed")]
+    fake_service.answer("GET", "/runs", _page(runs))
+    fake_service.answer("DELETE", f"/runs/{RUN_ID}", None, 204)
+    page.clock.install()
+    _open(page, app_server)
+    expect(_row(page)).to_be_visible()
+    held: list[Any] = []
+    page.route("**/api/v1/runs", lambda route: held.append(route))
+    with page.expect_request("**/api/v1/runs"):
+        _advance(page)
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    _row(page).locator('[data-action="delete"]').click()
+    expect(_row(page)).to_have_count(0)
+    with page.expect_response("**/api/v1/runs"):
+        held[0].continue_()
+    page.evaluate("() => new Promise(done => queueMicrotask(done))")
+    page.wait_for_timeout(100)
+    expect(_row(page)).to_have_count(0)
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_the_focus_after_a_slow_deletion(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService, moved: bool
+) -> None:
+    third = _run(uuid=THIRD_RUN_ID, state="failed")
+    others = [_run(uuid=SECOND_RUN_ID, state="failed"), third]
+    fake_service.answer("GET", "/runs", _page([others[0], _run(state="completed"), third]))
+    fake_service.answer("GET", "/runs", _page(others))
+    fake_service.answer("DELETE", f"/runs/{RUN_ID}", None, 204)
+    page.clock.install()
+    _open(page, app_server)
+    held: list[Any] = []
+    page.route(f"**/api/v1/runs/{RUN_ID}", lambda route: held.append(route))
+    page.once("dialog", lambda dialog: dialog.accept())
+    with page.expect_request(f"**/api/v1/runs/{RUN_ID}"):
+        _row(page).locator('[data-action="delete"]').click()
+    # The list sees the deletion before its answer arrives.
+    with page.expect_response("**/api/v1/runs"):
+        _advance(page)
+    expect(_row(page)).to_have_count(0)
+    chosen = page.locator('nav a[href="/study/edit"]').first
+    if moved:
+        chosen.focus()
+
+    with page.expect_response(f"**/api/v1/runs/{RUN_ID}"):
+        held[0].continue_()
+    page.wait_for_timeout(100)
+    expect(chosen if moved else _row(page, THIRD_RUN_ID).locator("a")).to_be_focused()

@@ -326,6 +326,7 @@ async function performDelete(row) {
     RUNS_ACTION_ERROR.textContent = '';
     show(RUNS_ACTION_ERROR, false);
     let failed = false;
+    const neighbours = [row.nextElementSibling, row.previousElementSibling];
     try {
         await deleteRun(uuid);
     } catch (error) {
@@ -336,10 +337,8 @@ async function performDelete(row) {
     inFlightActions.delete(uuid);
     listVersion += 1;
     if (!failed) {
-        const rows = Array.from(RUNS_BODY.children);
-        const index = rows.indexOf(row);
-        const nextRow = rows[index + 1] || rows[index - 1] || null;
         row.remove();
+        const nextRow = neighbours.find(item => item && item.isConnected) || RUNS_BODY.firstElementChild;
         if (!nextRow) {
             show(RUNS_TABLE_WRAP, false);
             show(RUNS_EMPTY, true);
