@@ -130,8 +130,8 @@ automatically. Start the workflow by hand after a risky dependency or packaging 
 
 ## D011. A Rate Search Is One Study with Both Criteria
 
-**Decision:** `/optimize` sends one study with a fixed real withdrawal, one allocation, one horizon, the 101
-rates from 0 to 10 % in steps of 0.001, and `final_value_target` 0 and 1: not depleted, and capital preserved.
+**Decision:** `/optimize` sends one study with a fixed real withdrawal, one allocation, one horizon, the
+rates of a search, which the service gives, and `final_value_target` 0 and 1: not depleted, and capital preserved.
 Core judges both. The curve comes from the results of the run, and the highest rate for a target from
 `/highest-rates` (D048 of `fbf-core`, D006 of `fbf-api`). The target is a parameter of the result, so changing it
 needs no new run.
