@@ -33,6 +33,7 @@ def _configuration(**changes: object) -> dict[str, object]:
 def _results(**changes: object) -> dict[str, object]:
     return {
         "complete": True,
+        "cohorts": 2,
         "configurations": [_configuration()],
     } | changes
 

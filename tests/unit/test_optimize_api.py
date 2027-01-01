@@ -42,7 +42,11 @@ def _results() -> dict[str, object]:
     for index in range(len(RATES)):
         configurations.append(_configuration(index, "0"))
         configurations.append(_configuration(index, "1"))
-    return {"complete": True, "configurations": configurations}
+    return {
+        "complete": True,
+        "cohorts": configurations[0]["simulations"],
+        "configurations": configurations,
+    }
 
 
 def _highest_rates() -> dict[str, object]:

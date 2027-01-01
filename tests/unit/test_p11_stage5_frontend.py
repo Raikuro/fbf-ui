@@ -98,6 +98,7 @@ class TestAPIIntegration:
             f"/runs/{RUN_ID}/results",
             {
                 "complete": True,
+                "cohorts": 2,
                 "configurations": [_configuration(index) for index in range(4)],
             },
         )
@@ -112,7 +113,7 @@ class TestAPIIntegration:
         service.answer(
             "GET",
             f"/runs/{RUN_ID}/results",
-            {"complete": True, "configurations": [_configuration()]},
+            {"complete": True, "cohorts": 2, "configurations": [_configuration()]},
         )
         service.answer(
             "GET",

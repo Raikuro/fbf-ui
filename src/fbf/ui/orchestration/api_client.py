@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from decimal import Decimal
 from http.client import HTTPException, HTTPResponse, IncompleteRead
 from socket import gaierror
@@ -83,6 +83,7 @@ class ConfigurationAnswer(TypedDict):
 
 class ResultsAnswer(TypedDict):
     complete: bool
+    cohorts: int
     configurations: list[ConfigurationAnswer]
 
 
@@ -290,8 +291,14 @@ class ApiClient:
     def resume(self, uuid: UUID | str) -> RunAnswer:
         return cast(RunAnswer, self._request("POST", f"/runs/{uuid}/resume"))
 
-    def results(self, uuid: UUID | str) -> ResultsAnswer:
-        return cast(ResultsAnswer, self._request("GET", f"/runs/{uuid}/results"))
+    def results(
+        self, uuid: UUID | str, start: Sequence[str] = ()
+    ) -> ResultsAnswer:
+        path = f"/runs/{uuid}/results"
+        if start:
+            query = urlencode([("start", condition) for condition in start])
+            path += f"?{query}"
+        return cast(ResultsAnswer, self._request("GET", path))
 
     def highest_rates(self, uuid: UUID | str, target: Decimal) -> HighestRatesAnswer:
         path = f"/runs/{uuid}/highest-rates?{urlencode({'target': target})}"

@@ -4,12 +4,13 @@ function show(element, visible) {
     element.style.display = visible ? 'block' : 'none';
 }
 
-async function readErrorMessage(response, fallback) {
+async function readErrorResponse(response, fallback) {
     try {
         const data = await response.json();
         const detail = data && data.detail;
-        if (detail && detail.error && detail.error.message) {
-            return String(detail.error.message);
+        if (detail && detail.error) {
+            const code = detail.error.code ? String(detail.error.code) : null;
+            if (detail.error.message) return { message: String(detail.error.message), code: code };
         }
         if (Array.isArray(detail) && detail.length) {
             const first = detail[0];
@@ -17,21 +18,28 @@ async function readErrorMessage(response, fallback) {
                 const where = Array.isArray(first.loc) && first.loc.length > 1
                     ? first.loc.slice(1).join('.') + ': '
                     : '';
-                return where + String(first.msg);
+                return { message: where + String(first.msg), code: null };
             }
         }
-        if (typeof detail === 'string' && detail) return detail;
+        if (typeof detail === 'string' && detail) return { message: detail, code: null };
     } catch (error) {
         // Use the fallback when the response is not JSON.
     }
-    return fallback || 'Request failed';
+    return { message: fallback || 'Request failed', code: null };
+}
+
+async function readErrorMessage(response, fallback) {
+    const detail = await readErrorResponse(response, fallback);
+    return detail.message;
 }
 
 async function fetchJson(url, options) {
     const response = await fetch(url, options);
     if (!response.ok) {
-        const error = new Error(await readErrorMessage(response, 'Request failed'));
+        const detail = await readErrorResponse(response, 'Request failed');
+        const error = new Error(detail.message);
         error.status = response.status;
+        error.code = detail.code;
         throw error;
     }
     return response.json();

@@ -17,6 +17,7 @@ class ReceivedRequest:
     method: str
     path: str
     query: dict[str, str]
+    query_items: tuple[tuple[str, str], ...]
     headers: Message
     body: bytes
 
@@ -53,12 +54,13 @@ class FakeService(ThreadingHTTPServer):
         self,
         method: str,
         path: str,
-        query: dict[str, str],
+        query: dict[str, str] | list[tuple[str, str]],
         body: Any,
         status: int = 200,
     ) -> None:
         """Add an answer to a route with a specific query. The last one is repeated."""
-        key = (method, path, tuple(sorted(query.items())))
+        items = query.items() if isinstance(query, dict) else query
+        key = (method, path, tuple(sorted(items)))
         self.query_answers.setdefault(key, []).append((status, body))
 
     def refuse(self, method: str, path: str, status: int, message: str) -> None:
@@ -82,17 +84,19 @@ class _Handler(BaseHTTPRequestHandler):
             # Every page with a run also asks this, so it is not one of the requests of a test.
             self._send(200, {"supervisor_running": True})
             return
+        query_items = tuple(parse_qsl(parts.query))
+        query = dict(query_items)
         self.server.requests.append(
             ReceivedRequest(
                 self.command,
                 parts.path,
-                dict(parse_qsl(parts.query)),
+                query,
+                query_items,
                 self.headers,
                 body,
             )
         )
-        query = dict(parse_qsl(parts.query))
-        query_key = (self.command, parts.path, tuple(sorted(query.items())))
+        query_key = (self.command, parts.path, tuple(sorted(query_items)))
         answers = self.server.query_answers.get(query_key)
         if answers is None:
             answers = self.server.answers[(self.command, parts.path)]

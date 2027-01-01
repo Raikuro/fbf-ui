@@ -31,7 +31,11 @@ def _configuration(
 
 
 def _results(configurations: list[dict[str, Any]]) -> dict[str, Any]:
-    return {"complete": True, "configurations": configurations}
+    return {
+        "complete": True,
+        "cohorts": configurations[0]["simulations"],
+        "configurations": configurations,
+    }
 
 
 def _outcome(
@@ -615,7 +619,9 @@ def test_not_completed_run_in_three_routes(
     client: TestClient, service: FakeService, route: str
 ) -> None:
     service.answer("GET", f"/runs/{UUID}", run_answer(uuid=UUID, state="running"))
-    service.answer("GET", f"/runs/{UUID}/results", {"complete": False, "configurations": []})
+    service.answer("GET", f"/runs/{UUID}/results", {
+        "complete": False, "cohorts": 0, "configurations": []
+    })
     params: Any
     if "curve" in route:
         params = {"run": UUID, "index": 0}

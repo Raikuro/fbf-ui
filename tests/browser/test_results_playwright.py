@@ -9,7 +9,7 @@ import threading
 import urllib.request
 from collections.abc import Generator
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import uvicorn
@@ -259,6 +259,7 @@ def _install_complete(fake: FakeService) -> None:
         f"/runs/{RUN_ID}/results",
         {
             "complete": True,
+            "cohorts": 5,
             "configurations": [item["config"] for item in CONFIG_DATA],
         },
     )
@@ -443,7 +444,11 @@ def test_success_rate_rounds_three_of_two_thousand_half_up(
         "successes": 3,
     }
     fake_service.answers[("GET", f"/runs/{RUN_ID}/results")] = [
-        (200, {"complete": True, "configurations": configurations})
+        (200, {
+            "complete": True,
+            "cohorts": configurations[0]["simulations"],
+            "configurations": configurations,
+        })
     ]
     _open(page, app_server)
     expect(page.locator("#summary-grid")).to_contain_text("0.2%", timeout=10000)
@@ -908,3 +913,296 @@ def test_all_cards_visible_together(page: Page, app_server: SimpleNamespace) -> 
     expect(page.locator("#failure-chart")).to_be_visible()
     expect(page.locator("#trajectory-chart")).to_be_visible()
     expect(page.locator("#cohort-heatmap-chart")).to_be_visible()
+
+
+# ===========================================================================
+# 10. Results by the market at the start
+# ===========================================================================
+
+
+def _market_answer(
+    cohorts: int = 2,
+    changes: dict[int, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    configurations: list[dict[str, Any]] = []
+    for item in CONFIG_DATA:
+        config = copy.deepcopy(item["config"])
+        if changes and config["configuration_index"] in changes:
+            config.update(changes[config["configuration_index"]])
+        configurations.append(config)
+    return {"complete": True, "cohorts": cohorts, "configurations": configurations}
+
+
+def _answer_market_group(
+    fake: FakeService,
+    conditions: list[str],
+    body: dict[str, Any],
+    status: int = 200,
+) -> None:
+    fake.answer_query(
+        "GET",
+        f"/runs/{RUN_ID}/results",
+        [("start", condition) for condition in conditions],
+        body,
+        status,
+    )
+
+
+def _market_conditions_requested(fake: FakeService) -> list[tuple[str, ...]]:
+    return [
+        tuple(value for key, value in request.query_items if key == "start")
+        for request in fake.requests
+        if request.path == f"/runs/{RUN_ID}/results"
+        and any(key == "start" for key, _ in request.query_items)
+    ]
+
+
+def _market_rows(page: Page) -> list[dict[str, Any]]:
+    return cast(
+        list[dict[str, Any]],
+        page.locator("#market-table-wrap table tbody tr").evaluate_all(
+            """(rows) => rows.map(row => {
+                const header = row.querySelector('th');
+                return {
+                    group: header ? header.textContent : '',
+                    cells: Array.from(row.children).slice(1).map(cell => cell.textContent),
+                };
+            })"""
+        )
+    )
+
+
+def _wait_for_market_rows(page: Page, group: str) -> None:
+    page.wait_for_function(
+        """(name) => {
+            const table = document.querySelector('#market-table-wrap table');
+            return Boolean(table && table.textContent.includes(name));
+        }""",
+        arg=group,
+        timeout=15000,
+    )
+
+
+def test_market_groupings_request_exact_conditions(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    for conditions in (
+        ["cape<=20"],
+        ["cape>20"],
+        ["cape=none"],
+        ["cape<15"],
+        ["cape>=15", "cape<20"],
+        ["cape>=20", "cape<30"],
+        ["cape>=30"],
+        ["drawdown=0"],
+        ["drawdown>0", "drawdown<=0.1"],
+        ["drawdown>0.1", "drawdown<=0.2"],
+        ["drawdown>0.2", "drawdown<=0.3"],
+        ["drawdown>0.3"],
+    ):
+        _answer_market_group(fake_service, conditions, _market_answer())
+
+    _open(page, app_server)
+    _wait_for_selector(page)
+    assert _market_conditions_requested(fake_service) == []
+
+    select = page.locator("#market-group-select")
+    select.select_option("cape-20")
+    _wait_for_market_rows(page, "CAPE above 20")
+    assert [row["group"] for row in _market_rows(page)] == [
+        "CAPE up to 20",
+        "CAPE above 20",
+        "No CAPE",
+        "All cohorts",
+    ]
+
+    select.select_option("cape-bands")
+    _wait_for_market_rows(page, "Below 15")
+    assert [row["group"] for row in _market_rows(page)] == [
+        "Below 15",
+        "15 to below 20",
+        "20 to below 30",
+        "30 and above",
+        "No CAPE",
+        "All cohorts",
+    ]
+
+    select.select_option("drawdown")
+    _wait_for_market_rows(page, "At the peak")
+    assert [row["group"] for row in _market_rows(page)] == [
+        "At the peak",
+        "Up to 10 % below",
+        "10 to 20 % below",
+        "20 to 30 % below",
+        "More than 30 % below",
+        "All cohorts",
+    ]
+
+    requested = _market_conditions_requested(fake_service)
+    assert set(requested) == {
+        ("cape<15",),
+        ("cape<=20",),
+        ("cape>=15", "cape<20"),
+        ("cape>=20", "cape<30"),
+        ("cape>=30",),
+        ("cape>20",),
+        ("cape=none",),
+        ("drawdown=0",),
+        ("drawdown>0", "drawdown<=0.1"),
+        ("drawdown>0.1", "drawdown<=0.2"),
+        ("drawdown>0.2", "drawdown<=0.3"),
+        ("drawdown>0.3",),
+    }
+    assert len(requested) == len(set(requested))
+
+
+def test_market_empty_group_and_hidden_no_cape_row(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    _answer_market_group(fake_service, ["cape<=20"], _market_answer())
+    _answer_market_group(
+        fake_service,
+        ["cape>20"],
+        {
+            "error": {
+                "code": "no_matching_cohorts",
+                "message": "No cohorts start in that state of the market",
+            }
+        },
+        422,
+    )
+    _answer_market_group(
+        fake_service,
+        ["cape=none"],
+        {
+            "error": {
+                "code": "no_matching_cohorts",
+                "message": "No cohorts start in that state of the market",
+            }
+        },
+        422,
+    )
+
+    _open(page, app_server)
+    _wait_for_selector(page)
+    page.locator("#market-group-select").select_option("cape-20")
+    _wait_for_market_rows(page, "CAPE above 20")
+
+    rows = _market_rows(page)
+    assert [row["group"] for row in rows] == [
+        "CAPE up to 20",
+        "CAPE above 20",
+        "All cohorts",
+    ]
+    empty = next(row for row in rows if row["group"] == "CAPE above 20")
+    assert empty["cells"] == ["0", "-", "-", "-", "-", "-"]
+    expect(page.locator("#market-error")).to_be_hidden()
+
+
+def test_market_changing_configuration_uses_saved_answers(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    for conditions in (["cape<=20"], ["cape>20"], ["cape=none"]):
+        _answer_market_group(fake_service, conditions, _market_answer())
+
+    _open(page, app_server)
+    _wait_for_selector(page)
+    page.locator("#market-group-select").select_option("cape-20")
+    _wait_for_market_rows(page, "CAPE above 20")
+    requested_before = len(_market_conditions_requested(fake_service))
+    before = next(row for row in _market_rows(page) if row["group"] == "CAPE up to 20")
+    assert before["cells"][1] == "80.0%"
+
+    page.locator("#p11-param-select").select_option("2")
+    page.wait_for_function(
+        """() => {
+            const table = document.querySelector('#market-table-wrap table');
+            if (!table) return false;
+            const row = Array.from(table.querySelectorAll('tbody tr'))
+                .find(item => item.querySelector('th').textContent === 'CAPE up to 20');
+            return Boolean(row && row.children[2].textContent === '60.0%');
+        }""",
+        timeout=15000,
+    )
+    after = next(row for row in _market_rows(page) if row["group"] == "CAPE up to 20")
+    assert after["cells"][1] == "60.0%"
+    assert len(_market_conditions_requested(fake_service)) == requested_before
+
+
+def test_market_old_run_shows_service_message(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    message = "The run was saved before the start states were kept."
+    for conditions in (["cape<=20"], ["cape>20"], ["cape=none"]):
+        _answer_market_group(
+            fake_service,
+            conditions,
+            {"error": {"code": "no_start_states", "message": message}},
+            409,
+        )
+
+    _open(page, app_server)
+    _wait_for_selector(page)
+    page.locator("#market-group-select").select_option("cape-20")
+    expect(page.locator("#market-error")).to_be_visible(timeout=10000)
+    expect(page.locator("#market-error")).to_have_attribute("role", "alert")
+    expect(page.locator("#market-error")).to_contain_text(message)
+    expect(page.locator("#market-table-wrap")).to_be_hidden()
+    expect(page.locator("#summary-card")).to_be_visible()
+    _wait_for_chart(page, "wealth-chart")
+
+
+def test_market_late_answer_does_not_replace_later_grouping(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    for conditions in (
+        ["cape<=20"],
+        ["cape>20"],
+        ["cape=none"],
+        ["cape<15"],
+        ["cape>=15", "cape<20"],
+        ["cape>=20", "cape<30"],
+        ["cape>=30"],
+    ):
+        _answer_market_group(fake_service, conditions, _market_answer())
+    page.add_init_script(
+        """
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = async (url, options) => {
+            const text = decodeURIComponent(String(url));
+            if (text.includes('/results?') && text.includes('start=cape<=20')) {
+                await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+            return originalFetch(url, options);
+        };
+        """
+    )
+    _open(page, app_server)
+    _wait_for_selector(page)
+    page.locator("#market-group-select").select_option("cape-20")
+    page.locator("#market-group-select").select_option("cape-bands")
+    _wait_for_market_rows(page, "Below 15")
+    page.wait_for_timeout(1500)
+    assert [row["group"] for row in _market_rows(page)] == [
+        "Below 15",
+        "15 to below 20",
+        "20 to below 30",
+        "30 and above",
+        "No CAPE",
+        "All cohorts",
+    ]
+
+
+def test_market_table_does_not_scroll_the_page_sideways(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    for conditions in (["cape<=20"], ["cape>20"], ["cape=none"]):
+        _answer_market_group(fake_service, conditions, _market_answer())
+    page.set_viewport_size({"width": 400, "height": 800})
+    _open(page, app_server)
+    _wait_for_selector(page)
+    page.locator("#market-group-select").select_option("cape-20")
+    _wait_for_market_rows(page, "CAPE above 20")
+    assert page.evaluate(
+        "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+    )

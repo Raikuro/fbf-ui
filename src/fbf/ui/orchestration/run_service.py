@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Literal, cast
 from uuid import UUID
@@ -68,6 +69,7 @@ class ResultsDTO(BaseModel):
     """The results summary of a run."""
 
     complete: bool
+    cohorts: int
     currency: str | None
     configurations: list[ResultsConfigurationDTO]
 
@@ -236,9 +238,11 @@ def resume_run(client: ApiClient, uuid: UUID | str) -> RunDTO:
     return run_dto(client.resume(uuid))
 
 
-def get_results(client: ApiClient, uuid: UUID | str) -> ResultsDTO:
-    """Return the results summary of a run."""
-    answer = client.results(uuid)
+def get_results(
+    client: ApiClient, uuid: UUID | str, start: Sequence[str] = ()
+) -> ResultsDTO:
+    """Return the results summary of a run, optionally of cohorts by market state."""
+    answer = client.results(uuid, start)
     configurations: list[ResultsConfigurationDTO] = []
     for item in answer["configurations"]:
         simulations = item["simulations"]
@@ -265,6 +269,7 @@ def get_results(client: ApiClient, uuid: UUID | str) -> ResultsDTO:
     )
     return ResultsDTO(
         complete=answer["complete"],
+        cohorts=answer["cohorts"],
         currency=currency,
         configurations=configurations,
     )

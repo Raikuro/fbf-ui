@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Query, Response, status
 from fastapi.responses import StreamingResponse
 
 from fbf.ui.api.dependencies import Client
@@ -84,9 +85,13 @@ def resume_run(uuid: UUID, client: Client) -> RunDTO:
 
 
 @router.get("/{uuid}/results", response_model=ResultsDTO)
-def get_results(uuid: UUID, client: Client) -> ResultsDTO:
-    """Return the results summary of a run."""
-    return run_service.get_results(client, uuid)
+def get_results(
+    uuid: UUID,
+    client: Client,
+    start: Annotated[list[str] | None, Query()] = None,
+) -> ResultsDTO:
+    """Return the results summary of a run, optionally of cohorts by market state."""
+    return run_service.get_results(client, uuid, start or [])
 
 
 @router.get(
