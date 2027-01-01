@@ -18,8 +18,8 @@ For architectural decision rationale, see [docs/DECISIONS.md](./docs/DECISIONS.m
                        fbf-core
 ```
 
-The service validates, runs, and stores the studies. `fbf-ui` uses `fbf-core` only to read, edit, and write the
-definition of a study ([ADR 002](docs/DECISIONS.md)).
+The service reads, validates, runs, and stores the studies. `fbf-ui` does not use `fbf-core`
+([ADR 002](docs/DECISIONS.md)).
 
 What the UI must never import or do is in the [Absolute Rules](AGENTS.md#absolute-rules).
 
@@ -46,11 +46,11 @@ ApiClient ──HTTP──► fbf-api
 
 ### 2.2 Application Orchestration
 * `ApiClient`: the routes of `fbf-api` that the UI uses. A refusal of the service reaches the browser with its status, code, and message. A service that does not answer is a 503 that says how to start it.
-* `StudyService`: parses YAML, maps it to the form and back, and writes the definition that the service receives. Validation and preview ask the service for an estimate.
+* `StudyService`: maps a study to the form and back, and writes the edited YAML. `study_file` turns YAML into the JSON that `POST /definitions` reads. Validation and preview also ask for an estimate.
 * `run_service`: sends, lists, cancels, pauses, resumes, and deletes runs, and builds the statistics, the cohort grid, and the trajectories of one configuration ([D012](docs/DECISIONS.md)).
 * `optimization_service`: sends a rate search as a study, and reads its curve and highest rates ([D011](docs/DECISIONS.md)).
 * `compare_service`: compares chosen configurations of one run or of several ([D015](docs/DECISIONS.md)).
-* `export_service`: streams the package of a run, and `study_yaml` writes its definition as YAML ([D016](docs/DECISIONS.md)).
+* `export_service`: streams the package of a run, and `study_yaml` writes its study as YAML ([D016](docs/DECISIONS.md)).
 
 ### 2.3 Visualization Architecture
 [ADR 005](docs/DECISIONS.md#adr-005-visualization-pipeline-architecture) says what the UI derives and what it may not calculate: every chart is built in its page from the figures of a DTO.
@@ -73,9 +73,9 @@ The page of the run shows the Core version that ran it, its `definition_hash`, a
 
 `tests/contract/test_ui_boundaries.py` checks that:
 - `fbf.ui` does not import `fbf.cli`;
-- `fbf.ui` does not import `fbf.core.study.internal`, `fbf.core.execution.pipeline`, or the SQLite schema of Core;
-- `fbf.ui` does not import SQLite, threads, or the execution, optimization, and persistence modules of Core;
+- `fbf.ui` and its tests do not import `fbf.core`;
+- `fbf.ui` does not import SQLite or threads;
 - no source or test file contains a machine-specific absolute path;
 - `fbf-core` does not import `fbf.ui`.
 
-Reviewers check the other [Absolute Rules](AGENTS.md#absolute-rules), such as the rest of the Core tiers.
+Reviewers check the other [Absolute Rules](AGENTS.md#absolute-rules).

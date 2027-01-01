@@ -3,8 +3,8 @@
 `fbf-ui` is the web interface of the **FIRE Backtesting Framework (FBF)**: web pages to edit
 studies, run them, find safe withdrawal rates (SWR), and explore their results in charts.
 
-It is a client of the service `fbf-api`, which runs and stores the studies, as `fbf-cli` is. It
-uses `fbf-core` only to read and write studies. See [ARCHITECTURE.md](ARCHITECTURE.md).
+It is a client of the service `fbf-api`, which reads, runs, and stores the studies, as `fbf-cli`
+is. It does not need `fbf-core`. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
@@ -22,17 +22,16 @@ uses `fbf-core` only to read and write studies. See [ARCHITECTURE.md](ARCHITECTU
 | Needs | For |
 |---|---|
 | Python 3.13 or later | |
-| `fbf-core`, which installs NumPy and Numba | Checking studies and writing their definition |
 | PyYAML | Reading and writing the studies |
 | FastAPI, Uvicorn, Pydantic, Jinja2 | The server and its pages |
-| A running [`fbf-api`](https://github.com/Raikuro/fbf-api) | Running and storing the studies |
+| A running [`fbf-api`](https://github.com/Raikuro/fbf-api) | Loading, checking, running, and storing the studies |
 
-The packages are not published yet, so install `fbf-core` from a checkout next to this repository:
+The package is not published yet, so install it from a checkout:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate      # fish: source .venv/bin/activate.fish
-pip install -e ../fbf-core -e .
+pip install -e .
 ```
 
 ---
@@ -61,7 +60,7 @@ names. Restart the UI after changing it. The health check is
 ## Development
 
 ```bash
-pip install -e ../fbf-core -e ".[dev]"
+pip install -e ".[dev]"
 playwright install chromium     # the browser of the tests
 tools/check.sh                  # linting, strict types, and all tests
 ```
