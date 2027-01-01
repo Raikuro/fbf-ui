@@ -18,7 +18,7 @@ None.
 ## Environment notes
 
 - Codex's sandbox cannot run the API or browser tests, so the coordinator runs them.
-- The `.venv` uses Python 3.14, while CI uses 3.13 and runs only for releases (D009).
+- The `.venv` uses Python 3.14, and CI uses 3.13 and 3.14. CI runs only for releases (D009).
 - The browser tests need Playwright with Chromium.
 - The UI needs `fbf-api` with its supervisor and its database. A rate search at `/optimize` takes about 6 s with 16 workers.
 - The two integration tests need Docker and take about 18 s each.
