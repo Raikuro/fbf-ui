@@ -116,15 +116,9 @@ The UI cannot run a study with data that the service does not have.
 
 ## D009. CI Trigger and Development Version
 
-**Decision:** `.github/workflows/ci.yml` runs on `v*` tags and by manual start, not on
-pushes or pull requests. It runs the whole gate, with the browser tests and a real `fbf-api`, and
-checks the built package. The FBF packages stay at `0.1.0.dev0` until the owner releases 0.1.0.
-
-**Why:** The shared way of working (H003 in `superagente-web`) runs CI only for releases,
-because the local gate already checks each change.
-
-**Consequence:** Between releases nothing checks a clean environment
-automatically. Start the workflow by hand after a risky dependency or packaging change.
+**Decision:** H003 of `superagente-web` applies: `.github/workflows/ci.yml` runs only on `v*` tags and by
+manual start. It runs the whole gate, with the browser tests and a real `fbf-api`, and checks the built
+package. The FBF packages stay at `0.1.0.dev0` until the owner releases 0.1.0.
 
 ---
 
