@@ -7,32 +7,55 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from real_service import (
     _STUDY,
+    STUDY_FILES,
+    RealService,
     _completed,
     _get,
     _package,
     _post,
     real_service,
 )
+from study_yamls import STUDY_YAMLS
 
 from fbf.ui.main import create_app
+from fbf.ui.orchestration.api_client import ApiClient, DefinitionAnswer
+from fbf.ui.orchestration.study_file import define, load_yaml
+from fbf.ui.orchestration.study_yaml import study_yaml
 from fbf.ui.settings import Settings
 
 
 @pytest.fixture(scope="module")
-def ui(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
+def service(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RealService]:
     with real_service(tmp_path_factory.mktemp("service")) as service:
-        app = create_app(Settings(service.url))
-        with TestClient(app, base_url="http://localhost") as client:
-            service.wait_until(
-                lambda: client.get("/api/v1/runs").status_code == 200,
-                "the UI did not reach the service",
-            )
-            yield client
+        yield service
+
+
+@pytest.fixture(scope="module")
+def ui(service: RealService) -> Iterator[TestClient]:
+    app = create_app(Settings(service.url))
+    with TestClient(app, base_url="http://localhost") as client:
+        service.wait_until(
+            lambda: client.get("/api/v1/runs").status_code == 200,
+            "the UI did not reach the service",
+        )
+        yield client
+
+
+@pytest.fixture(scope="module")
+def api(service: RealService, ui: TestClient) -> ApiClient:
+    return ApiClient(service.url)
+
+
+def _read(api: ApiClient, text: str) -> DefinitionAnswer:
+    return define(api, load_yaml(text))
 
 
 def test_search_gives_the_figures_of_ern(ui: TestClient) -> None:
@@ -101,6 +124,8 @@ def test_an_exported_study_repeats_its_run(ui: TestClient) -> None:
     manifest = json.loads(first["manifest.json"])
     assert manifest["study_repeats_run"], manifest
     assert manifest["files"]["outcomes.csv"]["rows"] == _get(ui, f"/runs/{uuid}")["units"]
+    assert manifest["initial_wealth"] == {"amount": "1000000", "currency": "EUR"}
+    assert "definition.json" not in first
 
     form = _post(ui, "/study/parse-text", {"yaml_content": first["study.yaml"]})
     again = _post(ui, "/runs", form, 201)
@@ -166,3 +191,121 @@ def test_comparison_of_runs(ui: TestClient) -> None:
     assert len(months["start_months"]) == results[2][index]["simulations"] == 72
     assert months["start_months"][0] == {"month": "1965-01", "cohort_indexes": [60, 0]}
     assert [pair["start_months"] for pair in months["pairs"]] == [[], []]
+
+
+@pytest.mark.parametrize("study_file", STUDY_FILES, ids=lambda path: path.name)
+def test_example_study_survives_dto_json_and_yaml_export(
+    ui: TestClient, api: ApiClient, study_file: Path
+) -> None:
+    original = study_file.read_text(encoding="utf-8")
+    form = _post(ui, "/study/parse-text", {"yaml_content": original})
+    exported = _post(ui, "/study/export", form)["yaml_content"]
+
+    definition = _read(api, original)["definition"]
+    assert _read(api, exported)["definition"] == definition
+    assert _read(api, study_yaml(_read(api, original)["study"]))["definition"] == definition
+
+
+def test_study_example_files_are_available() -> None:
+    assert STUDY_FILES
+
+
+@pytest.mark.parametrize("raw_yaml", STUDY_YAMLS)
+def test_study_yaml_round_trips_all_supported_mappings(api: ApiClient, raw_yaml: str) -> None:
+    original = _read(api, raw_yaml)
+
+    exported = study_yaml(original["study"])
+
+    assert _read(api, exported)["definition_hash"] == original["definition_hash"]
+
+
+def _config(api: ApiClient, text: str) -> dict[str, Any]:
+    config: dict[str, Any] = json.loads(_read(api, text)["definition"])["config"]
+    return config
+
+
+def test_study_yaml_covers_every_configuration_field(api: ApiClient) -> None:
+    baseline = _config(api, STUDY_YAMLS[0])
+    configs = [_config(api, text) for text in STUDY_YAMLS]
+    # A loan with a variable rate makes the newest format, which has every field.
+    every = next(config for config in configs if "review_months" in str(config.get("loans")))
+    non_default = {
+        key
+        for config in configs
+        for key, value in config.items()
+        if key not in baseline or value != baseline[key]
+    }
+
+    assert non_default == set(every)
+
+
+def test_study_yaml_covers_every_nested_field(api: ApiClient) -> None:
+    def text_with(part: str) -> str:
+        return next(text for text in STUDY_YAMLS if part in text)
+
+    default = _config(api, STUDY_YAMLS[0] + "dataset: {}\n")["projection_config"]
+    changed = _config(api, text_with("projection:"))["projection_config"]
+    for name in ("inflation", "ffr"):
+        assert all(changed[name][key] != value for key, value in default[name].items())
+    assert all(changed[key] != value for key, value in default.items())
+
+    rule = _config(api, text_with("on_track:"))["debt_on_track"]
+    assert set(rule) == {"portfolio_return", "loan_rate", "final_value_target"}
+    for item in _config(api, text_with("experiments:"))["experiments"]:
+        assert set(item) == {"id", "withdrawal_rate", "final_value_target"}
+    loan_fields = set(_config(api, text_with("loans:"))["loans"][0])
+    assert loan_fields == {
+        "amount",
+        "interest_rate",
+        "interest_rate_is_real",
+        "repayment",
+        "term_years",
+        "ltv_enforcement",
+        "ltv_is_failure",
+        "ltv_limit",
+    }
+    first, second = _config(api, text_with("review_months:"))["loans"]
+    assert set(first) - loan_fields == {"variable_rate", "review_months"}
+    assert set(first["variable_rate"]) == {"reference", "spread"}
+    assert second["variable_rate"] is None
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"allocation_policy_type": "INVALID_TYPE"},
+        {"horizon_years": [0]},
+    ],
+)
+def test_core_refuses_an_invalid_form(ui: TestClient, changes: dict[str, Any]) -> None:
+    form = _post(ui, "/study/parse-text", {"yaml_content": _STUDY})
+
+    result = _post(ui, "/study/validate-form", form | changes | {"source_yaml": None})
+
+    assert result["is_valid"] is False
+    assert result["errors"]
+
+
+def test_the_core_version_is_that_of_the_service(ui: TestClient, service: RealService) -> None:
+    version = httpx2.get(f"{service.url}/health").json()["core_version"]
+    assert version
+    assert _get(ui, "/health")["core_version"] == version
+    assert f"Core Engine: v{version}" in ui.get("/").text
+
+
+def test_a_stopped_service_is_said_and_the_ui_answers(
+    ui: TestClient, service: RealService
+) -> None:
+    service.stop_serve()
+    try:
+        page = ui.get("/study/edit")
+        assert page.status_code == 200
+        assert "Core Engine: unknown, because fbf-api does not answer" in page.text
+        assert _get(ui, "/health")["core_version"] is None
+        answer = _post(ui, "/study/parse-text", {"yaml_content": _STUDY}, 503)
+        assert answer["detail"]["error"]["code"] == "service_unavailable"
+    finally:
+        service.start_serve()
+        service.wait_until(
+            lambda: ui.get("/api/v1/runs").status_code == 200, "fbf-api did not come back"
+        )

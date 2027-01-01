@@ -12,16 +12,12 @@ import threading
 import urllib.request
 import zipfile
 from collections.abc import Generator
-from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 import uvicorn
-import yaml
-from fbf.core import StudyConfiguration, StudyDefinition
-from fbf.core.domain import Currency, Money
 from playwright.sync_api import Browser, BrowserContext, Page, Route, expect, sync_playwright
 from support import FakeService
 
@@ -202,19 +198,20 @@ def _trajectory(index: int, outcome: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_STUDY: dict[str, Any] = {
+    "metadata": {"name": "Export browser test", "description": "", "version": "1"},
+    "cohorts": {"horizon_years": [30]},
+    "allocation_policy": {"type": "ConstantAllocationPolicy", "equity_allocation": ["0.6"]},
+    "withdrawal_policy": {"type": "FixedRealWithdrawalPolicy", "withdrawal_rate": ["0.04"]},
+}
+
+
 def _definition() -> dict[str, Any]:
-    config = StudyConfiguration.from_mapping(
-        yaml.safe_load(
-            """\
-metadata: {name: Export browser test, version: '1'}
-allocation_policy: {type: ConstantAllocationPolicy, equity_allocation: [0.6]}
-withdrawal_policy: {type: FixedRealWithdrawalPolicy, withdrawal_rate: [0.04]}
-cohorts: {horizon_years: [30]}
-"""
-        )
-    )
-    definition = StudyDefinition(config, Money(Decimal(1000000), Currency.EUR))
-    return cast(dict[str, Any], json.loads(definition.to_text()))
+    return {
+        "config": {"name": "Export browser test"},
+        "format_version": 1,
+        "initial_wealth": {"amount": "1000000", "currency": "EUR"},
+    }
 
 
 def _install_results(fake: FakeService, run_id: str = RUN_A) -> None:
@@ -379,6 +376,11 @@ def _run_package_answers(fake: FakeService) -> None:
         200, {"complete": True, "cohorts": 2, "configurations": [config]},
     )]
     fake.answers[("GET", f"/runs/{RUN_A}/definition")] = [(200, _definition())]
+    fake.answers[("GET", f"/runs/{RUN_A}/study")] = [
+        (200, {"study": _STUDY, "initial_wealth": "1000000"})
+    ]
+    # Not the hash of the run, so the package has the definition too.
+    fake.answers[("POST", "/definitions")] = [(200, {"definition_hash": "0" * 64})]
     fake.answers[("GET", f"/runs/{RUN_A}/outcomes")] = [(
         200, {"complete": True, "outcomes": [outcome], "next": None},
     )]
@@ -703,6 +705,8 @@ def test_package_download_matches_service_data(
         request.path for request in fake_service.requests
     } >= {
         f"/runs/{RUN_A}",
+        f"/runs/{RUN_A}/study",
+        "/definitions",
         f"/runs/{RUN_A}/definition",
         f"/runs/{RUN_A}/summary.csv",
         f"/runs/{RUN_A}/outcomes.csv",
@@ -740,8 +744,8 @@ def test_package_service_failure_keeps_run_page(
 def test_package_refused_after_the_check_keeps_the_page(
     page: Page, app_server: SimpleNamespace, fake_service: FakeService
 ) -> None:
-    fake_service.answers[("GET", f"/runs/{RUN_A}/definition")] = []
-    fake_service.refuse("GET", f"/runs/{RUN_A}/definition", 503, "The database does not answer.")
+    fake_service.answers[("GET", f"/runs/{RUN_A}/study")] = []
+    fake_service.refuse("GET", f"/runs/{RUN_A}/study", 503, "The database does not answer.")
     page.goto(f"{app_server.url}/runs/{RUN_A}")
     page.locator("#export-package-btn").click()
     expect(page.locator("#export-package-error")).to_have_text("The database does not answer.")

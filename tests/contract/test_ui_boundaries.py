@@ -2,7 +2,7 @@
 
 Enforces architectural rules:
 1. fbf.ui must not import fbf.cli or legacy modules.
-2. fbf.ui must import only public modules of fbf-core.
+2. fbf.ui and its tests must not import fbf-core.
 3. fbf.ui presentation layer must not access SQLite directly.
 4. No machine-specific absolute paths in src/ or tests/.
 5. fbf-core must not import fbf.ui.
@@ -12,16 +12,12 @@ from __future__ import annotations
 
 import ast
 import re
-from importlib.util import find_spec
 from pathlib import Path
 
 # Paths
 UI_SRC = Path(__file__).parents[2] / "src" / "fbf" / "ui"
 UI_TESTS = Path(__file__).parents[2] / "tests"
 CORE_SRC = Path(__file__).parents[3] / "fbf-core" / "src" / "fbf" / "core"
-
-# The public modules of Core that a client needs. Core runs nothing here, so not the others.
-ALLOWED_CORE = {"fbf.core", "fbf.core.domain", "fbf.core.study"}
 
 
 def _get_python_files(path: Path) -> list[Path]:
@@ -45,28 +41,27 @@ def test_ui_does_not_import_cli() -> None:
                 )
 
 
-def _core_modules(path: Path) -> set[str]:
-    modules: set[str] = set()
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+def _core_imports(source: str) -> set[str]:
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
-            modules.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            assert node.level == 0, f"{path}: use absolute imports"
-            modules.add(node.module or "")
-            if (node.module or "").startswith("fbf.core"):
-                names = {f"{node.module}.{alias.name}" for alias in node.names}
-                modules.update(name for name in names if find_spec(name) is not None)
-    return {module for module in modules if f"{module}.".startswith("fbf.core.")}
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            names.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return {name for name in names if f"{name}.".startswith("fbf.core.")}
 
 
-def test_only_public_core_modules_are_imported() -> None:
-    """Verify fbf.ui and its tests import only public modules of Core."""
+def test_core_is_not_imported() -> None:
+    """Verify fbf.ui and its tests do not import Core: the service reads the studies."""
+    assert _core_imports("from fbf import core") == {"fbf.core"}
+    assert _core_imports("import fbf.core.study") == {"fbf.core.study"}
     files = _get_python_files(UI_SRC) + _get_python_files(UI_TESTS)
     offenders = {
-        f"{path.name}: {module}" for path in files for module in _core_modules(path) - ALLOWED_CORE
+        f"{path.name}: {name}"
+        for path in files
+        for name in _core_imports(path.read_text(encoding="utf-8"))
     }
     assert offenders == set()
-    assert any(_core_modules(path) for path in files)
 
 
 def test_the_pages_load_nothing_from_another_server() -> None:

@@ -835,6 +835,8 @@ def test_a_run_that_should_advance_warns_while_there_is_no_supervisor(
     waiting = _run(state="running")
     fake_service.answer("GET", "/runs", _page([waiting]))
     fake_service.answer("GET", f"/runs/{RUN_ID}", waiting)
+    # The page asks first, for the version of Core that it shows.
+    fake_service.answer("GET", "/health", {"supervisor_running": False})
     fake_service.answer("GET", "/health", {"supervisor_running": False})
     fake_service.answer("GET", "/health", {"supervisor_running": True})
     page.clock.install()
@@ -877,7 +879,8 @@ def test_a_board_without_waiting_runs_does_not_ask_for_the_supervisor(
 
     expect(_row(page)).to_be_visible()
     expect(page.locator("#supervisor-warning")).to_have_text("")
-    assert all(request.path != "/health" for request in fake_service.requests)
+    # Only the page itself asks, for the version of Core that it shows.
+    assert [request.path for request in fake_service.requests].count("/health") == 1
 
 def test_delete_button_appears_on_board_only_for_ended_runs(
     page: Page, app_server: SimpleNamespace, fake_service: FakeService

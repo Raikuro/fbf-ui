@@ -430,3 +430,26 @@ def test_the_service_stops_while_the_page_follows_a_run(
     finally:
         service.start_serve()
         service.start_work()
+
+
+def test_a_stopped_service_keeps_what_was_typed(
+    page: Page, app_server: SimpleNamespace, service: RealService
+) -> None:
+    page.goto(f"{app_server.url}/study/edit")
+    page.locator("#study-name").fill("Typed by hand")
+    page.locator("details.swr-details summary").click()
+    page.locator("#study-yaml").fill(_STUDY)
+    service.stop_serve()
+    try:
+        page.get_by_role("button", name="Load Text").click()
+        expect(page.locator("#study-load-error")).to_contain_text("fbf-api does not answer")
+        page.get_by_role("button", name="Validate Configuration").click()
+        expect(page.locator("#validation-errors")).to_contain_text("fbf-api does not answer")
+        expect(page.locator("#study-name")).to_have_value("Typed by hand")
+        expect(page.locator("#study-yaml")).to_have_value(_STUDY)
+    finally:
+        service.start_serve()
+        service.wait_until(
+            lambda: app_server.api.get("/api/v1/runs").status_code == 200,
+            "fbf-api did not come back",
+        )

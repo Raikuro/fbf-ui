@@ -6,10 +6,11 @@ import os
 import re
 
 from fastapi.testclient import TestClient
-from fbf.core import __version__ as core_version
+from support import CORE_VERSION, FakeService
 
 from fbf.ui import __version__ as ui_version
 from fbf.ui.main import create_app
+from fbf.ui.settings import Settings
 
 
 def test_dashboard_route(client: TestClient) -> None:
@@ -22,7 +23,8 @@ def test_dashboard_route(client: TestClient) -> None:
     assert 'href="/" class="nav-link active"' in html
     assert 'href="/study/edit" class="nav-link "' in html
     assert f"v{ui_version}" in html
-    assert f"v{core_version}" in html
+    assert f"Core Engine: v{CORE_VERSION}" in html
+    assert f"Core engine: <code>v{CORE_VERSION}</code>" in html
     assert 'href="/static/css/app.css"' in html
 
 
@@ -163,3 +165,21 @@ def test_each_policy_option_sends_a_different_value(client: TestClient) -> None:
         select = re.search(rf'<select[^>]*name="{name}".*?</select>', html, re.DOTALL)
         assert select is not None
         assert re.findall(r'<option value="([^"]+)"', select[0]) == expected
+
+
+def test_the_pages_say_that_the_service_is_stopped() -> None:
+    app = create_app(Settings("http://127.0.0.1:1"))
+    with TestClient(app, base_url="http://localhost") as stopped:
+        for path in ("/", "/study/edit", "/runs", "/optimize", "/compare"):
+            response = stopped.get(path)
+            assert response.status_code == 200
+            assert "Core Engine: unknown, because fbf-api does not answer" in response.text
+
+
+def test_the_pages_say_why_the_service_does_not_give_its_version(
+    client: TestClient, service: FakeService
+) -> None:
+    service.refuse("GET", "/health", 503, "the database does not answer")
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "unknown, because fbf-api says: the database does not answer" in response.text

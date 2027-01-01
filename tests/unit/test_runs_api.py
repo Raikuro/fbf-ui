@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
+import json
 from typing import Any
 
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from fbf.core import StudyConfiguration, StudyDefinition
-from fbf.core.domain import Currency, Money
-from support import UUID, FakeService, run_answer
+from support import UUID, FakeService, definition_answer, run_answer
 
 CONFIG_PAYLOAD = {
     "name": "Test study",
@@ -67,12 +65,13 @@ def _outcome(**changes: object) -> dict[str, object]:
 def test_create_and_get_and_cancel_run(
     client: TestClient, service: FakeService
 ) -> None:
+    service.read_studies()
     service.answer("POST", "/runs", run_answer(), 202)
     response = client.post("/api/v1/runs", json=CONFIG_PAYLOAD)
     assert response.status_code == 201
     assert response.json()["uuid"] == UUID
-    assert service.requests[0].path == "/runs"
-    assert b"Test study" in service.requests[0].body
+    assert service.requests[-1].path == "/runs"
+    assert b"Test study" in service.requests[-1].body
 
     service.answer("GET", f"/runs/{UUID}", run_answer(state="running", batches_completed=4))
     response = client.get(f"/api/v1/runs/{UUID}")
@@ -299,7 +298,7 @@ def test_missing_configuration_is_404(
     assert response.json()["detail"]["error"]["code"] == "CONFIGURATION_NOT_FOUND"
 
 
-def test_create_sends_study_definition_matching_core(
+def test_create_sends_the_definition_of_the_service(
     client: TestClient, service: FakeService
 ) -> None:
     payload: dict[str, Any] = {
@@ -320,27 +319,35 @@ withdrawal_policy:
 cohorts:
   horizon_years: [30]
 """
+    study = yaml.safe_load(payload["source_yaml"])
+    read = study | {"metadata": study["metadata"] | {"version": ""}}
+    service.answer("POST", "/definitions", definition_answer(read, "the text"))
     service.answer("POST", "/runs", run_answer())
     response = client.post("/api/v1/runs", json=payload)
     assert response.status_code == 201
-    sent = service.requests[0].body.decode("utf-8")
-    expected = StudyDefinition(
-        StudyConfiguration.from_mapping(yaml.safe_load(payload["source_yaml"])),
-        Money(Decimal(1000000), Currency.EUR),
-    ).to_text()
-    assert sent == expected
+    assert [request.path for request in service.requests[-2:]] == ["/definitions", "/runs"]
+    assert json.loads(service.requests[-2].body) == {
+        "study": study,
+        "initial_wealth": "1000000",
+        "search_rates": False,
+    }
+    assert service.requests[-1].body == b"the text"
 
 
 def test_invalid_study_is_400_and_sends_nothing(
     client: TestClient, service: FakeService
 ) -> None:
+    service.refuse("POST", "/definitions", 400, "unknown allocation policy")
     response = client.post(
         "/api/v1/runs",
         json={**CONFIG_PAYLOAD, "allocation_policy_type": "INVALID_TYPE"},
     )
     assert response.status_code == 400
-    assert response.json()["detail"]["error"]["code"] == "INVALID_STUDY"
-    assert service.requests == []
+    assert response.json()["detail"]["error"] == {
+        "code": "INVALID_STUDY",
+        "message": "unknown allocation policy",
+    }
+    assert [request.path for request in service.requests] == ["/definitions"]
 
 
 def test_progress_for_zero_batches(client: TestClient, service: FakeService) -> None:

@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from fbf.core import StudyDefinition
-from fbf.core.domain import Currency, Money
-from support import UUID, FakeService, run_answer
+from support import UUID, FakeService, definition_answer, run_answer
 
 RATES = [Decimal(index) / Decimal(1000) for index in range(101)]
 
@@ -102,6 +101,8 @@ def _outcome() -> dict[str, object]:
 def test_start_optimization_submits_search_study(
     client: TestClient, service: FakeService
 ) -> None:
+    study = {"metadata": {"name": "SWR Optimization"}}
+    service.answer("POST", "/definitions", definition_answer(study, "the search"))
     service.answer("POST", "/runs", run_answer(study_name="SWR Optimization"), 202)
     response = client.post(
         "/api/v1/optimize",
@@ -113,17 +114,41 @@ def test_start_optimization_submits_search_study(
     )
     assert response.status_code == 201
     assert response.json()["uuid"] == UUID
-    body = service.requests[0].body.decode()
-    definition = StudyDefinition.from_text(body)
-    config = definition.config
-    assert config.name == "SWR Optimization"
-    assert config.allocation_policy_type == "ConstantAllocationPolicy"
-    assert config.allocation_policy_values == (Decimal("0.75"),)
-    assert config.withdrawal_policy_type == "FixedRealWithdrawalPolicy"
-    assert list(config.withdrawal_policy_values) == RATES
-    assert list(config.horizon_years) == [30]
-    assert list(config.final_value_target_values or ()) == [0, 1]
-    assert definition.initial_wealth == Money(Decimal(500000), Currency.EUR)
+    assert [request.path for request in service.requests] == ["/definitions", "/runs"]
+    sent = json.loads(service.requests[0].body)
+    assert sent == {
+        "study": {
+            "metadata": {"name": "SWR Optimization", "version": "1.0"},
+            "allocation_policy": {
+                "type": "ConstantAllocationPolicy",
+                "equity_allocation": ["0.75"],
+            },
+            "withdrawal_policy": {
+                "type": "FixedRealWithdrawalPolicy",
+                "withdrawal_rate": ["0"],
+            },
+            "cohorts": {"horizon_years": [30]},
+            "final_value_target": ["0", "1"],
+        },
+        "initial_wealth": "500000",
+        "search_rates": True,
+    }
+    assert service.requests[1].body == b"the search"
+
+
+def test_start_optimization_refused_study_is_400(
+    client: TestClient, service: FakeService
+) -> None:
+    service.refuse("POST", "/definitions", 400, "the horizon is too long")
+    response = client.post(
+        "/api/v1/optimize", json={"equity_allocation": "0.75", "horizon_years": 60}
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"]["error"] == {
+        "code": "INVALID_STUDY",
+        "message": "the horizon is too long",
+    }
+    assert [request.path for request in service.requests] == ["/definitions"]
 
 
 def test_start_optimization_rejects_extra_fields(client: TestClient) -> None:

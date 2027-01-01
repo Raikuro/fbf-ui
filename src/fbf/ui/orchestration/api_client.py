@@ -17,6 +17,8 @@ from uuid import UUID
 from fbf.ui.errors import RequestError
 
 _TIMEOUT_SECONDS = 120
+# Every page asks for the version, so a service that hangs must not hold them for long.
+_VERSION_TIMEOUT_SECONDS = 5
 # How many times to ask again for a CSV when the service is busy and says how long to wait.
 _BUSY_ATTEMPTS = 60
 _CHUNK_BYTES = 64 * 1024
@@ -25,6 +27,19 @@ To start it, in the checkout of fbf-api:
   fbf-api work    # in one terminal
   fbf-api serve   # in another terminal
 If it has another address, set api.url in fbf-ui.toml."""
+
+
+class DefinitionAnswer(TypedDict):
+    definition: str
+    definition_hash: str
+    study_name: str
+    configurations: int
+    study: dict[str, Any]
+
+
+class RunStudyAnswer(TypedDict):
+    study: dict[str, Any]
+    initial_wealth: str
 
 
 class EstimateAnswer(TypedDict):
@@ -171,9 +186,15 @@ class ApiClient:
             f"{url} does not look like fbf-api (HTTP {status}).",
         )
 
-    def _request(self, method: str, path: str, definition_text: str | None = None) -> Any:
+    def _request(
+        self,
+        method: str,
+        path: str,
+        body: str | None = None,
+        timeout: int = _TIMEOUT_SECONDS,
+    ) -> Any:
         try:
-            with self._open(method, path, definition_text) as response:
+            with self._open(method, path, body, timeout) as response:
                 status = response.status
                 raw = response.read()
         except (HTTPException, OSError) as error:  # the request was already sent
@@ -188,15 +209,21 @@ class ApiClient:
             raise self._not_the_service(self._base_url, status)
         return parsed
 
-    def _open(self, method: str, path: str, definition_text: str | None = None) -> HTTPResponse:
+    def _open(
+        self,
+        method: str,
+        path: str,
+        text: str | None = None,
+        timeout: int = _TIMEOUT_SECONDS,
+    ) -> HTTPResponse:
         """Send a request, and return the answer before its body is read."""
         url = self._base_url + path
-        body = None if definition_text is None else definition_text.encode()
+        body = None if text is None else text.encode()
         request = Request(url, data=body, method=method)
         if body is not None:
             request.add_header("Content-Type", "application/json")
         try:
-            response = self._opener.open(request, timeout=_TIMEOUT_SECONDS)
+            response = self._opener.open(request, timeout=timeout)
         except HTTPError as error:
             try:
                 raw_error = error.read()
@@ -259,6 +286,21 @@ class ApiClient:
         """Say whether something runs the studies of the service, or None if it does not say."""
         running = self._request("GET", "/health").get("supervisor_running")
         return running if isinstance(running, bool) else None
+
+    def core_version(self) -> str:
+        """Return the version of fbf-core of the service, which runs the studies."""
+        health = self._request("GET", "/health", timeout=_VERSION_TIMEOUT_SECONDS)
+        return str(health.get("core_version", "unknown"))
+
+    def define(
+        self, study: dict[str, Any], initial_wealth: str, *, search_rates: bool = False
+    ) -> DefinitionAnswer:
+        """Read a study mapping, as JSON holds it, and give its definition."""
+        body = {"study": study, "initial_wealth": initial_wealth, "search_rates": search_rates}
+        return cast(DefinitionAnswer, self._request("POST", "/definitions", json.dumps(body)))
+
+    def study(self, uuid: UUID | str) -> RunStudyAnswer:
+        return cast(RunStudyAnswer, self._request("GET", f"/runs/{uuid}/study"))
 
     def create_run(self, text: str) -> RunAnswer:
         return cast(RunAnswer, self._request("POST", "/runs", text))

@@ -38,8 +38,9 @@ dataset:
 """
 
 
-def test_parse_text_valid(client: TestClient) -> None:
+def test_parse_text_valid(client: TestClient, service: FakeService) -> None:
     """Verify POST /api/v1/study/parse-text parses valid YAML into StudyConfigDTO."""
+    service.read_studies()
     response = client.post(
         "/api/v1/study/parse-text",
         json={"yaml_content": VALID_STUDY_YAML},
@@ -67,8 +68,9 @@ def test_parse_text_malformed(client: TestClient) -> None:
     assert data["detail"]["error"]["code"] in ("INVALID_YAML", "INVALID_SCHEMA")
 
 
-def test_parse_text_invalid_schema(client: TestClient) -> None:
+def test_parse_text_invalid_schema(client: TestClient, service: FakeService) -> None:
     """Verify POST /api/v1/study/parse-text returns 400 for missing study schema fields."""
+    service.refuse("POST", "/definitions", 400, "cohorts must be a mapping")
     response = client.post(
         "/api/v1/study/parse-text",
         json={"yaml_content": INVALID_SCHEMA_YAML},
@@ -89,8 +91,9 @@ def test_parse_text_empty(client: TestClient) -> None:
     assert data["detail"]["error"]["code"] == "EMPTY_CONTENT"
 
 
-def test_parse_path_valid(client: TestClient, tmp_path: Path) -> None:
+def test_parse_path_valid(client: TestClient, tmp_path: Path, service: FakeService) -> None:
     """Verify POST /api/v1/study/parse-path parses permitted server file."""
+    service.read_studies()
     # Write a test file within project workspace
     test_file = Path.cwd() / "tests" / "fixtures" / "sample_study.yaml"
     test_file.parent.mkdir(parents=True, exist_ok=True)
@@ -142,7 +145,8 @@ def test_parse_path_directory(client: TestClient) -> None:
     assert data["detail"]["error"]["code"] == "IS_DIRECTORY"
 
 
-def test_export_yaml_returns_yaml_content(client: TestClient) -> None:
+def test_export_yaml_returns_yaml_content(client: TestClient, service: FakeService) -> None:
+    service.read_studies()
     response = client.post(
         "/api/v1/study/export",
         json={
@@ -208,9 +212,8 @@ def _estimate(simulations: int = 4) -> dict[str, object]:
     }
 
 
-def test_validate_form_uses_service(
-    client: TestClient, service: FakeService
-) -> None:
+def test_validate_form_uses_service(client: TestClient, service: FakeService) -> None:
+    service.read_studies()
     service.answer("POST", "/estimates", _estimate(10))
     response = client.post(
         "/api/v1/study/validate-form",
@@ -228,7 +231,8 @@ def test_validate_form_uses_service(
     assert response.json()["unit_count"] == 10
 
 
-def test_dataset_block_is_accepted_and_exported(client: TestClient) -> None:
+def test_dataset_block_is_accepted_and_exported(client: TestClient, service: FakeService) -> None:
+    service.read_studies()
     source = """\
 metadata:
   name: Dataset Study

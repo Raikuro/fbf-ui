@@ -4,20 +4,39 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
-from fbf.core import __version__ as expected_core_version
-from support import FakeService
+from support import CORE_VERSION, FakeService
 
 from fbf.ui import __version__ as expected_ui_version
+from fbf.ui.main import create_app
+from fbf.ui.settings import Settings
 
 
 def test_health_endpoint(client: TestClient) -> None:
-    """Verify /api/v1/health returns status 200 and actual installed core version."""
+    """Verify /api/v1/health returns status 200 and the Core version of the service."""
     response = client.get("/api/v1/health")
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
     assert data["version"] == expected_ui_version
-    assert data["core_version"] == expected_core_version
+    assert data["core_version"] == CORE_VERSION
+
+
+@pytest.mark.parametrize("status", [None, 503])
+def test_health_answers_when_the_service_does_not_say_its_version(
+    service: FakeService, status: int | None
+) -> None:
+    url = "http://127.0.0.1:1"
+    if status is not None:
+        service.refuse("GET", "/health", status, "the database does not answer")
+        url = service.url
+    with TestClient(create_app(Settings(url)), base_url="http://localhost") as client:
+        response = client.get("/api/v1/health")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "version": expected_ui_version,
+        "core_version": None,
+    }
 
 
 @pytest.mark.parametrize(

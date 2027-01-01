@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from email.message import Message
@@ -10,6 +11,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 UUID = "11111111-1111-4111-8111-111111111111"
+CORE_VERSION = "9.8.7"
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,20 @@ class FakeService(ThreadingHTTPServer):
         key = (method, path, tuple(sorted(items)))
         self.query_answers.setdefault(key, []).append((status, body))
 
+    def read_studies(self, configurations: int = 1) -> None:
+        """Answer ``POST /definitions`` with the study as it arrives, which Core would complete."""
+
+        def read(body: bytes) -> dict[str, Any]:
+            study = json.loads(body)["study"]
+            metadata = {"name": "Unnamed Study", "description": "", "version": ""}
+            # Core gives these three as texts.
+            metadata |= {key: str(value) for key, value in study.get("metadata", {}).items()}
+            return definition_answer(
+                study | {"metadata": metadata}, body.decode(), configurations
+            )
+
+        self.answer("POST", "/definitions", read)
+
     def refuse(self, method: str, path: str, status: int, message: str) -> None:
         """Add an error in the envelope of the service."""
         self.answer(
@@ -82,7 +98,7 @@ class _Handler(BaseHTTPRequestHandler):
         route = (self.command, parts.path)
         if route == ("GET", "/health") and route not in self.server.answers:
             # Every page with a run also asks this, so it is not one of the requests of a test.
-            self._send(200, {"supervisor_running": True})
+            self._send(200, {"supervisor_running": True, "core_version": CORE_VERSION})
             return
         query_items = tuple(parse_qsl(parts.query))
         query = dict(query_items)
@@ -101,6 +117,8 @@ class _Handler(BaseHTTPRequestHandler):
         if answers is None:
             answers = self.server.answers[(self.command, parts.path)]
         status, answer = answers.pop(0) if len(answers) > 1 else answers[0]
+        if callable(answer):
+            answer = answer(body)
         if answer is not None or status == 204:
             self._send(status, answer)
 
@@ -132,6 +150,19 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: Any) -> None:
         pass
+
+
+def definition_answer(
+    study: dict[str, Any], definition: str, configurations: int = 1
+) -> dict[str, Any]:
+    """Return what ``POST /definitions`` answers."""
+    return {
+        "definition": definition,
+        "definition_hash": hashlib.sha256(definition.encode()).hexdigest(),
+        "study_name": study["metadata"]["name"],
+        "configurations": configurations,
+        "study": study,
+    }
 
 
 def run_answer(**changes: Any) -> dict[str, Any]:

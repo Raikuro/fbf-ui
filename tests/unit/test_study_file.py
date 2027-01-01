@@ -1,0 +1,143 @@
+"""The YAML of a study as the JSON that the service reads, and what happens without it."""
+
+from __future__ import annotations
+
+import json
+import tracemalloc
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from support import FakeService
+
+from fbf.ui.main import create_app
+from fbf.ui.settings import Settings
+
+_STUDY = """\
+metadata: {name: Dates, version: 1.0}
+allocation_policy: {type: ConstantAllocationPolicy, equity_allocation: [0.6, '0.7']}
+withdrawal_policy: {type: FixedRealWithdrawalPolicy, withdrawal_rate: [0.04]}
+cohorts: {horizon_years: [30], start_date: 1960-01-01, end_date: '1970-12'}
+"""
+_FORM: dict[str, Any] = {
+    "allocation_policy_type": "ConstantAllocationPolicy",
+    "allocation_policy_values": [0.6],
+    "withdrawal_policy_type": "FixedRealWithdrawalPolicy",
+    "withdrawal_policy_values": [0.04],
+    "horizon_years": [30],
+}
+
+
+def _bomb(first: str) -> str:
+    lines = [f"a0: &a0 {first}"]
+    lines += [f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * 10)}]" for i in range(1, 10)]
+    return "\n".join(lines) + "\n"
+
+
+def _merge_bomb() -> str:
+    lines = ["a0: &a0 {k: 1, l: 2}"]
+    lines += [f"a{i}: &a{i}\n  <<: [{', '.join([f'*a{i - 1}'] * 10)}]" for i in range(1, 10)]
+    return "\n".join(lines) + "\n"
+
+
+def _parse(client: TestClient, text: str) -> Any:
+    return client.post("/api/v1/study/parse-text", json={"yaml_content": text})
+
+
+def test_dates_are_sent_as_iso_texts(client: TestClient, service: FakeService) -> None:
+    service.read_studies()
+
+    assert _parse(client, _STUDY).status_code == 200
+
+    (request,) = service.requests
+    sent = json.loads(request.body)
+    assert sent["study"]["cohorts"] == {
+        "horizon_years": [30],
+        "start_date": "1960-01-01",
+        "end_date": "1970-12",
+    }
+    assert sent["study"]["allocation_policy"]["equity_allocation"] == [0.6, "0.7"]
+    assert sent["study"]["metadata"]["version"] == 1.0
+    assert (sent["initial_wealth"], sent["search_rates"]) == ("1000000", False)
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("cohorts: {start_date: 1960-01-01 10:00:00}", "cohorts.start_date must be a date"),
+        ("metadata: {name: !!set {a: null}}", "metadata.name is a set, which JSON cannot hold"),
+        ("metadata: {name: !!binary aGk=}", "metadata.name is binary data"),
+        ("metadata: {1: a}", "metadata has a key that is not text: 1"),
+        ("expense_ratio: .nan", "expense_ratio must be a finite number"),
+        ("cohorts: {horizon_years: [30, .inf]}", "cohorts.horizon_years[1] must be a finite"),
+        ("a: &a [*a]", "nested too deeply"),
+        ("a: " + "[" * 5000 + "]" * 5000, "recursion"),
+        ("metadata: {name: " + "x" * 1_100_000 + "}", "the study is too large"),
+        (_bomb("[x, x, x, x, x, x, x, x, x, x]"), "the study is too large"),
+        (_bomb("[[], [], [], [], [], [], [], [], [], []]"), "the study is too large"),
+        (_bomb("{" + "k" * 1000 + ": []}"), "the study is too large"),
+        (_merge_bomb(), "the study is too large"),
+    ],
+    ids=[
+        "datetime", "set", "binary", "key", "nan", "inf", "self", "deep", "long",
+        "bomb", "empty-bomb", "key-bomb", "merge-bomb",
+    ],
+)
+def test_what_json_cannot_hold_is_refused_and_not_sent(
+    client: TestClient, service: FakeService, text: str, message: str
+) -> None:
+    tracemalloc.start()
+    try:
+        response = _parse(client, text)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert response.status_code == 400
+    assert message in response.json()["detail"]["error"]["message"]
+    assert service.requests == []
+    assert peak < 200 * 2**20
+
+
+@pytest.mark.parametrize("status", [400, 413, 422])
+def test_a_refusal_of_the_service_is_a_refused_study(
+    client: TestClient, service: FakeService, status: int
+) -> None:
+    service.refuse("POST", "/definitions", status, "dataset must be a mapping")
+
+    response = _parse(client, _STUDY)
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["error"] == {
+        "code": "INVALID_SCHEMA",
+        "message": "dataset must be a mapping",
+    }
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/v1/study/parse-text", {"yaml_content": _STUDY}),
+        ("/api/v1/study/parse-path", {"path": "study.yaml"}),
+        ("/api/v1/study/validate-form", _FORM),
+        ("/api/v1/study/validate-form", _FORM | {"source_yaml": _STUDY}),
+        ("/api/v1/study/export", _FORM),
+        ("/api/v1/study/preview", _FORM),
+        ("/api/v1/runs", _FORM),
+        ("/api/v1/optimize", {"equity_allocation": "0.5", "horizon_years": 30}),
+    ],
+)
+def test_a_stopped_service_is_said_when_a_study_is_read(
+    path: str, body: dict[str, Any], tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "study.yaml").write_text(_STUDY, encoding="utf-8")
+    monkeypatch.setattr("fbf.ui.api.study._service._workspace_root", tmp_path.resolve())
+    app = create_app(Settings("http://127.0.0.1:1"))
+    with TestClient(app, base_url="http://localhost") as stopped:
+        assert stopped.get("/study/edit").status_code == 200
+        response = stopped.post(path, json=body)
+
+    assert response.status_code == 503
+    error = response.json()["detail"]["error"]
+    assert error["code"] == "service_unavailable"
+    assert "fbf-api does not answer" in error["message"]
