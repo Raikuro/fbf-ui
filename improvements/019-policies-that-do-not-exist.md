@@ -1,6 +1,6 @@
 # 019 - The Study Form Offers Policies That Do Not Exist
 
-- **Status:** proposed
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** high
 - **Created:** 2026-12-31
@@ -23,5 +23,5 @@ Leave one option, and delete the text about the others. Offering buy and hold or
 
 ## Acceptance criteria
 
-- [ ] The form offers only what it sends
-- [ ] The help describes only what exists
+- [x] The form offers only what it sends
+- [x] The help describes only what exists
