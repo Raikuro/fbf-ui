@@ -1,6 +1,6 @@
 """The UI against a real fbf-api, with its supervisor and an empty PostgreSQL.
 
-It needs Docker and an installed checkout of fbf-api next to this repository, or in ``FBF_API_DIR``.
+It needs Docker, and a checkout of fbf-core next to this repository with its service installed.
 """
 
 from __future__ import annotations

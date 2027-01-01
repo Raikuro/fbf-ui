@@ -47,9 +47,8 @@ of the primary checkout. A bare `pytest` in a worktree would test the primary
 checkout instead.
 
 `tests/integration/test_real_service.py` and `tests/integration/test_real_browser.py` start `fbf-api` and an empty
-PostgreSQL in Docker through `tests/real_service.py`, from the installed checkout `../fbf-api` or the one in
-`FBF_API_DIR`, and are skipped without an installed checkout of `fbf-api` and the data of `fbf-core`, next to
-this repository. The browser file also runs Chromium
+PostgreSQL in Docker through `tests/real_service.py`, from `../fbf-core/api`, with its `.venv`, and
+are skipped without it or the data of `fbf-core`. The browser file also runs Chromium
 against the UI under uvicorn. The other tests that need a service use the fake one of `tests/support.py`.
 
 For interface changes, also check in the running application:
@@ -91,8 +90,8 @@ document the task needs. This file wins where they differ. Read
   consumer against it.
 * The version is in `pyproject.toml` and in the package's `__version__`; change
   both together.
-* The integration tests run the service with the primary Core checkout by default. To test it
-  with a Core worktree, set `FBF_CORE_SRC=../fbf-core_wt_<task>/src`.
+* The integration tests run the service and Core of the primary checkout of `fbf-core` by default.
+  To test against a worktree of it, set `FBF_CORE_SRC=../fbf-core_wt_<task>/src`.
 
 ### Language
 

@@ -14,17 +14,12 @@ jobs:
         with:
           path: fbf-ui
 
-      # The packages are not on PyPI yet, so CI uses their main branches. The integration test starts
-      # fbf-api, which needs Core and its data. The UI does not.
+      # The packages are not on PyPI yet, so CI uses the main branch. The integration test starts
+      # fbf-api, in the folder api, which needs Core and its data. The UI does not.
       - uses: actions/checkout@v4
         with:
           repository: Raikuro/fbf-core
           path: fbf-core
-
-      - uses: actions/checkout@v4
-        with:
-          repository: Raikuro/fbf-api
-          path: fbf-api
 
       - uses: actions/setup-python@v5
         with:
@@ -34,8 +29,8 @@ jobs:
         run: |
           python -m venv fbf-ui/.venv
           fbf-ui/.venv/bin/pip install -e "./fbf-ui[dev]"
-          python -m venv fbf-api/.venv
-          fbf-api/.venv/bin/pip install -e "fbf-core" -e "./fbf-api[dev]"
+          python -m venv fbf-core/api/.venv
+          fbf-core/api/.venv/bin/pip install -e ./fbf-core -e "./fbf-core/api[dev]"
 
       - name: Install the browser of the tests
         run: fbf-ui/.venv/bin/playwright install --with-deps chromium

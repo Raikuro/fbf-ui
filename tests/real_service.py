@@ -18,21 +18,29 @@ from typing import Any
 import httpx2
 import pytest
 
-_SERVICE = Path(
-    os.environ.get("FBF_API_DIR") or Path(__file__).resolve().parents[2] / "fbf-api"
-).resolve()
-# The checkout of Core that the service runs, whose data the tests copy.
+_PRIMARY = Path(__file__).resolve().parents[2] / "fbf-core"
+# The checkout of fbf-core that has the service, and the data that the tests copy.
 _CORE = (
     Path(os.environ["FBF_CORE_SRC"]).resolve().parent
     if os.environ.get("FBF_CORE_SRC")
-    else Path(__file__).resolve().parents[2] / "fbf-core"
+    else _PRIMARY
+)
+_SERVICE = _CORE / "api"
+# A worktree of fbf-core uses the environment of the primary checkout, unless it has its own.
+_COMMANDS = next(
+    (
+        commands
+        for checkout in (_CORE, _PRIMARY)
+        if (commands := checkout / "api" / ".venv" / "bin").joinpath("fbf-api").exists()
+    ),
+    None,
 )
 _DATA_DIR = _CORE / "data" / "inputs" / "ern"
 STUDY_FILES = sorted((_CORE / "examples" / "studies").glob("*.yaml"))
 _DEADLINE_SECONDS = 60
 
-if not (_SERVICE / ".venv" / "bin" / "fbf-api").exists() or not _DATA_DIR.is_dir():
-    pytest.skip("needs checkouts of fbf-api and fbf-core", allow_module_level=True)
+if _COMMANDS is None or not _DATA_DIR.is_dir():
+    pytest.skip("needs a checkout of fbf-core with api/.venv and its data", allow_module_level=True)
 
 # Both end when the input is closed, which also happens if the tests are killed.
 _SERVICE_SCRIPT = """
@@ -102,9 +110,9 @@ class RealService:
         environment = os.environ | {
             "FBF_API_CONFIG": str(settings),
             "FBF_TEST_SERVICE_EVENTS": str(self._events_path),
-            "PATH": f"{_SERVICE / '.venv' / 'bin'}:{os.environ['PATH']}",
+            "PATH": f"{_COMMANDS}:{os.environ['PATH']}",
             # Not the one of the tests, which has the UI.
-            "PYTHONPATH": os.environ.get("FBF_CORE_SRC", ""),
+            "PYTHONPATH": f"{_SERVICE / 'src'}:{_CORE / 'src'}",
         }
         self._output = self._log_path.open("wb")
         self._process = subprocess.Popen(

@@ -2,7 +2,7 @@
 # Run test files in parallel with a limit, one log per file, retrying failures once.
 #   tools/run-tests.sh [-j N] [test-file-or-directory ...]
 # Defaults: -j 2, the whole tests/ tree. Logs: build/test-logs/.
-# FBF_CORE_SRC=<fbf-core worktree>/src runs the service of the integration tests with that Core.
+# FBF_CORE_SRC=<fbf-core worktree>/src runs the integration tests with the service and Core of that checkout.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
