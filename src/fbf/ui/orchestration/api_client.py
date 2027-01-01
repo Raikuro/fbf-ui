@@ -24,6 +24,7 @@ _BUSY_ATTEMPTS = 60
 _CHUNK_BYTES = 64 * 1024
 _HOW_TO_START = """\
 To start it, in the checkout of fbf-api:
+  docker compose up -d --wait
   fbf-api work    # in one terminal
   fbf-api serve   # in another terminal
 If it has another address, set api.url in fbf-ui.toml."""
