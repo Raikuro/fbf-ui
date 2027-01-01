@@ -3,8 +3,8 @@
 `fbf-ui` is the web interface of the **FIRE Backtesting Framework (FBF)**: web pages to edit
 studies, run them, find safe withdrawal rates (SWR), and explore their results in charts.
 
-It is a client of the service `fbf-api`, which reads, runs, and stores the studies, as `fbf-cli`
-is. It does not need `fbf-core`. See [ARCHITECTURE.md](ARCHITECTURE.md).
+It is a client, over HTTP, of the service `fbf-api`, which reads, runs, and stores the studies,
+as `fbf-cli` is. It does not need `fbf-core`. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 

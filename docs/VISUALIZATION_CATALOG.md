@@ -28,7 +28,7 @@ last row for all cohorts. Both market values are those of the start month.
 | Chart | Question it answers | Axes | Data |
 |---|---|---|---|
 | SWR sensitivity curve (lines) | Which withdrawal rate is safe? | withdrawal rate (%); success rate (%), for capital not depleted and for capital preserved, with the maximum rate of each | `/optimize/{run_id}/result` ([D011](DECISIONS.md#d011-a-rate-search-is-one-study-with-both-criteria)) |
-| Terminal wealth histogram | What is left at a selected rate? | 20 equal bins of real EUR up to P95 and one open-ended bin; number of cohorts, with P10, P50, and P90 | `/optimize/{run_id}/distribution` |
+| Terminal wealth histogram | What is left at a selected rate? | 20 equal bins of real EUR up to P95 and one open-ended bin (if P95 is 0, one for 0 and one for the rest); number of cohorts, with P10, P50, and P90 | `/optimize/{run_id}/distribution` |
 
 ### Comparator, `/compare`
 
@@ -44,5 +44,5 @@ From two to six configurations ([D015](DECISIONS.md#d015-compare-chosen-configur
 
 | Visualization | Purpose | Needs |
 |---|---|---|
-| Valuation sensitivity (CAPE) | Failure probability and safe rate by CAPE at the start of retirement | CAPE per cohort from the dataset |
+| Valuation sensitivity (CAPE) | Failure probability and safe rate by CAPE at the start of retirement, as charts | The service gives both with `start`. The UI shows only the success rate, in the table of `/results` |
 | Equity glidepath analysis | Compare static allocations with changing ones, by safe rate, drawdown, and median wealth | results of several strategies |
