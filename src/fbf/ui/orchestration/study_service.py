@@ -187,7 +187,10 @@ class StudyService:
         """Read a study data file only after resolving it inside the workspace."""
         path = Path(name)
         target = path if path.is_absolute() else directory / path
-        resolved = self.resolve_permitted_path(target)
+        try:
+            resolved = self.resolve_permitted_path(target)
+        except PathForbiddenError as error:
+            raise PathForbiddenError(f"dataset.files: {name}: {error}") from error
         if not resolved.exists():
             raise FileNotFoundError
         if resolved.is_dir():

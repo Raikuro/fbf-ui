@@ -28,7 +28,7 @@ from study_yamls import STUDY_YAMLS
 
 from fbf.ui.main import create_app
 from fbf.ui.orchestration.api_client import ApiClient, DefinitionAnswer
-from fbf.ui.orchestration.study_file import define, load_yaml
+from fbf.ui.orchestration.study_file import define, load_yaml, send_files
 from fbf.ui.orchestration.study_yaml import study_yaml
 from fbf.ui.settings import Settings
 
@@ -227,6 +227,11 @@ def test_example_study_survives_dto_json_and_yaml_export(
     ui: TestClient, api: ApiClient, study_file: Path
 ) -> None:
     original = study_file.read_text(encoding="utf-8")
+    study = load_yaml(original)
+    if "files" in study.get("dataset", {}):
+        # Text has no folder, so a study with paths is pasted here with the hashes of its files.
+        sent = send_files(api, study, lambda name: (study_file.parent / name).read_bytes())
+        original = yaml.safe_dump(sent, sort_keys=False)
     form = _post(ui, "/study/parse-text", {"yaml_content": original})
     exported = _post(ui, "/study/export", form)["yaml_content"]
 
