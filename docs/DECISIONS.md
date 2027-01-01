@@ -55,7 +55,7 @@ It does not import or install `fbf-core`, so it does not interpret studies. It t
 
 `fbf-cli` is a client of the same service, so each sees the runs of the other.
 
-The server keeps no state: every answer comes from requests to the service made at that moment. The address of the service is `api.url` in `fbf-ui.toml`, at the root of the repository, or in the file that `FBF_UI_CONFIG` names. An unknown setting or a file that cannot be used stops the start.
+The server keeps no state: every answer comes from requests to the service made at that moment. Its only setting is the address of the service ([README](../README.md#run)). An unknown setting or a file that cannot be used stops the start.
 
 ### Rationale
 A UI with its own Core could read a study differently from the Core that runs it, and had to install NumPy and Numba, which it did not use.
@@ -106,7 +106,7 @@ No financial calculation goes in the JavaScript of the charts or in the template
 
 ### Decision
 1. The datasets are in the data directory of `fbf-api`. The UI has no data directory and no field for one.
-2. The identity of the data of a run is its `data_hash`, and that of its study, `definition_hash`, as D001 of `fbf-core` defines them. The page of the run shows both, and the files that the browser exports carry them.
+2. The identity of the data of a run is its `data_hash`, and that of its study, `definition_hash`, as D001 of `fbf-core` defines them ([where the UI shows them](../ARCHITECTURE.md#4-reproducibility-identity)).
 3. A study YAML describes the study, not where its data are. Its `dataset:` block can set the historical cutoff and the projection; its `identifier` is accepted and ignored.
 
 ### Consequences
