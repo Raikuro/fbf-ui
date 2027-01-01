@@ -23,7 +23,7 @@ _VERSION_TIMEOUT_SECONDS = 5
 _BUSY_ATTEMPTS = 60
 _CHUNK_BYTES = 64 * 1024
 _HOW_TO_START = """\
-To start it, in the folder api of the checkout of fbf-core:
+To start it, in the checkout of fbf-core:
   docker compose up -d --wait
   fbf-api work    # in one terminal
   fbf-api serve   # in another terminal

@@ -3,7 +3,7 @@
 Where things stand now. The coordinator rewrites this file at the end of each block and
 always before stopping. It holds one current state, not a log: Git keeps earlier ones.
 
-- **Done last:** the service moved to the folder `api` of `fbf-core` (card 054 there). Before, every statement of the documents was checked (card 055 of `fbf-core`), the UI works without Core, and the CSV
+- **Done last:** the service is part of the package `fbf-core` (D055 there). Before, every statement of the documents was checked (card 055 of `fbf-core`), the UI works without Core, and the CSV
   of a rate search has its portfolio and horizon.
 - **In progress:** nothing.
 - **Waiting for the owner:** card 013, a look at the UI in real use, which

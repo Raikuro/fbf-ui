@@ -47,7 +47,7 @@ of the primary checkout. A bare `pytest` in a worktree would test the primary
 checkout instead.
 
 `tests/integration/test_real_service.py` and `tests/integration/test_real_browser.py` start `fbf-api` and an empty
-PostgreSQL in Docker through `tests/real_service.py`, from `../fbf-core/api`, with its `.venv`, and
+PostgreSQL in Docker through `tests/real_service.py`, from `../fbf-core`, with its `.venv`, and
 are skipped without it or the data of `fbf-core`. The browser file also runs Chromium
 against the UI under uvicorn. The other tests that need a service use the fake one of `tests/support.py`.
 
