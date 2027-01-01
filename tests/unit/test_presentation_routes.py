@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 
 from fastapi.testclient import TestClient
 from fbf.core import __version__ as core_version
@@ -150,3 +151,15 @@ def test_cwd_independence(tmp_path: object) -> None:
             assert css_res.status_code == 200
     finally:
         os.chdir(original_cwd)
+
+
+def test_each_policy_option_sends_a_different_value(client: TestClient) -> None:
+    """Two options with one value would offer a policy that does not exist."""
+    html = client.get("/study/edit").text
+    for name, expected in (
+        ("allocation_policy_type", ["ConstantAllocationPolicy"]),
+        ("withdrawal_policy_type", ["FixedRealWithdrawalPolicy", "ConstantWithdrawalPolicy"]),
+    ):
+        select = re.search(rf'<select[^>]*name="{name}".*?</select>', html, re.DOTALL)
+        assert select is not None
+        assert re.findall(r'<option value="([^"]+)"', select[0]) == expected

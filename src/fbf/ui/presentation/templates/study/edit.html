@@ -71,9 +71,6 @@
                     <select id="allocation-type" name="allocation_policy_type" required>
                                 <option value="">Select allocation policy type...</option>
                                 <option value="ConstantAllocationPolicy">CONSTANT</option>
-                                <option value="ConstantAllocationPolicy">MIN_MAX</option>
-                                <option value="ConstantAllocationPolicy">USER_DEFINED</option>
-                                <option value="ConstantAllocationPolicy">FIXED_REAL</option>
                     </select>
                     <div class="error-message" id="allocation-type-error"></div>
                 </div>
@@ -1082,7 +1079,7 @@ label {
         <h3>Validation Benefits:</h3>
         <ul>
             <li>Real-time validation against Core business rules</li>
-            <li>Policy type validation (CONSTANT, MIN_MAX, USER_DEFINED)</li>
+            <li>Policy type validation</li>
             <li>Numeric range validation for allocation/withdrawal rates</li>
             <li>Required field validation</li>
             <li>Unit count preview for configuration space</li>
@@ -1091,9 +1088,9 @@ label {
 
         <h3 style="margin-top: 1.5rem;">Supported Policy Types:</h3>
         <ul>
-            <li><strong>CONSTANT:</strong> Single fixed value for allocation/withdrawal</li>
-            <li><strong>MIN_MAX:</strong> Range between min and max values</li>
-            <li><strong>USER_DEFINED:</strong> Custom array of values</li>
+            <li><strong>Allocation, CONSTANT:</strong> The same share of equity in every month. Each value is one configuration</li>
+            <li><strong>Withdrawal, FIXED_REAL:</strong> A share of the initial portfolio, constant after inflation</li>
+            <li><strong>Withdrawal, CONSTANT:</strong> A share of the current portfolio, so the amount changes with it</li>
         </ul>
     </div>
 </div>
