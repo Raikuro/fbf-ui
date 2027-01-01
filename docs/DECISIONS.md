@@ -233,7 +233,7 @@ two runs can start in different months.
 file. Each chart is saved as an image or as its figures in CSV, and both name the run, the configuration or the parameters
 shown, the versions, and the hashes.
 
-The service keeps the definition as JSON, and `study_yaml` writes its YAML. The server reads that YAML again and compares its
+The service keeps the definition as JSON, and `study_yaml` writes its YAML with `StudyConfiguration.to_mapping` of Core. The server reads that YAML again and compares its
 `definition_hash` with that of the run. If they differ, `study_repeats_run` is false, `study_note` says why, and the package adds `definition.json`, the
 exact text that the service hashed. It happens with a run of `fbf run --initial-capital`, because a study YAML has no capital.
 
@@ -244,6 +244,6 @@ The ZIP is written while the CSV arrive from the service, in chunks. An error ha
 **Alternatives rejected:** Only `definition.json`, because neither the editor nor the CLI loads it. A file in the server that is
 downloaded when it is ready, because the server keeps no state (ADR 002). Hashes only in the name of a chart file, because names change.
 
-**Consequence:** A new setting of `StudyConfiguration` needs a line in `study_yaml`; a test fails until it has one.
+**Consequence:** A new setting of `StudyConfiguration` needs no line in `study_yaml`, and a definition that the Core of the UI cannot read has no YAML.
 
 **Tests:** `tests/unit/test_export_package.py`, `tests/browser/test_export_playwright.py`, `tests/integration/test_real_service.py`.

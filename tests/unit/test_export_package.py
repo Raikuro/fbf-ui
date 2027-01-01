@@ -12,6 +12,7 @@ import tracemalloc
 import zipfile
 from collections.abc import Iterator
 from dataclasses import fields
+from datetime import date
 from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID as UUIDType
@@ -217,6 +218,17 @@ def test_study_yaml_round_trips_all_supported_mappings(raw_yaml: str) -> None:
     ).definition_hash == StudyDefinition(
         original, Money(DEFAULT_INITIAL_WEALTH, Currency.EUR)
     ).definition_hash
+
+
+def test_study_yaml_writes_what_core_gives(monkeypatch: pytest.MonkeyPatch) -> None:
+    definition = _definition(_STUDY_YAMLS[0])
+    monkeypatch.setattr(
+        StudyConfiguration,
+        "to_mapping",
+        lambda config: {"a_new_setting": [Decimal("0.5"), date(2000, 1, 1)]},
+    )
+
+    assert yaml.safe_load(study_yaml(definition)) == {"a_new_setting": [0.5, "2000-01-01"]}
 
 
 def test_study_yaml_covers_every_configuration_dataclass_field() -> None:
