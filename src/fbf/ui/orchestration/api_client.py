@@ -191,11 +191,12 @@ class ApiClient:
         self,
         method: str,
         path: str,
-        body: str | None = None,
+        body: str | bytes | None = None,
         timeout: int = _TIMEOUT_SECONDS,
+        content_type: str = "application/json",
     ) -> Any:
         try:
-            with self._open(method, path, body, timeout) as response:
+            with self._open(method, path, body, timeout, content_type) as response:
                 status = response.status
                 raw = response.read()
         except (HTTPException, OSError) as error:  # the request was already sent
@@ -214,15 +215,16 @@ class ApiClient:
         self,
         method: str,
         path: str,
-        text: str | None = None,
+        body: str | bytes | None = None,
         timeout: int = _TIMEOUT_SECONDS,
+        content_type: str = "application/json",
     ) -> HTTPResponse:
         """Send a request, and return the answer before its body is read."""
         url = self._base_url + path
-        body = None if text is None else text.encode()
-        request = Request(url, data=body, method=method)
-        if body is not None:
-            request.add_header("Content-Type", "application/json")
+        data = body.encode() if isinstance(body, str) else body
+        request = Request(url, data=data, method=method)
+        if data is not None:
+            request.add_header("Content-Type", content_type)
         try:
             response = self._opener.open(request, timeout=timeout)
         except HTTPError as error:
@@ -299,6 +301,24 @@ class ApiClient:
         """Read a study mapping, as JSON holds it, and give its definition."""
         body = {"study": study, "initial_wealth": initial_wealth, "search_rates": search_rates}
         return cast(DefinitionAnswer, self._request("POST", "/definitions", json.dumps(body)))
+
+    def send_file(self, content: bytes) -> str:
+        """Upload one study data file and return its SHA-256."""
+        answer = self._request(
+            "POST", "/files", content, content_type="text/csv"
+        )
+        return cast(str, answer["sha256"])
+
+    def file(self, sha256: str) -> bytes:
+        """Return the contents of a study data file stored by its SHA-256."""
+        path = f"/files/{sha256}"
+        with self._open("GET", path) as response:
+            if response.headers.get_content_type() != "text/csv":
+                raise self._not_the_service(self._base_url, response.status)
+            try:
+                return response.read()
+            except (HTTPException, OSError) as error:
+                raise self._no_answer("GET", path, error) from error
 
     def study(self, uuid: UUID | str) -> RunStudyAnswer:
         return cast(RunStudyAnswer, self._request("GET", f"/runs/{uuid}/study"))

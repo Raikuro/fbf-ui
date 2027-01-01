@@ -38,6 +38,7 @@ class FakeService(ThreadingHTTPServer):
         self.url = f"http://127.0.0.1:{self.server_port}"
         self.requests: list[ReceivedRequest] = []
         self.headers: dict[str, str] = {}
+        self.files: dict[str, bytes] = {}
         self.answers: dict[tuple[str, str], list[tuple[int, Any]]] = {}
         self.query_answers: dict[
             tuple[str, str, tuple[tuple[str, str], ...]],
@@ -112,6 +113,32 @@ class _Handler(BaseHTTPRequestHandler):
                 body,
             )
         )
+        if route == ("POST", "/files") and route not in self.server.answers:
+            digest = hashlib.sha256(body).hexdigest()
+            self.server.files[digest] = body
+            self._send(200, {"sha256": digest})
+            return
+        if self.command == "GET" and parts.path.startswith("/files/"):
+            if route in self.server.answers:
+                file_answers = self.server.answers[route]
+            else:
+                content = self.server.files.get(parts.path.removeprefix("/files/"))
+                if content is None:
+                    self._send(
+                        404,
+                        {"error": {"code": "file_not_found", "message": "file not found"}},
+                    )
+                else:
+                    self._send(200, content)
+                return
+            status, answer = (
+                file_answers.pop(0) if len(file_answers) > 1 else file_answers[0]
+            )
+            if callable(answer):
+                answer = answer(body)
+            if answer is not None or status == 204:
+                self._send(status, answer)
+            return
         query_key = (self.command, parts.path, tuple(sorted(query_items)))
         answers = self.server.query_answers.get(query_key)
         if answers is None:
@@ -134,7 +161,10 @@ class _Handler(BaseHTTPRequestHandler):
             self.protocol_version = "HTTP/1.1"  # chunks do not exist in 1.0
             self.close_connection = True
         self.send_response(status)
-        if urlsplit(self.path).path.endswith(".csv") and status == 200:
+        path = urlsplit(self.path).path
+        if (
+            path.endswith(".csv") or (self.command == "GET" and path.startswith("/files/"))
+        ) and status == 200:
             self.send_header("Content-Type", "text/csv; charset=utf-8")
         if chunked:
             self.send_header("Transfer-Encoding", "chunked")

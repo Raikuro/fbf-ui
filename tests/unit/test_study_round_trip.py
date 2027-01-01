@@ -293,3 +293,12 @@ def test_settings_not_in_the_form_are_listed() -> None:
     }
     del raw["dataset"], raw["expense_ratio"], raw["cohorts"]["cohort_horizon_years"]
     assert _settings_not_in_form(raw) is None
+
+
+def test_settings_not_in_the_form_show_file_hashes() -> None:
+    raw = yaml.safe_load(BASE_YAML)
+    raw["dataset"]["files"] = {"cpi": "a" * 64}
+
+    assert yaml.safe_load(_settings_not_in_form(raw) or "")["dataset"]["files"] == {
+        "cpi": "a" * 64
+    }

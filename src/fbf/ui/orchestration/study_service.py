@@ -10,7 +10,13 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from fbf.ui.orchestration.api_client import ApiClient, ServiceError
-from fbf.ui.orchestration.study_file import DEFAULT_INITIAL_WEALTH, STUDY_ERRORS, define, load_yaml
+from fbf.ui.orchestration.study_file import (
+    DEFAULT_INITIAL_WEALTH,
+    STUDY_ERRORS,
+    define,
+    load_yaml,
+    send_files,
+)
 
 _FORM_FIELDS = (
     "name",
@@ -158,8 +164,35 @@ class StudyService:
 
     def parse_yaml_text(self, raw_text: str, client: ApiClient) -> StudyConfigDTO:
         """Parse raw YAML text payload into StudyConfigDTO, as the service reads it."""
-        dto = _study_dto(define(client, load_yaml(raw_text))["study"])
-        return dto.model_copy(update={"source_yaml": raw_text})
+        return self._parse_yaml_text(raw_text, client, self._workspace_root)
+
+    def _parse_yaml_text(
+        self, raw_text: str, client: ApiClient, data_directory: Path
+    ) -> StudyConfigDTO:
+        study = load_yaml(raw_text)
+        sent = send_files(
+            client,
+            study,
+            lambda name: self._read_permitted_file(data_directory, name),
+        )
+        dto = _study_dto(define(client, sent)["study"])
+        source = raw_text
+        dataset = study.get("dataset")
+        files = dataset.get("files") if isinstance(dataset, dict) else None
+        if isinstance(files, dict) and files:
+            source = yaml.safe_dump(sent, sort_keys=False, allow_unicode=True)
+        return dto.model_copy(update={"source_yaml": source})
+
+    def _read_permitted_file(self, directory: Path, name: str) -> bytes:
+        """Read a study data file only after resolving it inside the workspace."""
+        path = Path(name)
+        target = path if path.is_absolute() else directory / path
+        resolved = self.resolve_permitted_path(target)
+        if not resolved.exists():
+            raise FileNotFoundError
+        if resolved.is_dir():
+            raise IsADirectoryError
+        return resolved.read_bytes()
 
     def resolve_permitted_path(self, target_path: str | Path) -> Path:
         """Resolve target path and verify it stays within allowed workspace root."""
@@ -187,7 +220,9 @@ class StudyService:
         if resolved.is_dir():
             raise IsADirectoryError(f"Requested path is a directory: {resolved.name}")
 
-        return self.parse_yaml_text(resolved.read_text(encoding="utf-8"), client)
+        return self._parse_yaml_text(
+            resolved.read_text(encoding="utf-8"), client, resolved.parent
+        )
 
     def config_dto_to_canonical_dict(
         self, config_dto: StudyConfigDTO, client: ApiClient

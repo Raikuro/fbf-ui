@@ -124,6 +124,46 @@ def test_definition_is_sent_byte_for_byte(service: FakeService) -> None:
     assert service.requests[0].body == text.encode("utf-8")
 
 
+def test_study_files_are_uploaded_as_csv_and_downloaded(service: FakeService) -> None:
+    content = b"date,value\n2020,1"
+    client = ApiClient(service.url)
+
+    digest = client.send_file(content)
+
+    assert len(digest) == 64
+    assert service.requests[0].path == "/files"
+    assert service.requests[0].headers["Content-Type"] == "text/csv"
+    assert service.requests[0].body == content
+    assert client.file(digest) == content
+    assert service.requests[1].path == f"/files/{digest}"
+
+
+def test_study_file_download_keeps_service_error(service: FakeService) -> None:
+    service.refuse("GET", f"/files/{'0' * 64}", 404, "file not found")
+
+    with pytest.raises(RequestError) as caught:
+        ApiClient(service.url).file("0" * 64)
+
+    assert (caught.value.status, caught.value.code, caught.value.message) == (
+        404,
+        "some_code",
+        "file not found",
+    )
+
+
+def test_study_file_upload_keeps_service_error(service: FakeService) -> None:
+    service.refuse("POST", "/files", 413, "file is too large")
+
+    with pytest.raises(RequestError) as caught:
+        ApiClient(service.url).send_file(b"data")
+
+    assert (caught.value.status, caught.value.code, caught.value.message) == (
+        413,
+        "some_code",
+        "file is too large",
+    )
+
+
 @pytest.mark.parametrize(
     ("request_it", "expected"),
     [

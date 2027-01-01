@@ -77,6 +77,8 @@ def _parse_text_internal(raw_text: str, client: Client) -> StudyConfigDTO:
         return _service.parse_yaml_text(raw_text, client)
     except RequestError:
         raise
+    except PathForbiddenError as err:
+        raise http_error(status.HTTP_403_FORBIDDEN, "PATH_FORBIDDEN", str(err)) from None
     except ValueError as err:
         msg = str(err)
         is_schema = any(k in msg for k in ("policy", "cohorts", "dataset"))

@@ -10,7 +10,7 @@ import yaml
 # Core leaves these settings out of a definition that has none of them.
 OPTIONAL_SETTINGS: dict[str, Any] = {"loans": [], "debt_ltv_is_failure": True}
 # The settings of a study whose texts can look like numbers.
-_TEXTS = ("metadata", "configurations", "id", "historical_data_cutoff")
+_TEXTS = ("metadata", "configurations", "id", "historical_data_cutoff", "files")
 
 
 def _plain(value: Any) -> Any:

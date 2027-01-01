@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import math
+import re
+from collections.abc import Callable
+from copy import deepcopy
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -23,6 +26,7 @@ STUDY_ERRORS = (
 )
 # The largest body that the service accepts. Aliases can make a short file far larger.
 _MAX_SIZE = 1024 * 1024
+_FILE_HASH = re.compile(r"[0-9a-f]{64}\Z")
 
 
 class _Loader(yaml.SafeLoader):
@@ -108,3 +112,41 @@ def define(
         if error.status in (400, 413, 422):
             raise ValueError(error.message) from error
         raise
+
+
+def send_files(
+    client: ApiClient,
+    study: dict[str, Any],
+    read: Callable[[str], bytes],
+) -> dict[str, Any]:
+    """Upload the local files of a study and return a copy containing their hashes."""
+    result = deepcopy(study)
+    dataset = result.get("dataset")
+    if not isinstance(dataset, dict):
+        return result
+    files = dataset.get("files")
+    if not isinstance(files, dict):
+        return result
+
+    sent: dict[str, str] = {}
+    for series, value in files.items():
+        if not isinstance(value, str) or _FILE_HASH.fullmatch(value):
+            continue
+        setting = f"dataset.files.{series}"
+        if value not in sent:
+            try:
+                content = read(value)
+            except FileNotFoundError:
+                raise ValueError(f"{setting}: file not found: {value}") from None
+            except IsADirectoryError:
+                raise ValueError(f"{setting}: is a directory: {value}") from None
+            except OSError:
+                raise ValueError(f"{setting}: file is unreadable: {value}") from None
+            try:
+                sent[value] = client.send_file(content)
+            except ServiceError as error:
+                if error.status in (400, 413, 422):
+                    raise ValueError(f"{setting}: {value}: {error.message}") from error
+                raise
+        files[series] = sent[value]
+    return result

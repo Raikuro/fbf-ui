@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from decimal import Decimal
 from typing import Any
 
 import pytest
+import yaml
 from support import FakeService
 
 from fbf.ui.orchestration.api_client import ApiClient, ServiceError
@@ -89,6 +91,51 @@ def test_source_settings_are_preserved(api: ApiClient) -> None:
     canonical = service.config_dto_to_canonical_dict(dto, api)
     assert canonical["dataset"] == {"identifier": "sample"}
     assert canonical["final_value_target"] == [100000]
+
+
+def test_parse_server_file_resolves_data_relative_to_study_and_keeps_hashes(
+    api: ApiClient, service: FakeService, tmp_path: Any
+) -> None:
+    study_dir = tmp_path / "studies"
+    data_dir = study_dir / "data"
+    data_dir.mkdir(parents=True)
+    content = b"date,cpi\n2020-01-01,1.0"
+    data_file = data_dir / "cpi.csv"
+    data_file.write_bytes(content)
+    raw = yaml.safe_load(BASE_YAML)
+    raw["dataset"]["files"] = {"cpi": "data/cpi.csv"}
+    (study_dir / "study.yaml").write_text(
+        yaml.safe_dump(raw, sort_keys=False), encoding="utf-8"
+    )
+    study_service = StudyService(tmp_path)
+
+    dto = study_service.parse_server_file("studies/study.yaml", api)
+    digest = hashlib.sha256(content).hexdigest()
+
+    assert yaml.safe_load(dto.source_yaml or "")["dataset"]["files"] == {"cpi": digest}
+    data_file.unlink()
+    canonical = study_service.config_dto_to_canonical_dict(dto, api)
+    assert canonical["dataset"]["files"] == {"cpi": digest}
+    assert [request.path for request in service.requests].count("/files") == 1
+
+
+def test_parse_yaml_text_resolves_files_from_workspace_root(
+    api: ApiClient, service: FakeService, tmp_path: Any
+) -> None:
+    (tmp_path / "data").mkdir()
+    content = b"date,cpi\n2020-01-01,1.0"
+    (tmp_path / "data" / "cpi.csv").write_bytes(content)
+    raw = yaml.safe_load(BASE_YAML)
+    raw["dataset"]["files"] = {"cpi": "data/cpi.csv"}
+
+    dto = StudyService(tmp_path).parse_yaml_text(
+        yaml.safe_dump(raw, sort_keys=False), api
+    )
+
+    assert yaml.safe_load(dto.source_yaml or "")["dataset"]["files"]["cpi"] == (
+        hashlib.sha256(content).hexdigest()
+    )
+    assert [request.path for request in service.requests].count("/files") == 1
 
 
 def test_editing_one_field_keeps_the_others(api: ApiClient) -> None:

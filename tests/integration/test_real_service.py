@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx2
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 from real_service import (
     _STUDY,
@@ -134,6 +135,34 @@ def test_an_exported_study_repeats_its_run(ui: TestClient) -> None:
     second = _package(ui, again["uuid"])
     for name in ("study.yaml", "summary.csv", "outcomes.csv"):
         assert second[name] == first[name]
+
+
+def test_study_owned_cpi_file_is_in_the_run_package(
+    ui: TestClient,
+    service: RealService,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = tmp_path / "study"
+    workspace.mkdir()
+    cpi_content = (service.data_dir / "cpi.csv").read_bytes()
+    (workspace / "cpi.csv").write_bytes(cpi_content)
+    (workspace / "study.yaml").write_text(
+        _STUDY + "dataset:\n  files:\n    cpi: cpi.csv\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(
+        "fbf.ui.api.study._service._workspace_root", workspace.resolve()
+    )
+
+    form = _post(ui, "/study/parse-path", {"path": "study.yaml"})
+    uuid = _post(ui, "/runs", form, 201)["uuid"]
+    _completed(ui, uuid)
+    package = _package(ui, uuid)
+    exported_study = yaml.safe_load(package["study.yaml"])
+
+    assert package["data/cpi.csv"].encode() == cpi_content
+    assert exported_study["dataset"]["files"]["cpi"] == "data/cpi.csv"
+    assert json.loads(package["manifest.json"])["study_repeats_run"]
 
 
 def test_run_can_be_paused_resumed_and_is_listed_once(ui: TestClient) -> None:

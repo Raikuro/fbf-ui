@@ -74,6 +74,17 @@ def test_study_yaml_keeps_the_texts_that_look_like_numbers() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    "digest",
+    ["1" * 64, "12345e678" + "0" * 55],
+    ids=["digits", "scientific-notation"],
+)
+def test_study_yaml_keeps_file_hashes_as_text(digest: str) -> None:
+    study = {"dataset": {"files": {"cpi": digest}}}
+
+    assert yaml.safe_load(study_yaml(study)) == study
+
+
 def test_decimal_precision_is_retained_and_exact_rate_is_numeric() -> None:
     study = {"allocation_policy": {"equity_allocation": ["0.333333333333333333", "0.04"]}}
 
@@ -183,6 +194,46 @@ class PackageClient(ApiClient):
         yield from (_SUMMARY_CSV,) if data == "summary" else self.outcomes_chunks
 
 
+_CPI_CONTENT = b"date,cpi\n2020-01-01,1.0"
+_CPI_HASH = hashlib.sha256(_CPI_CONTENT).hexdigest()
+_STUDY_WITH_FILE = _STUDY | {"dataset": {"files": {"cpi": _CPI_HASH}}}
+
+
+class FilePackageClient(PackageClient):
+    """A completed run with a custom CPI file in its definition."""
+
+    def __init__(self, *, unreadable: str | None = None) -> None:
+        super().__init__(unreadable=unreadable)
+
+    def study(self, uuid: UUIDType | str) -> RunStudyAnswer:
+        del uuid
+        if self.unreadable is not None:
+            raise ServiceError(409, "study_unreadable", self.unreadable)
+        return {"study": _STUDY_WITH_FILE, "initial_wealth": self.amount}
+
+    def define(
+        self, study: dict[str, Any], initial_wealth: str, *, search_rates: bool = False
+    ) -> DefinitionAnswer:
+        assert study == yaml.safe_load(study_yaml(_STUDY_WITH_FILE))
+        assert initial_wealth == self.amount
+        assert not search_rates
+        return {
+            "definition": "",
+            "definition_hash": self.run_answer["definition_hash"],
+            "study_name": "Equity grid",
+            "configurations": 2,
+            "study": study,
+        }
+
+    def definition(self, uuid: UUIDType | str) -> dict[str, Any]:
+        del uuid
+        return _definition(self.amount) | {"config": {"data_files": {"cpi": _CPI_HASH}}}
+
+    def file(self, sha256: str) -> bytes:
+        assert sha256 == _CPI_HASH
+        return _CPI_CONTENT
+
+
 def _zip(client: PackageClient) -> tuple[bytes, zipfile.ZipFile]:
     content = b"".join(open_package(client, UUID))
     return content, zipfile.ZipFile(io.BytesIO(content))
@@ -234,6 +285,33 @@ def test_manifest_fields_and_file_digests_match_zip_contents() -> None:
             for name in ("study.yaml", "summary.csv", "outcomes.csv")
         },
     }
+
+
+def test_package_contains_study_data_file_and_reusable_yaml() -> None:
+    _, archive = _zip(FilePackageClient())
+    manifest = json.loads(archive.read("manifest.json"))
+    exported_study = yaml.safe_load(archive.read("study.yaml"))
+    data_metadata = manifest["files"]["data/cpi.csv"]
+
+    assert archive.read("data/cpi.csv") == _CPI_CONTENT
+    assert exported_study["dataset"]["files"] == {"cpi": "data/cpi.csv"}
+    assert data_metadata == {
+        "sha256": hashlib.sha256(_CPI_CONTENT).hexdigest(),
+        "bytes": len(_CPI_CONTENT),
+        "rows": 1,
+    }
+
+
+def test_definition_fallback_also_contains_data_files() -> None:
+    _, archive = _zip(FilePackageClient(unreadable="cannot write YAML"))
+    manifest = json.loads(archive.read("manifest.json"))
+
+    assert "study.yaml" not in archive.namelist()
+    assert json.loads(archive.read("definition.json"))["config"]["data_files"] == {
+        "cpi": _CPI_HASH
+    }
+    assert archive.read("data/cpi.csv") == _CPI_CONTENT
+    assert manifest["files"]["data/cpi.csv"]["rows"] == 1
 
 
 def _serve_run(service: FakeService, run: dict[str, Any]) -> None:

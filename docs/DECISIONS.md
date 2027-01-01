@@ -230,14 +230,20 @@ two runs can start in different months.
 
 ## D016. Export a Run with What Repeats It
 
-**Decision:** `/runs/{uuid}/package` gives a completed run as a ZIP: `study.yaml`, `summary.csv` and `outcomes.csv`, the bytes that `fbf-api` writes and
-`fbf export` saves, and `manifest.json`, with the run, `definition_hash`, `data_hash`, the versions, the initial capital, and the SHA-256 of each
-file. Each chart is saved as an image or as its figures in CSV, and both name the run, the configuration or the parameters
-shown, the versions, and the hashes.
+**Decision:** `/runs/{uuid}/package` gives a completed run as a ZIP: `study.yaml`, any study-owned
+files as `data/<series>.csv`, `summary.csv` and `outcomes.csv`, the bytes that `fbf-api` writes
+and `fbf export` saves, and `manifest.json`, with the run, `definition_hash`, `data_hash`, the
+versions, the initial capital, and the SHA-256, byte count, and CSV row count of each file. The
+study YAML names included data files by their package paths. Each chart is saved as an image or as
+its figures in CSV, and both name the run, the configuration or the parameters shown, the versions,
+and the hashes.
 
-`GET /runs/{uuid}/study` of `fbf-api` gives the study of the run and its capital, and `study_yaml` writes it as YAML. The server asks the service to read that YAML again and compares its
-`definition_hash` with that of the run. If they differ, `study_repeats_run` is false, `study_note` says why, and the package adds `definition.json`, the
-exact text that the service hashed. It happens with a run of `fbf run --initial-capital`, because a study YAML has no capital.
+`GET /runs/{uuid}/study` of `fbf-api` gives the study of the run and its capital, and `study_yaml`
+writes it as YAML. The server asks the service to read that YAML again and compares its
+`definition_hash` with that of the run. If they differ, `study_repeats_run` is false, `study_note`
+says why, and the package adds `definition.json`, the exact text that the service hashed. This
+happens with a run of `fbf run --initial-capital`, because a study YAML has no capital. When YAML
+cannot represent the study, the package still includes its data files from the definition.
 
 The ZIP is written while the CSV arrive from the service, in chunks. An error halfway cuts the download, so that the browser reports it as failed.
 
