@@ -1,6 +1,6 @@
 # 020 - One Copy of the Code of the Pages
 
-- **Status:** proposed
+- **Status:** done
 - **Version:** unassigned
 - **Priority:** low
 - **Created:** 2026-12-31
@@ -26,6 +26,6 @@ no use. About 300 lines less.
 
 ## Acceptance criteria
 
-- [ ] Each function of the pages exists once
-- [ ] The same rate is shown equal in every page
-- [ ] `python-multipart` is not required
+- [x] Each function of the pages exists once
+- [x] The same rate is shown equal in every page
+- [x] `python-multipart` is not required
