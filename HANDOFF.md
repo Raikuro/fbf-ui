@@ -3,8 +3,7 @@
 Where things stand now. The coordinator rewrites this file at the end of each block and
 always before stopping. It holds one current state, not a log: Git keeps earlier ones.
 
-- **Done last:** the service is part of the package `fbf-core` (D055 there). Before, every statement of the documents was checked (card 055 of `fbf-core`), the UI works without Core, and the CSV
-  of a rate search has its portfolio and horizon.
+- **Done last:** a study can name its own data files, and the package of a run has them (card 064 of `fbf-core`). It needs `fbf-api` with `POST /files`.
 - **In progress:** nothing.
 - **Waiting for the owner:** card 013, a look at the UI in real use, which
   the owner deferred.
