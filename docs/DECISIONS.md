@@ -73,8 +73,7 @@ Runs in the threads of the web server were lost when it restarted, finished resu
 ### Decision
 A study reaches the UI in these ways, and none is stored in the server:
 1. **Text**, pasted or read by the page from a file of the browser (`POST /api/v1/study/parse-text`).
-2. **Upload** of a YAML file (`POST /api/v1/study/upload`), which the pages do not use.
-3. **Path in the server** (`POST /api/v1/study/parse-path`), which must resolve inside the directory where the UI was started (`StudyService.workspace_root`). Paths that leave it, also with `../`, are refused with HTTP 403.
+2. **Path in the server** (`POST /api/v1/study/parse-path`), which must resolve inside the directory where the UI was started (`StudyService.workspace_root`). Paths that leave it, also with `../`, are refused with HTTP 403.
 
 The UI writes no file in the server. Studies and results that last are in `fbf-api`, and an export goes to the browser ([D016](#d016-export-a-run-with-what-repeats-it)).
 
@@ -95,7 +94,7 @@ Prevents duplicate financial configuration models while preventing presentation/
 ## ADR 005: Visualization Pipeline Architecture
 
 ### Decision
-All financial calculations belong to `fbf-core`, and the UI reads their results from `fbf-api`. A chart whose data must be derived (bins, units, marks) is a specification built by `fbf.ui.visualization`, as those of `/optimize`; a chart that only draws the figures of a DTO, as those of `/results/{run_id}` and `/compare`, is built in its page from that DTO. Each chart has one implementation. The UI may count, sort, group, and take percentiles of the outcomes that it received; it never judges success or calculates a rate.
+All financial calculations belong to `fbf-core`, and the UI reads their results from `fbf-api`. Each page builds its charts from the figures of a DTO, and the API sends figures, not chart specifications. Figures that must be derived, such as the bins and percentiles of `/optimize/{run_id}/distribution`, are calculated in Python (`fbf.ui.wealth_distribution`). The UI may count, sort, group, and take percentiles of the outcomes that it received; it never judges success or calculates a rate.
 
 No financial calculation goes in the JavaScript of the charts or in the templates.
 
@@ -105,7 +104,7 @@ No financial calculation goes in the JavaScript of the charts or in the template
 
 ### Decision
 1. The datasets are in the data directory of `fbf-api`. The UI has no data directory and no field for one.
-2. The identity of the data of a run is its `data_hash`, and that of its study, `definition_hash`, as D001 of `fbf-core` defines them. The page of the run shows both, and the chart of `/optimize` carries them.
+2. The identity of the data of a run is its `data_hash`, and that of its study, `definition_hash`, as D001 of `fbf-core` defines them. The page of the run shows both, and the files that the browser exports carry them.
 3. A study YAML describes the study, not where its data are. Its `dataset:` block can set the historical cutoff and the projection; its `identifier` is accepted and ignored.
 
 ### Consequences

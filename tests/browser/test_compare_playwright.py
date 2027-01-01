@@ -350,6 +350,27 @@ def test_six_is_the_limit_and_a_configuration_is_not_repeated(
     expect(page.locator("#compare-picker-limit")).to_have_text("Six configurations is the limit.")
 
 
+def test_success_rate_rounds_three_of_two_thousand_half_up(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    configs = [
+        _configuration(0, "0.6", "0.04") | {"simulations": 2000, "successes": 3},
+        _configuration(1, "0.6", "0.05"),
+        _configuration(2, "0.8", "0.04"),
+        _configuration(3, "0.8", "0.05"),
+        _configuration(4, "1.0", "0.04"),
+        _configuration(5, "1.0", "0.05"),
+    ]
+    fake_service.answers[("GET", f"/runs/{RUN_A}/results")] = [
+        (200, _results(configs))
+    ]
+    page.goto(_url(app_server, (RUN_A, 0), (RUN_A, 1)))
+    _wait_complete(page)
+    assert _column(page, 0)[2] == "0.2%"
+    page.locator("#curve-details summary").click()
+    assert "0.2%" in page.locator("#curve-data-wrap").inner_text()
+
+
 def test_curve_and_its_parameters(page: Page, app_server: SimpleNamespace) -> None:
     page.goto(_url(app_server, (RUN_A, 0), (RUN_A, 1)))
     _wait_complete(page)

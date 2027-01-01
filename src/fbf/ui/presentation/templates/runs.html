@@ -51,12 +51,6 @@ let refreshTimer = null;
 let listVersion = 0;
 const inFlightActions = new Set();
 
-function makeCell(text) {
-    const td = document.createElement('td');
-    td.textContent = text == null ? '-' : String(text);
-    return td;
-}
-
 function formatDuration(started, finished) {
     if (!started) return '-';
     const start = new Date(started).getTime();

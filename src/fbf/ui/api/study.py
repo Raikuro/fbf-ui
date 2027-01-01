@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, File, UploadFile, status
+from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
 from fbf.ui.api.dependencies import Client
@@ -36,35 +36,6 @@ class ExportYamlResponse(BaseModel):
     """YAML document generated from a study form DTO."""
 
     yaml_content: str
-
-
-@router.post("/upload", response_model=StudyConfigDTO)
-async def upload_study_yaml(file: UploadFile = File(...)) -> StudyConfigDTO:  # noqa: B008
-    """Parse uploaded YAML study configuration file."""
-    if not file.filename:
-        raise http_error(status.HTTP_400_BAD_REQUEST, "EMPTY_CONTENT", "No file selected.")
-
-    contents = await file.read()
-    if not contents:
-        raise http_error(status.HTTP_400_BAD_REQUEST, "EMPTY_CONTENT", "Uploaded file is empty.")
-
-    if len(contents) > _service.MAX_UPLOAD_BYTES:
-        raise http_error(
-            status.HTTP_400_BAD_REQUEST,
-            "FILE_TOO_LARGE",
-            f"File size exceeds maximum limit of {_service.MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
-        )
-
-    try:
-        raw_text = contents.decode("utf-8")
-    except UnicodeDecodeError:
-        raise http_error(
-            status.HTTP_400_BAD_REQUEST,
-            "INVALID_ENCODING",
-            "File encoding is not valid UTF-8.",
-        ) from None
-
-    return _parse_text_internal(raw_text)
 
 
 @router.post("/parse-path", response_model=StudyConfigDTO)

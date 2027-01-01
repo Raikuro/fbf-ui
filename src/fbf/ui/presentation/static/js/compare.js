@@ -67,48 +67,6 @@ let trajectoryChart = null;
 let curveExportData = null;
 let trajectoryExportData = null;
 
-function fetchUrl(url, controller) {
-    return fetch(url, controller ? { signal: controller.signal } : undefined).then(async response => {
-        if (!response.ok) {
-            const error = new Error(await readErrorMessage(response, 'Request failed'));
-            error.status = response.status;
-            throw error;
-        }
-        return response.json();
-    });
-}
-
-function formatMoney(value, code) {
-    if (value == null || value === '') return '-';
-    const number = Number(value);
-    if (!Number.isFinite(number)) return '-';
-    const formatted = number.toLocaleString('en-US', { maximumFractionDigits: 0 });
-    return code ? formatted + ' ' + code : formatted;
-}
-
-function formatDrawdown(value) {
-    if (value == null) return '-';
-    const number = Number(value);
-    if (!Number.isFinite(number)) return '-';
-    if (number === 0) return '0.00%';
-    return '-' + (Math.abs(number) * 100).toFixed(2) + '%';
-}
-
-function formatMoneyShort(value) {
-    if (value == null || !Number.isFinite(Number(value))) return '-';
-    const number = Number(value);
-    const abs = Math.abs(number);
-    if (abs >= 1000000) return (number / 1000000).toFixed(1) + 'M';
-    if (abs >= 1000) return (number / 1000).toFixed(0) + 'K';
-    return String(Math.round(number));
-}
-
-function makeCell(text) {
-    const td = document.createElement('td');
-    td.textContent = text == null ? '-' : String(text);
-    return td;
-}
-
 function makeHeader(text) {
     const th = document.createElement('th');
     th.scope = 'col';
@@ -272,7 +230,7 @@ async function readRunPage() {
             + (runPagesNext ? '&before=' + encodeURIComponent(runPagesNext) : '');
         let answer;
         try {
-            answer = await fetchUrl(url);
+            answer = await fetchJson(url);
         } catch (error) {
             if (!runPagesNext || error.status !== 404 || restarts === 3) throw error;
             restarts += 1;
@@ -332,7 +290,7 @@ async function ensurePreselectedRun() {
         return;
     }
     try {
-        const run = await fetchUrl('/api/v1/runs/' + encodeURIComponent(target));
+        const run = await fetchJson('/api/v1/runs/' + encodeURIComponent(target));
         if (run.state !== 'completed') {
             PICKER_ERROR.textContent = 'The preselected run is not completed.';
             show(PICKER_ERROR, true);
@@ -370,7 +328,7 @@ async function loadConfigurationsForRun(runId) {
     setLoadingOption(CONFIG_SELECT);
     updateAddState();
     try {
-        const answer = await fetchUrl('/api/v1/runs/' + encodeURIComponent(runId) + '/results');
+        const answer = await fetchJson('/api/v1/runs/' + encodeURIComponent(runId) + '/results');
         if (request !== pickerGeneration || currentPickerRun !== runId) return;
         const configurations = Array.isArray(answer.configurations) ? answer.configurations : [];
         const names = findChangingNames(configurations);
@@ -452,7 +410,10 @@ async function renderSelectionState() {
     if (!selections.length) return;
     if (selections.length >= 2 && !hasChart()) showChartNotice();
     try {
-        const answer = await fetchUrl('/api/v1/compare?' + selectionQuery(), controller);
+        const answer = await fetchJson(
+            '/api/v1/compare?' + selectionQuery(),
+            controller ? { signal: controller.signal } : undefined
+        );
         if (gen !== generation) return;
         compared = answer;
         show(CHOSEN_LOADING, false);
@@ -525,7 +486,7 @@ function renderFigures(answer) {
         tr.appendChild(th);
         answer.configurations.forEach(item => {
             let value = item.configuration[key];
-            if (kind === 'success' && value != null) value = (Number(value) * 100).toFixed(1) + '%';
+            if (kind === 'success') value = value == null ? '-' : formatPercentRounded(value, 1);
             if (kind === 'money') value = formatMoney(value, answer.currency);
             if (kind === 'drawdown') value = formatDrawdown(value);
             tr.appendChild(makeCell(value));
@@ -567,7 +528,10 @@ async function requestCurve(gen, x, line) {
     show(CURVE_CHART_WRAP, false);
     show(CURVE_DETAILS, false);
     try {
-        const answer = await fetchUrl('/api/v1/compare/curve?' + params.toString(), curveController);
+        const answer = await fetchJson(
+            '/api/v1/compare/curve?' + params.toString(),
+            { signal: curveController.signal }
+        );
         if (gen !== generation || request !== curveGeneration) return;
         show(CURVE_LOADING, false);
         renderCurve(answer);
@@ -641,7 +605,7 @@ function renderCurveChart(answer) {
         lines.forEach(line => {
             const point = line.points.find(candidate => Number(candidate.x) === Number(x));
             tr.appendChild(makeCell(point && point.success_rate != null
-                ? (Number(point.success_rate) * 100).toFixed(1) + '%' : '-'));
+                ? formatPercentRounded(point.success_rate, 1) : '-'));
         });
         tbody.appendChild(tr);
     });
@@ -665,7 +629,9 @@ function renderCurveChart(answer) {
                     : answer.line + ': ' + (line.value == null ? 'None' : String(line.value)),
                 data: line.points.map(point => ({
                     x: point.x,
-                    y: point.success_rate == null ? null : Number(point.success_rate) * 100,
+                    y: point.success_rate == null
+                        ? null : Number(formatRoundedScaled(point.success_rate, 2, 10)),
+                    success_rate: point.success_rate,
                     successes: point.successes,
                     simulations: point.simulations,
                 })),
@@ -687,7 +653,10 @@ function renderCurveChart(answer) {
                 legend: { labels: { color: '#94a3b8' } },
                 tooltip: { callbacks: { label(context) {
                     const point = context.raw;
-                    return context.dataset.label + ': ' + context.parsed.y.toFixed(1) + '% (' + point.successes + '/' + point.simulations + ')';
+                    const rate = point.success_rate == null
+                        ? '-' : formatPercentRounded(point.success_rate, 1);
+                    return context.dataset.label + ': ' + rate
+                        + ' (' + point.successes + '/' + point.simulations + ')';
                 } } },
             },
         },
@@ -741,7 +710,10 @@ async function loadStartMonths(gen) {
     show(TRAJECTORY_CARD, false);
     try {
         const params = selectionQuery();
-        const answer = await fetchUrl('/api/v1/compare/start-months?' + params, selectionController);
+        const answer = await fetchJson(
+            '/api/v1/compare/start-months?' + params,
+            { signal: selectionController.signal }
+        );
         if (gen !== generation) return;
         startMonthsAnswer = answer;
         show(START_LOADING, false);
@@ -915,7 +887,7 @@ async function loadTrajectories(month) {
             + '/configurations/' + selection.index
             + '/trajectories/' + cohort;
         try {
-            const answer = await fetchUrl(url, trajectoryController);
+            const answer = await fetchJson(url, { signal: trajectoryController.signal });
             if (gen !== trajectoryGeneration) return;
             datasets.push({
                 label: letters[position] + ' ' + (compared && compared.configurations[position]
@@ -983,9 +955,6 @@ async function loadTrajectories(month) {
     }
 }
 
-function hasChart() {
-    return typeof window.Chart !== 'undefined' && typeof window.Chart === 'function';
-}
 FbfExport.chartButtons(document.getElementById('curve-chart'), function () {
     return curveChart && curveExportData;
 });

@@ -134,7 +134,7 @@ def test_start_optimization_rejects_extra_fields(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-def test_optimize_result_builds_curve_chart(
+def test_optimize_result_returns_curve_data(
     client: TestClient, service: FakeService
 ) -> None:
     completed = run_answer(
@@ -152,8 +152,6 @@ def test_optimize_result_builds_curve_chart(
     assert data["result"]["precision"] == 0.001
     assert len(data["result"]["points"]) == 101
     assert [s["status"] for s in data["result"]["solutions"]] == ["found", "none"]
-    assert data["chart"]["reproducibility"]["definition_hash"] == "d" * 64
-    assert data["chart"]["reproducibility"]["finished_at"] == "2026-01-01T00:02:00+00:00"
     assert service.requests[2].query == {"target": "0.95"}
 
 
@@ -177,6 +175,10 @@ def test_optimize_distribution_uses_decimal_rate(
     assert data["depletion_probability"] == 0.5
     assert data["preservation_probability"] == 1.0
     assert data["percentiles"] == {"p10": 1500000.0, "p50": 1500000.0, "p90": 1500000.0}
+    assert len(data["bins"]) == 21
+    assert data["bins"][-1] == {
+        "label": "≥ 1.5M", "lower": 1500000.0, "upper": None, "count": 1, "share": 1.0
+    }
     assert service.requests[-1].query["configuration_index"] == "80"
 
 

@@ -434,6 +434,21 @@ def test_selector_populated_with_changing_parameters_only(
     assert "inflation" not in first_label
 
 
+def test_success_rate_rounds_three_of_two_thousand_half_up(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    configurations = [item["config"] for item in CONFIG_DATA]
+    configurations[0] = configurations[0] | {
+        "simulations": 2000,
+        "successes": 3,
+    }
+    fake_service.answers[("GET", f"/runs/{RUN_ID}/results")] = [
+        (200, {"complete": True, "configurations": configurations})
+    ]
+    _open(page, app_server)
+    expect(page.locator("#summary-grid")).to_contain_text("0.2%", timeout=10000)
+
+
 def test_changing_configuration_updates_summary_charts_and_url(
     page: Page, app_server: SimpleNamespace, fake_service: FakeService
 ) -> None:

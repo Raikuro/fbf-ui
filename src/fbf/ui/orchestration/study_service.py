@@ -154,8 +154,6 @@ def study_configuration_to_dto(config: StudyConfiguration) -> StudyConfigDTO:
 class StudyService:
     """Orchestrates study parsing, DTO adaptation, and plan validation."""
 
-    MAX_UPLOAD_BYTES: int = 2 * 1024 * 1024  # 2 MB limit
-
     def __init__(self, workspace_root: Path | None = None) -> None:
         self._workspace_root = (workspace_root or Path.cwd()).resolve()
 
