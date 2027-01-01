@@ -3,15 +3,15 @@
 `fbf-ui` is the web interface of the **FIRE Backtesting Framework (FBF)**: web pages to edit
 studies, run them, find safe withdrawal rates (SWR), and explore their results in charts.
 
-It is a client of the service `fbf-api`, which reads, runs, and stores the studies, as `fbf-cli`
-is. It does not need `fbf-core`. See [ARCHITECTURE.md](ARCHITECTURE.md).
+It is a client, over HTTP, of the service `fbf-api`, which reads, runs, and stores the studies,
+as `fbf-cli` is. It does not need `fbf-core`. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
 ## Features
 
 - **Study editor**: loads a YAML study, edits it in a form, and exports it.
-- **Charts**: Cohort × horizon heatmap, wealth distribution, failure timeline, and trajectories of stored results; SWR curve and terminal wealth histogram at `/optimize`; configurations of one run or of several side by side at `/compare`. See the [catalog](docs/VISUALIZATION_CATALOG.md).
+- **Charts** of the results of a run, of a rate search at `/optimize`, and of configurations side by side at `/compare`. See the [catalog](docs/VISUALIZATION_CATALOG.md).
 - **Runs**: `/runs` lists those of the service, also the ones sent with the CLI. They continue if the UI stops.
 - **Export**: a completed run with its study and its results, and each chart as an image or CSV.
 

@@ -41,11 +41,11 @@ ApiClient ──HTTP──► fbf-api
 ### 2.1 API Seam & Frontend Independence (ADR 001)
 * FastAPI provides a strongly typed REST / HTTP API boundary.
 * The API exposes decoupled DTOs (`Pydantic` schemas) rather than raw `fbf-core` domain objects.
-* Pages are Jinja2 HTML templates that call the API and draw with Chart.js, which is in `static/vendor/`. Their common helpers are in one script, `static/js/shared.js`.
+* Pages are Jinja2 HTML templates that call the API and draw with Chart.js, which is in `static/vendor/`. The scripts that several pages use are in `static/js/`.
 * Another frontend can replace the pages without changing the application or domain contracts.
 
 ### 2.2 Application Orchestration
-* `ApiClient`: the routes of `fbf-api` that the UI uses. A refusal of the service reaches the browser with its status, code, and message. A service that does not answer is a 503 that says how to start it.
+* `ApiClient`: the routes of `fbf-api` that the UI uses. A refusal of the service reaches the browser with its status, code, and message, except that of a study, which the study routes and the sending of a run answer with codes of the UI. A service that does not answer is a 503 that says how to start it.
 * `StudyService`: maps a study to the form and back, and writes the edited YAML. `study_file` turns YAML into the JSON that `POST /definitions` reads. Validation and preview also ask for an estimate.
 * `run_service`: sends, lists, cancels, pauses, resumes, and deletes runs, and builds the statistics, the cohort grid, and the trajectories of one configuration ([D012](docs/DECISIONS.md)).
 * `optimization_service`: sends a rate search as a study, and reads its curve and highest rates ([D011](docs/DECISIONS.md)).

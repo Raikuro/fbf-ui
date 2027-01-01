@@ -865,22 +865,25 @@ def test_optimization_curve_and_histogram_csv_rows(
     identity = _identity_row(configuration=None, page=page)
     assert curve_rows == [
         ["withdrawal_rate", "cohorts", "not_depleted", "not_depleted_rate",
-         "preserved", "preserved_rate", "run", "configuration_index",
-         "study_name", "core_version", "ui_version", "definition_hash", "data_hash"],
-        ["0.03", "3", "1", "0.3333333333333333", "2", "0.6666666666666666", *identity],
-        ["0.04", "3", "2", "0.6666666666666666", "3", "1", *identity],
-        ["0.05", "3", "3", "1", "0", "0", *identity],
+         "preserved", "preserved_rate", "equity_allocation", "horizon_years", "run",
+         "configuration_index", "study_name", "core_version", "ui_version",
+         "definition_hash", "data_hash"],
+        ["0.03", "3", "1", "0.3333333333333333", "2", "0.6666666666666666",
+         "1", "30", *identity],
+        ["0.04", "3", "2", "0.6666666666666666", "3", "1",
+         "1", "30", *identity],
+        ["0.05", "3", "3", "1", "0", "0", "1", "30", *identity],
     ]
 
     _, histogram_rows = _csv_download(
         page, page.locator(".export-actions").nth(1).locator("button").nth(1)
     )
     assert histogram_rows == [
-        ["withdrawal_rate", "bin", "cohorts", "share", "run",
+        ["withdrawal_rate", "bin", "cohorts", "share", "equity_allocation", "horizon_years", "run",
          "configuration_index", "study_name", "core_version", "ui_version",
          "definition_hash", "data_hash"],
-        ["0.04", "0–100", "2", "0.25", *identity],
-        ["0.04", "100–200", "6", "0.75", *identity],
+        ["0.04", "0–100", "2", "0.25", "1", "30", *identity],
+        ["0.04", "100–200", "6", "0.75", "1", "30", *identity],
     ]
 
 

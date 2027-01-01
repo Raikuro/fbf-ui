@@ -965,7 +965,9 @@
                 point.depletion_success_count,
                 point.depletion_success_rate,
                 point.preservation_success_count,
-                point.preservation_success_rate
+                point.preservation_success_rate,
+                result.equity_allocation,
+                result.horizon_years
             ];
         });
         curveExportData = {
@@ -976,7 +978,7 @@
                 horizon_years: result.horizon_years,
                 target_success_rate: result.target_success_rate
             },
-            columns: ['withdrawal_rate', 'cohorts', 'not_depleted', 'not_depleted_rate', 'preserved', 'preserved_rate'],
+            columns: ['withdrawal_rate', 'cohorts', 'not_depleted', 'not_depleted_rate', 'preserved', 'preserved_rate', 'equity_allocation', 'horizon_years'],
             rows: curveRows,
             runs: [{ run: result.run_id, configuration: null, label: null }]
         };
@@ -1121,14 +1123,20 @@
         histogramExportData = {
             chart: histogramChart,
             name: 'terminal-wealth-histogram',
-            details: { withdrawal_rate: data.withdrawal_rate },
-            columns: ['withdrawal_rate', 'bin', 'cohorts', 'share'],
+            details: {
+                equity_allocation: currentResult.equity_allocation,
+                horizon_years: currentResult.horizon_years,
+                withdrawal_rate: data.withdrawal_rate
+            },
+            columns: ['withdrawal_rate', 'bin', 'cohorts', 'share', 'equity_allocation', 'horizon_years'],
             rows: bins.map(function (bin) {
                 return [
                     data.withdrawal_rate,
                     bin.label,
                     bin.count,
-                    bin.share
+                    bin.share,
+                    currentResult.equity_allocation,
+                    currentResult.horizon_years
                 ];
             }),
             runs: [{ run: currentRunId, configuration: null, label: null }]

@@ -50,7 +50,7 @@ checkout instead.
 PostgreSQL in Docker through `tests/real_service.py`, from the installed checkout `../fbf-api` or the one in
 `FBF_API_DIR`, and are skipped without an installed checkout of `fbf-api` and the data of `fbf-core`, next to
 this repository. The browser file also runs Chromium
-against the UI under uvicorn. The other tests use the fake service of `tests/support.py`.
+against the UI under uvicorn. The other tests that need a service use the fake one of `tests/support.py`.
 
 For interface changes, also check in the running application:
 

@@ -55,7 +55,7 @@ It does not import or install `fbf-core`, so it does not interpret studies. It t
 
 `fbf-cli` is a client of the same service, so each sees the runs of the other.
 
-The server keeps no state: every answer comes from requests to the service made at that moment. The address of the service is `api.url` in `fbf-ui.toml`, at the root of the repository, or in the file that `FBF_UI_CONFIG` names. An unknown setting or a file that cannot be used stops the start.
+The server keeps no state: every answer comes from requests to the service made at that moment. Its only setting is the address of the service ([README](../README.md#run)). An unknown setting or a file that cannot be used stops the start.
 
 ### Rationale
 A UI with its own Core could read a study differently from the Core that runs it, and had to install NumPy and Numba, which it did not use.
@@ -63,7 +63,7 @@ A UI with its own Core could read a study differently from the Core that runs it
 Runs in the threads of the web server were lost when it restarted, finished results stayed in its memory, and its database was not the one of the CLI. One service gives one queue, one memory limit, and one place for the results.
 
 ### Rejected Alternatives
-* *Calls from the browser to the service*: it accepts only local requests of its own address, and its JSON would become the contract of the pages.
+* *Calls from the browser to the service*: it sends no CORS headers, so a page of the UI cannot read it, and its JSON would become the contract of the pages.
 * *A cache of results in the server*: reading a configuration takes less than a second, and a cache would be state again.
 * *One client shared with `fbf-cli`*: D009 of that repository has the reasons.
 * *A linter for the JavaScript*: its files have no syntax errors, the browser tests use the pages, and it would add Node to the tools.
@@ -96,7 +96,7 @@ Prevents duplicate financial configuration models while preventing presentation/
 ## ADR 005: Visualization Pipeline Architecture
 
 ### Decision
-All financial calculations belong to `fbf-core`, and the UI reads their results from `fbf-api`. Each page builds its charts from the figures of a DTO, and the API sends figures, not chart specifications. Figures that must be derived, such as the bins and percentiles of `/optimize/{run_id}/distribution`, are calculated in Python (`fbf.ui.wealth_distribution`). The UI may count, sort, group, and take percentiles of the outcomes that it received; it never judges success or calculates a rate.
+All financial calculations belong to `fbf-core`, and the UI reads their results from `fbf-api`. Each page builds its charts from the figures of a DTO, and the API sends figures, not chart specifications. Figures that must be derived, such as the bins and percentiles of `/optimize/{run_id}/distribution`, are calculated in Python (`fbf.ui.wealth_distribution`). The UI may count, sort, group, and take percentiles of the outcomes that it received, and divide a count of successes by a count of simulations. It never judges whether a simulation succeeded, and never searches for a withdrawal rate.
 
 No financial calculation goes in the JavaScript of the charts or in the templates.
 
@@ -106,7 +106,7 @@ No financial calculation goes in the JavaScript of the charts or in the template
 
 ### Decision
 1. The datasets are in the data directory of `fbf-api`. The UI has no data directory and no field for one.
-2. The identity of the data of a run is its `data_hash`, and that of its study, `definition_hash`, as D001 of `fbf-core` defines them. The page of the run shows both, and the files that the browser exports carry them.
+2. The identity of the data of a run is its `data_hash`, and that of its study, `definition_hash`, as D001 of `fbf-core` defines them ([where the UI shows them](../ARCHITECTURE.md#4-reproducibility-identity)).
 3. A study YAML describes the study, not where its data are. Its `dataset:` block can set the historical cutoff and the projection; its `identifier` is accepted and ignored.
 
 ### Consequences
@@ -136,7 +136,7 @@ Core judges both. The curve comes from the results of the run, and the highest r
 `/highest-rates` (D048 of `fbf-core`, D006 of `fbf-api`). The target is a parameter of the result, so changing it
 needs no new run.
 
-**Why:** A search is a run like any other: it survives a restart, and the CLI sees it. With 8 to 16 workers it takes about 6 seconds.
+**Why:** A search is a run like any other: it survives a restart, and the CLI sees it. With several workers it takes seconds.
 
 **Alternatives rejected:** Comparing final wealth with initial wealth in the UI duplicates financial logic.
 `ConstantWithdrawalPolicy` withdraws a share of the current balance; in the ERN data, 100 % equity and 30 years,
@@ -161,8 +161,8 @@ The trajectories are those of three real cohorts, with the lowest, the median, a
 one more that the user chooses. Among cohorts with the same final wealth, the lowest is the one that failed first.
 
 **Why:** Success depends strongly on the parameters, so an average over them would mislead. The service calculates
-the months when somebody asks: those of the 2,099 cohorts of one configuration are 132 MB and 22 seconds, and those of one
-cohort, a fraction of a second.
+the months when somebody asks: those of all the cohorts of one configuration, about 2,000, are more than 100 MB and many seconds,
+and those of one cohort, a fraction of a second.
 
 **Alternatives rejected:** Percentiles by month over all the cohorts, because of that cost; and their lines are no cohort that
 existed. A success-rate bar chart, because it loses the horizon. An HTML table, because thousands of DOM cells are
@@ -193,8 +193,8 @@ ASGI middleware, because `BaseHTTPMiddleware` ends a response that an error cut 
 
 ## D014. The Board Reads the Whole List Again
 
-**Decision:** `/runs` asks for every page that the user has loaded 3 seconds after the last answer, also when no run is
-active, and not while its tab is hidden. An answer requested before an action ended is discarded. The duration of a
+**Decision:** `/runs` asks for every page that the user has loaded 3 seconds after the last answer, or 5 after an error,
+also when no run is active, and not while its tab is hidden. An answer requested before an action ended is discarded. The duration of a
 run is the time since its first start, with its pauses.
 
 **Why:** Runs also come from the CLI and change there, so the service is the only place that knows the list. The service
