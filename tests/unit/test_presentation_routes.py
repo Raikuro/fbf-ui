@@ -144,7 +144,8 @@ def test_cwd_independence(tmp_path: object) -> None:
     original_cwd = os.getcwd()
     try:
         os.chdir(str(tmp_path))
-        app = create_app()
+        # Not the address of the configuration, where a service of the user can be.
+        app = create_app(Settings("http://127.0.0.1:1"))
         with TestClient(app, base_url="http://localhost") as test_client:
             res = test_client.get("/")
             assert res.status_code == 200
