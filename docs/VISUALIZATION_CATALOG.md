@@ -44,5 +44,5 @@ From two to six configurations ([D015](DECISIONS.md#d015-compare-chosen-configur
 
 | Visualization | Purpose | Needs |
 |---|---|---|
-| Valuation sensitivity (CAPE) | Failure probability and safe rate by CAPE at the start of retirement, as charts | The service gives both with `start`. The UI shows only the success rate, in the table of `/results` |
+| Valuation sensitivity (CAPE) | Failure probability and safe rate by CAPE at the start of retirement, as charts | The service gives both with `start`. The UI shows the success rate by CAPE, in a table of `/results`, and no safe rate |
 | Equity glidepath analysis | Compare static allocations with changing ones, by safe rate, drawdown, and median wealth | results of several strategies |
