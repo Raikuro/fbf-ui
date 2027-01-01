@@ -333,10 +333,10 @@ def _highest_rates(
 
 def get_result(
     client: ApiClient, uuid: UUID | str, target_success_rate: Decimal
-) -> tuple[SwrCurveResultDTO, RunDTO]:
+) -> SwrCurveResultDTO:
     """Build the SWR curve and solutions from a completed search run."""
     target = Decimal(str(target_success_rate))
-    run = _completed_run(client, uuid)
+    _completed_run(client, uuid)
     results = run_service.get_results(client, uuid)
     depletion, preservation = _search_rates(results.configurations)
     rates = sorted(depletion)
@@ -356,7 +356,7 @@ def get_result(
     horizon_years = int(_as_decimal(sample["horizon_years"]))
     initial_wealth = float(run_service.initial_wealth(client.definition(uuid)))
 
-    result = SwrCurveResultDTO(
+    return SwrCurveResultDTO(
         run_id=str(uuid),
         equity_allocation=equity_allocation,
         horizon_years=horizon_years,
@@ -366,14 +366,13 @@ def get_result(
         points=points,
         solutions=solutions,
     )
-    return result, run
 
 
 def get_distribution(
     client: ApiClient, uuid: UUID | str, withdrawal_rate: Decimal
-) -> tuple[SwrCurvePointDTO, tuple[float, ...], RunDTO]:
+) -> tuple[SwrCurvePointDTO, tuple[float, ...]]:
     """Build one withdrawal-rate point and the depletion terminal wealth."""
-    run = _completed_run(client, uuid)
+    _completed_run(client, uuid)
     results = run_service.get_results(client, uuid)
     depletion, preservation = _search_rates(results.configurations)
     requested = Decimal(str(withdrawal_rate))
@@ -388,4 +387,4 @@ def get_distribution(
         uuid, depletion[requested].configuration_index
     )
     wealth = tuple(float(Decimal(outcome["final_wealth"])) for outcome in outcomes)
-    return point, wealth, run
+    return point, wealth

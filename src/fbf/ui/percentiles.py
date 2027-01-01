@@ -1,4 +1,4 @@
-"""Linear-interpolated percentiles shared by statistics and charts."""
+"""Linear-interpolated percentiles shared by the statistics and the wealth distribution."""
 
 from __future__ import annotations
 

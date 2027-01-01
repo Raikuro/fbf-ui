@@ -24,7 +24,7 @@ uses `fbf-core` only to read and write studies. See [ARCHITECTURE.md](ARCHITECTU
 | Python 3.13 or later | |
 | `fbf-core`, which installs NumPy and Numba | Checking studies and writing their definition |
 | PyYAML | Reading and writing the studies |
-| FastAPI, Uvicorn, Pydantic, Jinja2, `python-multipart` | The server, its pages, and the files that it receives |
+| FastAPI, Uvicorn, Pydantic, Jinja2 | The server and its pages |
 | A running [`fbf-api`](https://github.com/Raikuro/fbf-api) | Running and storing the studies |
 
 The packages are not published yet, so install `fbf-core` from a checkout next to this repository:

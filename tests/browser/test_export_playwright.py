@@ -833,16 +833,14 @@ def test_optimization_curve_and_histogram_csv_rows(
             content_type="application/json",
             body=json.dumps({
                 "withdrawal_rate": 0.04,
+                "total_cohorts": 8,
                 "depletion_probability": 0.5,
                 "preservation_probability": 0.75,
                 "percentiles": {"p10": 123_456, "p50": 234_567, "p90": 345_678},
-                "chart": {
-                    "labels": ["0–100", "100–200"],
-                    "datasets": [{"data": [
-                        {"count": 2, "share": 0.25},
-                        {"count": 6, "share": 0.75},
-                    ]}],
-                },
+                "bins": [
+                    {"label": "0–100", "lower": 0, "upper": 100, "count": 2, "share": 0.25},
+                    {"label": "100–200", "lower": 100, "upper": 200, "count": 6, "share": 0.75},
+                ],
             }),
         ),
     )

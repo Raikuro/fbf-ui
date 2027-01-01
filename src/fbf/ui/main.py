@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import sys
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -82,14 +81,7 @@ app = create_app()
 
 def main() -> None:
     """CLI launcher for fbf-ui web server."""
-    try:
-        import uvicorn
-    except ImportError:
-        print(
-            "Error: uvicorn is required to run the fbf-ui web server.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+    import uvicorn
 
     print(f"Starting FBF UI server v{__version__} on http://127.0.0.1:8000")
     uvicorn.run("fbf.ui.main:app", host="127.0.0.1", port=8000)

@@ -155,14 +155,6 @@ let failureExportData = null;
 let trajectoryExportData = null;
 let heatmapExportData = null;
 
-function show(el, visible) {
-    el.style.display = visible ? 'block' : 'none';
-}
-
-function hasChart() {
-    return typeof window.Chart !== 'undefined' && typeof window.Chart === 'function';
-}
-
 function hasMatrix() {
     if (!hasChart()) return false;
     try {
@@ -176,68 +168,9 @@ function hasMatrix() {
     }
 }
 
-async function readErrorMessage(response, fallback) {
-    try {
-        const data = await response.json();
-        const detail = data && data.detail;
-        if (detail && detail.error && detail.error.message) {
-            return String(detail.error.message);
-        }
-        if (Array.isArray(detail) && detail.length) {
-            const first = detail[0];
-            if (first && first.msg) {
-                const where = Array.isArray(first.loc) && first.loc.length > 1
-                    ? first.loc.slice(1).join('.') + ': '
-                    : '';
-                return where + String(first.msg);
-            }
-        }
-        if (typeof detail === 'string' && detail) return detail;
-    } catch (error) {
-        // Use the fallback when the response is not JSON.
-    }
-    return fallback || 'Request failed';
-}
-
-async function fetchJson(url, options) {
-    const response = await fetch(url, options);
-    if (!response.ok) {
-        const error = new Error(await readErrorMessage(response, 'Request failed'));
-        error.status = response.status;
-        throw error;
-    }
-    return response.json();
-}
-
-function formatDateTime(value) {
-    if (!value) return '-';
-    return String(value).substring(0, 19).replace('T', ' ');
-}
-
 function formatMonth(value) {
     if (!value) return '-';
     return String(value).substring(0, 7);
-}
-
-function formatMoney(value, code) {
-    if (value == null || value === '') return '-';
-    const number = Number(value);
-    if (!Number.isFinite(number)) return '-';
-    const formatted = number.toLocaleString('en-US', { maximumFractionDigits: 0 });
-    return code ? formatted + ' ' + code : formatted;
-}
-
-function formatMoneyShort(value) {
-    if (value == null || !Number.isFinite(Number(value))) return '-';
-    const number = Number(value);
-    const abs = Math.abs(number);
-    if (abs >= 1000000) return (number / 1000000).toFixed(1) + 'M';
-    if (abs >= 1000) return (number / 1000).toFixed(0) + 'K';
-    return String(Math.round(number));
-}
-
-function destroyChart(chart) {
-    if (chart) chart.destroy();
 }
 
 function hideAllChartCards() {
@@ -331,7 +264,7 @@ function renderSummary(config) {
     addSummaryEntry(
         dl,
         'Success Rate',
-        config.success_rate == null ? '-' : (Number(config.success_rate) * 100).toFixed(1) + '%'
+        config.success_rate == null ? '-' : formatPercentRounded(config.success_rate, 1)
     );
     addSummaryEntry(dl, 'Lowest Final Wealth', formatMoney(config.lowest_final_wealth, currency));
     addSummaryEntry(dl, 'Median Final Wealth', formatMoney(config.median_final_wealth, currency));

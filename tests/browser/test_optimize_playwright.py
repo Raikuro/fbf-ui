@@ -788,6 +788,107 @@ def test_full_run_shows_summary_and_charts(
     assert _unexpected_console_errors(errors) == []
 
 
+def test_success_rate_rounds_three_of_two_thousand_half_up(
+    page: Page, app_server: SimpleNamespace, fake_service: FakeService
+) -> None:
+    configurations: list[dict[str, Any]] = []
+    for rate_index, rate in enumerate(("0", "0.04")):
+        for target_flag in (0, 1):
+            configurations.append(
+                {
+                    "configuration_index": rate_index * 2 + target_flag,
+                    "parameters": {
+                        "equity_allocation": "1",
+                        "horizon_years": "30",
+                        "withdrawal_rate": rate,
+                        "final_value_target": str(target_flag),
+                    },
+                    "simulations": 2000,
+                    "successes": 3,
+                    "lowest_final_wealth": "0",
+                    "median_final_wealth": "500000",
+                    "highest_final_wealth": "1000000",
+                    "mean_final_wealth": "500000",
+                    "worst_drawdown": 0.35,
+                    "mean_max_drawdown": 0.2,
+                    "currency": "EUR",
+                }
+            )
+    fake_service.answers[("GET", f"/runs/{UUID}/results")] = [
+        (200, {"complete": True, "configurations": configurations})
+    ]
+    fake_service.query_answers[
+        (
+            "GET",
+            f"/runs/{UUID}/highest-rates",
+            (("target", "0.95"),),
+        )
+    ] = [(200, {
+            "target": "0.95",
+            "rates": [
+                {
+                    "parameters": {
+                        "equity_allocation": "1",
+                        "horizon_years": "30",
+                        "final_value_target": "0",
+                    },
+                    "withdrawal_rate": "0.04",
+                    "next_rate": None,
+                    "configuration_index": 2,
+                    "simulations": 2000,
+                    "successes": 3,
+                },
+                {
+                    "parameters": {
+                        "equity_allocation": "1",
+                        "horizon_years": "30",
+                        "final_value_target": "1",
+                    },
+                    "withdrawal_rate": None,
+                    "next_rate": None,
+                    "configuration_index": None,
+                    "simulations": 0,
+                    "successes": None,
+                },
+            ],
+        })]
+    fake_service.query_answers[
+        (
+            "GET",
+            f"/runs/{UUID}/outcomes",
+            (("configuration_index", "2"), ("limit", "10000")),
+        )
+    ] = [(200, {
+            "complete": True,
+            "outcomes": [
+                {
+                    "configuration_index": 2,
+                    "cohort_index": 0,
+                    "cohort_date": "1966-01-01",
+                    "success": False,
+                    "failure_month": 120,
+                    "failure_state": "depleted",
+                    "final_wealth": "0",
+                    "max_drawdown": 0.1,
+                    "months_simulated": 120,
+                }
+            ],
+            "next": None,
+        })]
+    page.goto(_result_url(app_server))
+    expect(page.locator("#swr-depletion-note")).to_contain_text(
+        "Achieved success rate: 0.2%", timeout=10000
+    )
+    row = (
+        page.locator("#swr-curve-tbody tr")
+        .filter(has_text="4.00%")
+        .filter(has_text="Capital not depleted")
+    )
+    expect(row).to_have_count(1)
+    assert row.locator("td").nth(2).text_content() == "0.2%"
+    expect(page.locator("#swr-preservation-probability")).to_have_text("0.2%")
+
+
 def test_histogram_labels_counts_and_shares(
     page: Page, app_server: SimpleNamespace
 ) -> None:

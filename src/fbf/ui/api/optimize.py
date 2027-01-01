@@ -16,29 +16,31 @@ from fbf.ui.orchestration.optimization_service import (
     SwrCurveResultDTO,
 )
 from fbf.ui.orchestration.run_service import RunDTO
-from fbf.ui.visualization import ChartSpecDTO, ResultVisualizationTransformer
-from fbf.ui.visualization.models import TerminalWealthPercentilesDTO
+from fbf.ui.wealth_distribution import (
+    WealthBinDTO,
+    WealthPercentilesDTO,
+    wealth_histogram,
+    wealth_percentiles,
+)
 
 router = APIRouter(prefix="/optimize", tags=["optimize"])
-_transformer = ResultVisualizationTransformer()
 
 
 class SwrResultResponse(BaseModel):
-    """Completed SWR result paired with its comparison chart specification."""
+    """Completed SWR curve result."""
 
     result: SwrCurveResultDTO
-    chart: ChartSpecDTO
 
 
 class WealthDistributionResponse(BaseModel):
-    """Terminal wealth distribution metadata for one withdrawal rate."""
+    """Terminal wealth distribution for one withdrawal rate."""
 
     withdrawal_rate: float
     total_cohorts: int
     depletion_probability: float
     preservation_probability: float
-    percentiles: TerminalWealthPercentilesDTO
-    chart: ChartSpecDTO
+    percentiles: WealthPercentilesDTO
+    bins: list[WealthBinDTO]
 
 
 @router.post("", response_model=RunDTO, status_code=status.HTTP_201_CREATED)
@@ -56,14 +58,11 @@ def get_optimization_result(
         Query(gt=0, le=1, max_digits=7, decimal_places=6),
     ] = Decimal("0.95"),
 ) -> SwrResultResponse:
-    """Return the completed SWR curve result and comparison chart."""
-    result, run = optimization_service.get_result(
+    """Return the completed SWR curve result."""
+    result = optimization_service.get_result(
         client, run_id, target_success_rate
     )
-    return SwrResultResponse(
-        result=result,
-        chart=_transformer.build_swr_comparison_chart(result, run),
-    )
+    return SwrResultResponse(result=result)
 
 
 @router.get("/{run_id}/distribution", response_model=WealthDistributionResponse)
@@ -73,7 +72,7 @@ def get_optimization_distribution(
     withdrawal_rate: Annotated[Decimal, Query(allow_inf_nan=False)],
 ) -> WealthDistributionResponse:
     """Return terminal wealth distribution data for a grid withdrawal rate."""
-    point, wealth, run = optimization_service.get_distribution(
+    point, wealth = optimization_service.get_distribution(
         client, run_id, withdrawal_rate
     )
     return WealthDistributionResponse(
@@ -81,6 +80,6 @@ def get_optimization_distribution(
         total_cohorts=point.total_cohorts,
         depletion_probability=1.0 - point.depletion_success_rate,
         preservation_probability=point.preservation_success_rate,
-        percentiles=_transformer.terminal_wealth_percentiles(wealth),
-        chart=_transformer.build_terminal_wealth_histogram(wealth, run),
+        percentiles=wealth_percentiles(wealth),
+        bins=wealth_histogram(wealth),
     )

@@ -354,7 +354,7 @@
         })
         .then(async response => {
             if (!response.ok) {
-                const message = await readApiError(response, 'Validation failed.');
+                const message = await readErrorMessage(response, 'Validation failed.');
                 if (revision !== formRevision || requestId !== validationRequest) return;
                 showValidationProblem(
                     response.status < 500 ? 'Invalid Configuration' : 'Could not validate',
@@ -483,7 +483,7 @@
                 body: JSON.stringify(body),
             });
             if (!response.ok) {
-                const message = await readApiError(
+                const message = await readErrorMessage(
                     response, `Could not load study (HTTP ${response.status}).`
                 );
                 if (request !== loadRequest) return;
@@ -715,29 +715,6 @@
         execBtn.disabled = executing || runActive || previewedRevision !== formRevision;
     }
 
-    async function readApiError(response, fallback) {
-        try {
-            const data = await response.json();
-            const detail = data && data.detail;
-            if (detail && detail.error && detail.error.message) {
-                return String(detail.error.message);
-            }
-            if (Array.isArray(detail) && detail.length) {
-                const first = detail[0];
-                if (first && first.msg) {
-                    const where = Array.isArray(first.loc) && first.loc.length > 1
-                        ? first.loc.slice(1).join('.') + ': '
-                        : '';
-                    return where + String(first.msg);
-                }
-            }
-            if (typeof detail === 'string' && detail) return detail;
-        } catch (error) {
-            // Use the fallback when the response is not JSON.
-        }
-        return fallback;
-    }
-
     function isRunActive(state) {
         return ['queued', 'running', 'paused'].includes(state);
     }
@@ -771,7 +748,7 @@
         })
         .then(async response => {
             if (!response.ok) {
-                throw new Error(await readApiError(response, 'Execution failed'));
+                throw new Error(await readErrorMessage(response, 'Execution failed'));
             }
             return response.json();
         })
@@ -874,13 +851,13 @@
                         pollStopped = true;
                         watchSupervisor([]);
                         stopPolling();
-                        showPollError(await readApiError(response, 'Run not found'));
+                        showPollError(await readErrorMessage(response, 'Run not found'));
                         runActive = false;
                         updateExecuteButton();
                         return null;
                     }
                     if (!response.ok) {
-                        throw new Error(await readApiError(response, 'Status fetch failed'));
+                        throw new Error(await readErrorMessage(response, 'Status fetch failed'));
                     }
                     return response.json();
                 })
@@ -928,7 +905,7 @@
         fetch('/api/v1/runs/' + encodeURIComponent(uuid) + '/cancel', { method: 'POST' })
             .then(async response => {
                 if (!response.ok) {
-                    throw new Error(await readApiError(response, 'Cancel failed'));
+                    throw new Error(await readErrorMessage(response, 'Cancel failed'));
                 }
                 return response.json();
             })

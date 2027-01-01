@@ -89,35 +89,6 @@ def test_parse_text_empty(client: TestClient) -> None:
     assert data["detail"]["error"]["code"] == "EMPTY_CONTENT"
 
 
-def test_upload_valid(client: TestClient) -> None:
-    """Verify POST /api/v1/study/upload parses valid multipart uploaded file."""
-    files = {"file": ("study.yaml", VALID_STUDY_YAML.encode("utf-8"), "application/x-yaml")}
-    response = client.post("/api/v1/study/upload", files=files)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["name"] == "Baseline Study"
-    assert "dataset_identifier" not in data
-
-
-def test_upload_empty(client: TestClient) -> None:
-    """Verify POST /api/v1/study/upload returns 400 for empty file upload."""
-    files = {"file": ("empty.yaml", b"", "application/x-yaml")}
-    response = client.post("/api/v1/study/upload", files=files)
-    assert response.status_code == 400
-    data = response.json()
-    assert data["detail"]["error"]["code"] == "EMPTY_CONTENT"
-
-
-def test_upload_file_too_large(client: TestClient) -> None:
-    """Verify POST /api/v1/study/upload returns 400 for file exceeding 2MB."""
-    oversized = b"a" * (2 * 1024 * 1024 + 1)
-    files = {"file": ("large.yaml", oversized, "application/x-yaml")}
-    response = client.post("/api/v1/study/upload", files=files)
-    assert response.status_code == 400
-    data = response.json()
-    assert data["detail"]["error"]["code"] == "FILE_TOO_LARGE"
-
-
 def test_parse_path_valid(client: TestClient, tmp_path: Path) -> None:
     """Verify POST /api/v1/study/parse-path parses permitted server file."""
     # Write a test file within project workspace

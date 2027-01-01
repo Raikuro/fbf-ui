@@ -177,265 +177,9 @@
         return document.getElementById(id);
     }
 
-    function parseDecimal(raw) {
-        var text = String(raw == null ? '' : raw).trim();
-        if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) {
-            return null;
-        }
-        var negative = false;
-        if (text[0] === '+' || text[0] === '-') {
-            negative = text[0] === '-';
-            text = text.slice(1);
-        }
-        var exponent = 0;
-        var eIndex = text.search(/[eE]/);
-        if (eIndex !== -1) {
-            exponent = parseInt(text.slice(eIndex + 1), 10);
-            text = text.slice(0, eIndex);
-        }
-        var dot = text.indexOf('.');
-        var digits;
-        var pointPos;
-        if (dot === -1) {
-            digits = text;
-            pointPos = text.length + exponent;
-        } else {
-            digits = text.slice(0, dot) + text.slice(dot + 1);
-            pointPos = dot + exponent;
-        }
-        var lead = 0;
-        while (lead < digits.length - 1 && digits[lead] === '0') {
-            lead += 1;
-            pointPos -= 1;
-        }
-        digits = digits.slice(lead);
-        if (digits === '0') {
-            negative = false;
-        }
-        return { negative: negative, digits: digits, pointPos: pointPos };
-    }
-
-    function normalizeInteger(part) {
-        var index = 0;
-        while (index < part.length - 1 && part[index] === '0') {
-            index += 1;
-        }
-        return part.slice(index) || '0';
-    }
-
-    function isPlainDecimal(raw) {
-        var text = String(raw == null ? '' : raw).trim();
-        return text.length > 0 && text.length <= 32 && /^\d+(\.\d+)?$/.test(text);
-    }
-
-    function isPlainWholeNumber(raw) {
-        var text = String(raw == null ? '' : raw).trim();
-        return text.length > 0 && text.length <= 32 && /^\d+$/.test(text);
-    }
-
-    function numericText(value) {
-        if (value === null || value === undefined || typeof value === 'boolean') {
-            return null;
-        }
-        if (typeof value === 'number') {
-            return Number.isFinite(value) ? String(value) : null;
-        }
-        if (typeof value !== 'string') {
-            return null;
-        }
-        var text = value.trim();
-        if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) {
-            return null;
-        }
-        var numeric = Number(text);
-        return Number.isFinite(numeric) ? text : null;
-    }
-
-    function shiftDecimalExact(raw, shift) {
-        var text = String(raw == null ? '' : raw).trim();
-        var dot = text.indexOf('.');
-        var intPart = dot === -1 ? text : text.slice(0, dot);
-        var fracPart = dot === -1 ? '' : text.slice(dot + 1);
-        var digits = intPart + fracPart;
-        if (/^0+$/.test(digits)) {
-            return '0';
-        }
-        var pointPos = intPart.length + shift;
-        var intDigits;
-        var fracDigits;
-        if (pointPos <= 0) {
-            intDigits = '0';
-            fracDigits = '0'.repeat(-pointPos) + digits;
-        } else if (pointPos >= digits.length) {
-            intDigits = digits + '0'.repeat(pointPos - digits.length);
-            fracDigits = '';
-        } else {
-            intDigits = digits.slice(0, pointPos);
-            fracDigits = digits.slice(pointPos);
-        }
-        intDigits = normalizeInteger(intDigits);
-        return fracDigits ? intDigits + '.' + fracDigits : intDigits;
-    }
-
-    function formatDecimal(raw, shift, decimals, trimTrailing) {
-        var parsed = parseDecimal(raw);
-        if (!parsed) {
-            return String(raw == null ? '' : raw).trim();
-        }
-        var pos = parsed.pointPos + shift;
-        var intDigits;
-        var fracDigits;
-        if (pos <= 0) {
-            intDigits = '0';
-            fracDigits = '0'.repeat(-pos) + parsed.digits;
-        } else if (pos >= parsed.digits.length) {
-            intDigits = parsed.digits + '0'.repeat(pos - parsed.digits.length);
-            fracDigits = '';
-        } else {
-            intDigits = parsed.digits.slice(0, pos);
-            fracDigits = parsed.digits.slice(pos);
-        }
-        intDigits = normalizeInteger(intDigits);
-        var frac = decimals > 0
-            ? (fracDigits + '0'.repeat(decimals)).slice(0, decimals)
-            : '';
-        var result = decimals > 0 ? intDigits + '.' + frac : intDigits;
-        if (decimals > 0 && trimTrailing) {
-            result = result.replace(/0+$/, '').replace(/\.$/, '');
-        }
-        if (parsed.negative && !/^0(\.0*)?$/.test(result)) {
-            result = '-' + result;
-        }
-        return result;
-    }
-
-    function percentToFraction(raw) {
-        return shiftDecimalExact(raw, -2);
-    }
-
-    function formatPercentFixed(value, decimals) {
-        if (numericText(value) === null) {
-            return '—';
-        }
-        return formatDecimal(value, 2, decimals, false) + '%';
-    }
-
-    function formatRoundedScaled(value, shift, decimals) {
-        if (numericText(value) === null) {
-            return null;
-        }
-        var truncated = formatDecimal(value, shift, decimals + 1, false);
-        if (decimals < 0) {
-            return truncated;
-        }
-        var negative = truncated.charAt(0) === '-';
-        if (negative) {
-            truncated = truncated.slice(1);
-        }
-        var parts = truncated.split('.');
-        var intPart = parts[0] || '0';
-        var fracPart = parts[1] || '';
-        var roundDigit = fracPart.length > decimals
-            ? parseInt(fracPart.charAt(decimals), 10)
-            : 0;
-        var kept = fracPart.slice(0, decimals);
-        if (roundDigit >= 5) {
-            if (decimals === 0) {
-                intPart = String(parseInt(intPart, 10) + 1);
-            } else {
-                var number = parseInt(kept, 10) || 0;
-                number += 1;
-                var limit = Math.pow(10, decimals);
-                if (number >= limit) {
-                    intPart = String(parseInt(intPart, 10) + 1);
-                    number -= limit;
-                }
-                kept = String(number).padStart(decimals, '0');
-            }
-        }
-        var result = decimals > 0 ? intPart + '.' + kept : intPart;
-        if (negative && !/^0(\.0*)?$/.test(result)) {
-            result = '-' + result;
-        }
-        return result;
-    }
-
-    function formatPercentRounded(value, decimals) {
-        var result = formatRoundedScaled(value, 2, decimals);
-        return result === null ? '—' : result + '%';
-    }
-
-    function formatPercentNumberRounded(value, decimals) {
-        var result = formatRoundedScaled(value, 0, decimals);
-        return result === null ? '—' : result + '%';
-    }
-
-    function trimPercentBody(body) {
-        while (body.indexOf('.') !== -1 && body.charAt(body.length - 1) === '0') {
-            body = body.slice(0, -1);
-        }
-        if (body.charAt(body.length - 1) === '.') {
-            body = body.slice(0, -1);
-        }
-        return body;
-    }
-
-    function trimRateBody(body) {
-        var dot = body.indexOf('.');
-        if (dot !== -1) {
-            while (body.length - dot - 1 > 2 && body.charAt(body.length - 1) === '0') {
-                body = body.slice(0, -1);
-            }
-        }
-        return body;
-    }
-
-    function formatPercentUpTo(value, maxDecimals) {
-        var rounded = formatPercentRounded(value, maxDecimals);
-        if (rounded === '—') {
-            return rounded;
-        }
-        return trimPercentBody(rounded.slice(0, -1)) + '%';
-    }
-
-
-    function formatRatePercent(value) {
-        var rounded = formatPercentRounded(value, 4);
-        if (rounded === '—') {
-            return rounded;
-        }
-        return trimRateBody(rounded.slice(0, -1)) + '%';
-    }
-
-    function formatRatePercentNumber(value) {
-        var rounded = formatPercentNumberRounded(value, 4);
-        if (rounded === '—') {
-            return rounded;
-        }
-        return trimRateBody(rounded.slice(0, -1)) + '%';
-    }
-
-    function formatPercentLimit(value) {
-        if (numericText(value) === null) {
-            return String(value == null ? '' : value);
-        }
-        return formatDecimal(value, 2, 20, true);
-    }
-
     function cssColor(name, fallback) {
         var value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
         return value || fallback;
-    }
-
-    function hasChartJs() {
-        return typeof window.Chart === 'function';
-    }
-
-    function destroyChart(chart) {
-        if (chart && typeof chart.destroy === 'function') {
-            chart.destroy();
-        }
-        return null;
     }
 
     function appendCell(row, text, tagName) {
@@ -829,7 +573,7 @@
     }
 
     function updateChartNotice() {
-        var chartsAvailable = hasChartJs();
+        var chartsAvailable = hasChart();
         var containers = document.querySelectorAll('.swr-chart-container');
         for (var index = 0; index < containers.length; index += 1) {
             containers[index].hidden = !chartsAvailable;
@@ -983,8 +727,13 @@
         select.value = closest ? String(closest.withdrawal_rate) : '';
     }
 
-    function renderCurveChart(chartSpec, result) {
-        if (!hasChartJs()) {
+    function toPercent(value) {
+        var rounded = formatRoundedScaled(value, 2, 10);
+        return rounded === null ? null : Number(rounded);
+    }
+
+    function renderCurveChart(result) {
+        if (!hasChart()) {
             curveChart = destroyChart(curveChart);
             return;
         }
@@ -997,50 +746,91 @@
 
         var datasets = [];
         var xValues = [];
-        var chartDatasets = chartSpec.datasets || [];
-        for (var index = 0; index < chartDatasets.length; index += 1) {
-            var source = chartDatasets[index];
-            var isMaximum = source.label.indexOf('Maximum rate') === 0;
-            var isPreserved = source.label.indexOf('preserved') !== -1;
-            var color = isPreserved ? preservationColor : depletionColor;
-            var points = [];
-            var sourceData = source.data || [];
-            for (var pointIndex = 0; pointIndex < sourceData.length; pointIndex += 1) {
-                var item = sourceData[pointIndex] || {};
-                points.push({
-                    x: item.x,
-                    y: item.y,
-                    success_count: item.success_count,
-                    total: item.total
+        var points = result.points || [];
+        var series = [
+            {
+                label: 'Capital not depleted',
+                color: depletionColor,
+                preserved: false,
+                rateKey: 'depletion_success_rate',
+                countKey: 'depletion_success_count'
+            },
+            {
+                label: 'Capital preserved',
+                color: preservationColor,
+                preserved: true,
+                rateKey: 'preservation_success_rate',
+                countKey: 'preservation_success_count'
+            }
+        ];
+        for (var seriesIndex = 0; seriesIndex < series.length; seriesIndex += 1) {
+            var source = series[seriesIndex];
+            var data = [];
+            for (var pointIndex = 0; pointIndex < points.length; pointIndex += 1) {
+                var point = points[pointIndex] || {};
+                var x = toPercent(point.withdrawal_rate);
+                data.push({
+                    x: x,
+                    y: toPercent(point[source.rateKey]),
+                    success_rate: point[source.rateKey],
+                    success_count: point[source.countKey],
+                    total: point.total_cohorts
                 });
-                if (typeof item.x === 'number') {
-                    xValues.push(item.x);
+                if (typeof x === 'number') {
+                    xValues.push(x);
                 }
             }
-            var dataset = {
+            datasets.push({
                 label: source.label,
-                data: points,
-                borderColor: color,
-                backgroundColor: color,
-                pointBackgroundColor: color,
-                pointBorderColor: color,
-                pointStyle: isPreserved ? 'rect' : 'circle',
+                data: data,
+                borderColor: source.color,
+                backgroundColor: source.color,
+                pointBackgroundColor: source.color,
+                pointBorderColor: source.color,
+                pointStyle: source.preserved ? 'rect' : 'circle',
+                borderWidth: 2,
+                borderDash: source.preserved ? [7, 4] : [],
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                pointHitRadius: 4,
+                tension: 0,
                 fill: false,
                 clip: false
-            };
-            if (isMaximum) {
-                dataset.showLine = false;
-                dataset.pointRadius = 8;
-                dataset.pointHoverRadius = 10;
-            } else {
-                dataset.borderWidth = 2;
-                dataset.borderDash = isPreserved ? [7, 4] : [];
-                dataset.pointRadius = 0;
-                dataset.pointHoverRadius = 4;
-                dataset.pointHitRadius = 4;
-                dataset.tension = 0;
+            });
+        }
+
+        var solutions = result.solutions || [];
+        for (var solutionIndex = 0; solutionIndex < solutions.length; solutionIndex += 1) {
+            var solution = solutions[solutionIndex];
+            if (solution.withdrawal_rate === null || solution.withdrawal_rate === undefined) {
+                continue;
             }
-            datasets.push(dataset);
+            var preserved = solution.criterion === 'preservation';
+            var solutionColor = preserved ? preservationColor : depletionColor;
+            var solutionX = toPercent(solution.withdrawal_rate);
+            var solutionRate = solution.success_rate;
+            var solutionY = solutionRate === null || solutionRate === undefined
+                ? null
+                : toPercent(solutionRate);
+            xValues.push(solutionX);
+            datasets.push({
+                label: preserved ? 'Maximum rate (preserved)' : 'Maximum rate (not depleted)',
+                data: [{
+                    x: solutionX,
+                    y: solutionY,
+                    success_rate: solutionRate
+                }],
+                borderColor: solutionColor,
+                backgroundColor: solutionColor,
+                pointBackgroundColor: solutionColor,
+                pointBorderColor: solutionColor,
+                pointStyle: preserved ? 'rect' : 'circle',
+                showLine: false,
+                pointRadius: 8,
+                pointHoverRadius: 10,
+                fill: false,
+                clip: false
+            });
         }
 
         if (xValues.length > 0) {
@@ -1119,9 +909,12 @@
                                 if (String(context.dataset.label).indexOf('Target') === 0) {
                                     return 'Target success rate: ' + formatPercentUpTo(result.target_success_rate, 4);
                                 }
+                                var rate = raw.success_rate !== undefined
+                                    ? raw.success_rate
+                                    : (raw.y === null || raw.y === undefined ? null : raw.y / 100);
                                 var lines = [
                                     context.dataset.label + ': ' +
-                                    formatPercentNumberRounded(raw.y, 1) + ' success'
+                                    formatPercentRounded(rate, 1) + ' success'
                                 ];
                                 if (raw.success_count !== undefined && raw.total !== undefined) {
                                     lines.push(raw.success_count + ' of ' + raw.total + ' cohorts');
@@ -1136,7 +929,7 @@
                         type: 'linear',
                         min: Math.min.apply(null, xValues),
                         max: Math.max.apply(null, xValues),
-                        title: { display: true, text: chartSpec.x_axis_label, color: textMuted },
+                        title: { display: true, text: 'Withdrawal Rate (%)', color: textMuted },
                         ticks: {
                             color: textMuted,
                             stepSize: 1,
@@ -1152,7 +945,7 @@
                     y: {
                         min: 0,
                         max: 100,
-                        title: { display: true, text: chartSpec.y_axis_label, color: textMuted },
+                        title: { display: true, text: 'Success Rate (%)', color: textMuted },
                         ticks: {
                             color: textMuted,
                             stepSize: 20,
@@ -1165,7 +958,7 @@
                 }
             }
         });
-        var curveRows = (result.points || []).map(function (point) {
+        var curveRows = points.map(function (point) {
             return [
                 point.withdrawal_rate,
                 point.total_cohorts,
@@ -1228,25 +1021,21 @@
     function renderDistribution(data) {
         byId('swr-depletion-probability').textContent = formatPercentRounded(data.depletion_probability, 1);
         byId('swr-preservation-probability').textContent = formatPercentRounded(data.preservation_probability, 1);
-        var percentiles = data.percentiles || {};
+        var percentiles = data.percentiles;
         byId('swr-p10').textContent = formatWealth(percentiles.p10);
         byId('swr-p50').textContent = formatWealth(percentiles.p50);
         byId('swr-p90').textContent = formatWealth(percentiles.p90);
 
-        var chartSpec = data.chart || {};
-        var labels = chartSpec.labels || [];
-        var dataset = (chartSpec.datasets && chartSpec.datasets[0]) || { data: [] };
-        var bins = dataset.data || [];
+        var bins = data.bins;
 
         var tbody = byId('swr-histogram-tbody');
         tbody.replaceChildren();
-        var rowCount = Math.max(labels.length, bins.length);
-        for (var index = 0; index < rowCount; index += 1) {
-            var bin = bins[index] || {};
+        for (var index = 0; index < bins.length; index += 1) {
+            var bin = bins[index];
             var row = document.createElement('tr');
-            appendCell(row, labels[index] !== undefined ? String(labels[index]) : '');
-            appendCell(row, bin.count !== undefined ? String(bin.count) : '');
-            appendCell(row, bin.share !== undefined ? formatPercentRounded(bin.share, 1) : '');
+            appendCell(row, bin.label);
+            appendCell(row, String(bin.count));
+            appendCell(row, formatPercentRounded(bin.share, 1));
             tbody.appendChild(row);
         }
 
@@ -1256,7 +1045,7 @@
             'Histogram of terminal wealth at ' + formatRatePercent(data.withdrawal_rate)
         );
 
-        if (!hasChartJs()) {
+        if (!hasChart()) {
             histogramChart = destroyChart(histogramChart);
             return;
         }
@@ -1269,7 +1058,7 @@
         histogramChart = new Chart(canvas, {
             type: 'bar',
             data: {
-                labels: labels,
+                labels: bins.map(function (bin) { return bin.label; }),
                 datasets: [{
                     label: 'Cohorts',
                     data: bins.map(function (bin) { return bin.count; }),
@@ -1290,12 +1079,10 @@
                                 return items && items.length ? 'Bin: ' + items[0].label : '';
                             },
                             label: function (context) {
-                                var bin = bins[context.dataIndex] || {};
-                                var lines = [String(context.parsed.y) + ' cohorts'];
-                                if (bin.share !== undefined) {
-                                    lines.push('Share: ' + formatPercentRounded(bin.share, 1));
-                                }
-                                return lines;
+                                return [
+                                    context.parsed.y + ' cohorts',
+                                    'Share: ' + formatPercentRounded(bins[context.dataIndex].share, 1)
+                                ];
                             }
                         }
                     }
@@ -1311,7 +1098,7 @@
                         },
                         title: {
                             display: true,
-                            text: chartSpec.x_axis_label || 'Terminal Wealth (real EUR)',
+                            text: 'Terminal Wealth (real EUR)',
                             color: textMuted
                         }
                     },
@@ -1324,7 +1111,7 @@
                         },
                         title: {
                             display: true,
-                            text: chartSpec.y_axis_label || 'Cohorts',
+                            text: 'Cohorts',
                             color: textMuted
                         }
                     }
@@ -1336,10 +1123,10 @@
             name: 'terminal-wealth-histogram',
             details: { withdrawal_rate: data.withdrawal_rate },
             columns: ['withdrawal_rate', 'bin', 'cohorts', 'share'],
-            rows: bins.map(function (bin, index) {
+            rows: bins.map(function (bin) {
                 return [
                     data.withdrawal_rate,
-                    labels[index],
+                    bin.label,
                     bin.count,
                     bin.share
                 ];
@@ -1410,7 +1197,7 @@
         renderSummary(payload.result);
         renderCurveTable(payload.result);
         populateRateSelect(payload.result);
-        renderCurveChart(payload.chart, payload.result);
+        renderCurveChart(payload.result);
         var selectedRate = byId('swr-rate-select').value;
         if (selectedRate !== '') {
             loadDistribution(currentRunId, selectedRate);

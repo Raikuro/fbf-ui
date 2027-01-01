@@ -34,14 +34,14 @@ API layer        FastAPI routers
      │
 Orchestration    StudyService, run_service, optimization_service, compare_service,
      │           export_service
-     │                                   │
-ApiClient ──HTTP──► fbf-api        Visualization (chart specifications)
+     │
+ApiClient ──HTTP──► fbf-api
 ```
 
 ### 2.1 API Seam & Frontend Independence (ADR 001)
 * FastAPI provides a strongly typed REST / HTTP API boundary.
 * The API exposes decoupled DTOs (`Pydantic` schemas) rather than raw `fbf-core` domain objects.
-* Pages are Jinja2 HTML templates that call the API and draw with Chart.js, which is in `static/vendor/`.
+* Pages are Jinja2 HTML templates that call the API and draw with Chart.js, which is in `static/vendor/`. Their common helpers are in one script, `static/js/shared.js`.
 * Another frontend can replace the pages without changing the application or domain contracts.
 
 ### 2.2 Application Orchestration
@@ -53,7 +53,7 @@ ApiClient ──HTTP──► fbf-api        Visualization (chart specifications
 * `export_service`: streams the package of a run, and `study_yaml` writes its definition as YAML ([D016](docs/DECISIONS.md)).
 
 ### 2.3 Visualization Architecture
-[ADR 005](docs/DECISIONS.md#adr-005-visualization-pipeline-architecture) says which charts `fbf.ui.visualization` builds and which the pages build.
+[ADR 005](docs/DECISIONS.md#adr-005-visualization-pipeline-architecture) says what the UI derives and what it may not calculate: every chart is built in its page from the figures of a DTO.
 
 ---
 
@@ -63,9 +63,9 @@ How a study reaches the UI, and the limit of the paths of the server, are in [AD
 
 ---
 
-## 4. Reproducibility Envelope
+## 4. Reproducibility Identity
 
-Every chart specification of `fbf.ui.visualization` carries a `ReproducibilityEnvelopeDTO`: the UI version and, when it comes from a run, the Core version that ran it, `definition_hash`, `data_hash`, and the time it finished. The page of the run shows the `definition_hash` and `data_hash`. An exported package or chart has them too ([D016](docs/DECISIONS.md)).
+The page of the run shows the Core version that ran it, its `definition_hash`, and its `data_hash`. An exported package or chart has them too ([D016](docs/DECISIONS.md)).
 
 ---
 
