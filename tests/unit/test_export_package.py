@@ -22,15 +22,15 @@ import yaml
 from fastapi.testclient import TestClient
 from fbf.core import StudyConfiguration, StudyDefinition
 from fbf.core.domain import Currency, Money
-from support import UUID, FakeService, run_answer
+from support import UUID, Cut, FakeService, run_answer
 
 from fbf.ui import __version__ as ui_version
 from fbf.ui.main import create_app
 from fbf.ui.orchestration.api_client import (
     ApiClient,
     OutcomeAnswer,
-    ResultsAnswer,
     RunAnswer,
+    ServiceError,
 )
 from fbf.ui.orchestration.export_service import open_package
 from fbf.ui.orchestration.study_service import DEFAULT_INITIAL_WEALTH
@@ -316,21 +316,6 @@ def test_api_client_outcome_pages_are_lazy_and_omit_missing_configuration(
     assert service.requests[1].query["after"] == "cursor"
 
 
-def _configuration(
-    index: int, parameters: dict[str, Any], simulations: int, **changes: Any
-) -> dict[str, Any]:
-    return {
-        "configuration_index": index,
-        "parameters": parameters,
-        "simulations": simulations,
-        "successes": 1,
-        "lowest_final_wealth": "0",
-        "median_final_wealth": "500000",
-        "highest_final_wealth": "1000000",
-        "currency": "EUR",
-    } | changes
-
-
 def _outcome(
     index: int, cohort: int, **changes: Any
 ) -> OutcomeAnswer:
@@ -347,53 +332,34 @@ def _outcome(
     } | changes  # type: ignore[return-value]
 
 
+_SUMMARY_CSV = b"configuration_index,successes\n0,1\n"
+_OUTCOMES_CSV = (b"configuration_index,cohort_index\n", b"0,0\n0,1\n")
+
+
 class PackageClient(ApiClient):
     def __init__(
         self,
         definition: dict[str, Any],
-        configurations: list[dict[str, Any]],
-        pages: list[list[OutcomeAnswer]] | None = None,
+        outcomes: tuple[bytes, ...] = _OUTCOMES_CSV,
         state: str = "completed",
-        results_complete: bool = True,
-        page_error: Exception | None = None,
     ) -> None:
         self.run_answer: RunAnswer = run_answer(state=state)  # type: ignore[assignment]
         self.definition_answer = definition
-        self.results_answer: ResultsAnswer = {
-            "complete": results_complete,
-            "configurations": configurations,  # type: ignore[typeddict-item]
-        }
-        self.pages = pages or []
-        self.page_error = page_error
-        self.page_requests: list[int] = []
-        self._uuid = UUID
+        self.outcomes_chunks = outcomes
+        self.csv_requests: list[str] = []
 
     def run(self, uuid: UUIDType | str) -> RunAnswer:
         del uuid
         return self.run_answer
 
-    def results(self, uuid: UUIDType | str) -> ResultsAnswer:
-        del uuid
-        return self.results_answer
-
     def definition(self, uuid: UUIDType | str) -> dict[str, Any]:
         del uuid
         return self.definition_answer
 
-    def outcome_pages(
-        self, uuid: UUIDType | str, configuration_index: int | None = None
-    ) -> Iterator[list[OutcomeAnswer]]:
+    def csv(self, uuid: UUIDType | str, data: str) -> Iterator[bytes]:
         del uuid
-        for page in self.pages:
-            self.page_requests.append(-1 if configuration_index is None else configuration_index)
-            yield [
-                outcome
-                for outcome in page
-                if configuration_index is None
-                or outcome["configuration_index"] == configuration_index
-            ]
-        if self.page_error is not None:
-            raise self.page_error
+        self.csv_requests.append(data)
+        yield from (_SUMMARY_CSV,) if data == "summary" else self.outcomes_chunks
 
 
 def _zip(client: PackageClient) -> tuple[bytes, zipfile.ZipFile]:
@@ -401,25 +367,13 @@ def _zip(client: PackageClient) -> tuple[bytes, zipfile.ZipFile]:
     return content, zipfile.ZipFile(io.BytesIO(content))
 
 
-def test_package_has_expected_order_and_exact_csv_text() -> None:
+def test_package_has_expected_order_and_the_csv_of_the_service() -> None:
     definition = _definition(_STUDY_YAMLS[0])
     config = StudyConfiguration.from_mapping(yaml.safe_load(study_yaml(definition)))
     digest = StudyDefinition(
         config, Money(DEFAULT_INITIAL_WEALTH, Currency.EUR)
     ).definition_hash
-    client = PackageClient(
-        definition,
-        [
-            _configuration(0, {"equity_allocation": "0.4"}, 1),
-            _configuration(
-                1,
-                {"withdrawal_rate": "0.04", "horizon_years": 30},
-                1,
-                successes=0,
-            ),
-        ],
-        [[_outcome(0, 0), _outcome(1, 1, success=False)]],
-    )
+    client = PackageClient(definition)
     client.run_answer["definition_hash"] = digest
 
     _, archive = _zip(client)
@@ -430,20 +384,8 @@ def test_package_has_expected_order_and_exact_csv_text() -> None:
         "outcomes.csv",
         "manifest.json",
     ]
-    assert archive.read("summary.csv").decode() == (
-        "configuration_index,equity_allocation,withdrawal_rate,horizon_years,"
-        "simulations,successes,success_rate,lowest_final_wealth,median_final_wealth,"
-        "highest_final_wealth,currency\n"
-        "0,0.4,,,1,1,1.0,0,500000,1000000,EUR\n"
-        "1,,0.04,30,1,0,0.0,0,500000,1000000,EUR\n"
-    )
-    assert archive.read("outcomes.csv").decode() == (
-        "configuration_index,equity_allocation,withdrawal_rate,horizon_years,"
-        "cohort_index,cohort_date,success,failure_month,failure_state,final_wealth,"
-        "max_drawdown,months_simulated\n"
-        "0,0.4,,,0,2000-01-01,true,,,100000,0.25,360\n"
-        "1,,0.04,30,1,2001-01-01,false,12,depleted,100001,0.25,360\n"
-    )
+    assert archive.read("summary.csv") == _SUMMARY_CSV
+    assert archive.read("outcomes.csv") == b"".join(_OUTCOMES_CSV)
 
 
 def test_manifest_fields_and_file_digests_match_zip_contents() -> None:
@@ -452,15 +394,12 @@ def test_manifest_fields_and_file_digests_match_zip_contents() -> None:
     digest = StudyDefinition(
         config, Money(DEFAULT_INITIAL_WEALTH, Currency.EUR)
     ).definition_hash
-    client = PackageClient(
-        definition,
-        [_configuration(0, {"equity_allocation": "0.4"}, 1)],
-        [[_outcome(0, 0)]],
-    )
+    client = PackageClient(definition)
     client.run_answer["definition_hash"] = digest
     _, archive = _zip(client)
     manifest = json.loads(archive.read("manifest.json"))
 
+    rows = {"summary.csv": 1, "outcomes.csv": 2}
     assert manifest == {
         "format_version": 1,
         "run": {
@@ -481,7 +420,7 @@ def test_manifest_fields_and_file_digests_match_zip_contents() -> None:
             name: {
                 "sha256": hashlib.sha256(archive.read(name)).hexdigest(),
                 "bytes": len(archive.read(name)),
-                **({"rows": 1} if name.endswith(".csv") else {}),
+                **({"rows": rows[name]} if name in rows else {}),
             }
             for name in ("study.yaml", "summary.csv", "outcomes.csv")
         },
@@ -503,23 +442,9 @@ def test_study_yaml_can_be_parsed_and_submitted_to_repeat_run(
         units=1,
     )
     service.answer("GET", f"/runs/{UUID}", run)
-    service.answer(
-        "GET",
-        f"/runs/{UUID}/results",
-        {
-            "complete": True,
-            "configurations": [
-                _configuration(0, {"equity_allocation": "0.4"}, 1)
-                | {"mean_final_wealth": "100000", "worst_drawdown": 0.2, "mean_max_drawdown": 0.1}
-            ],
-        },
-    )
     service.answer("GET", f"/runs/{UUID}/definition", json.loads(text))
-    service.answer(
-        "GET",
-        f"/runs/{UUID}/outcomes",
-        {"complete": True, "outcomes": [_outcome(0, 0)], "next": None},
-    )
+    service.answer("GET", f"/runs/{UUID}/summary.csv", _SUMMARY_CSV)
+    service.answer("GET", f"/runs/{UUID}/outcomes.csv", b"".join(_OUTCOMES_CSV))
     package = client.get(f"/api/v1/runs/{UUID}/package")
     with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
         exported_yaml = archive.read("study.yaml").decode()
@@ -536,10 +461,7 @@ def test_study_yaml_can_be_parsed_and_submitted_to_repeat_run(
 def test_different_initial_capital_includes_definition_json() -> None:
     definition = _definition(_STUDY_YAMLS[0], amount="2500000")
     serialized = json.dumps(definition, sort_keys=True, indent=2).encode()
-    client = PackageClient(
-        definition,
-        [_configuration(0, {"equity_allocation": "0.4"}, 0)],
-    )
+    client = PackageClient(definition)
     client.run_answer["definition_hash"] = hashlib.sha256(serialized).hexdigest()
     _, archive = _zip(client)
     manifest = json.loads(archive.read("manifest.json"))
@@ -560,7 +482,7 @@ def test_a_setting_that_the_yaml_loses_is_said(amount: str) -> None:
     # Core reads these rates, but the YAML of a study with experiments cannot give them.
     definition["config"]["withdrawal_policy_values"] = ["0.03"]
     serialized = json.dumps(definition, sort_keys=True, indent=2).encode()
-    client = PackageClient(definition, [_configuration(0, {}, 0)])
+    client = PackageClient(definition)
     client.run_answer["definition_hash"] = hashlib.sha256(serialized).hexdigest()
     _, archive = _zip(client)
     manifest = json.loads(archive.read("manifest.json"))
@@ -573,7 +495,7 @@ def test_a_setting_that_the_yaml_loses_is_said(amount: str) -> None:
 def test_core_unreadable_definition_omits_study_yaml() -> None:
     definition = _definition(_STUDY_YAMLS[0])
     definition["config"]["allocation_policy_type"] = "INVALID"
-    client = PackageClient(definition, [])
+    client = PackageClient(definition)
 
     _, archive = _zip(client)
     manifest = json.loads(archive.read("manifest.json"))
@@ -621,11 +543,6 @@ def test_service_refusal_is_returned_as_http_error_not_zip(
 ) -> None:
     if refused_path.endswith("/definition"):
         service.answer("GET", f"/runs/{UUID}", run_answer(state="completed"))
-        service.answer(
-            "GET",
-            f"/runs/{UUID}/results",
-            {"complete": True, "configurations": []},
-        )
     service.refuse("GET", refused_path, status, message)
 
     response = client.get(f"/api/v1/runs/{UUID}/package")
@@ -635,64 +552,37 @@ def test_service_refusal_is_returned_as_http_error_not_zip(
     assert response.json()["detail"]["error"]["message"] == message
 
 
-def test_outcome_pages_are_requested_only_as_stream_advances() -> None:
-    definition = _definition(_STUDY_YAMLS[0])
-
-    class MultiPageClient(PackageClient):
-        def outcome_pages(
-            self, uuid: UUIDType | str, configuration_index: int | None = None
-        ) -> Iterator[list[OutcomeAnswer]]:
-            del uuid
-            for page_number in range(40):
-                self.page_requests.append(
-                    -1 if configuration_index is None else configuration_index
-                )
-                yield [
-                    _outcome(
-                        0 if configuration_index is None else configuration_index,
-                        page_number * 2000 + index,
-                    )
-                    for index in range(2000)
-                ]
-
-    client = MultiPageClient(
-        definition,
-        [_configuration(0, {"equity_allocation": "0.4"}, 80_000)],
-    )
+def _client_of(text: str, cls: type[PackageClient], **arguments: Any) -> PackageClient:
+    definition = _definition(text)
+    client = cls(definition, **arguments)
     client.run_answer["definition_hash"] = StudyDefinition(
         StudyConfiguration.from_mapping(yaml.safe_load(study_yaml(definition))),
         Money(DEFAULT_INITIAL_WEALTH, Currency.EUR),
     ).definition_hash
+    return client
+
+
+def test_the_csv_is_requested_only_as_stream_advances() -> None:
+    client = _client_of(_STUDY_YAMLS[0], PackageClient)
     stream = open_package(client, UUID)
 
-    assert client.page_requests == []
+    assert client.csv_requests == []
     for _chunk in stream:
-        if client.page_requests:
+        if client.csv_requests:
             break
-    assert client.page_requests == [-1]
+    assert client.csv_requests == ["summary"]
 
 
-def _memory_peak(pages: int) -> int:
-    definition = _definition(_STUDY_YAMLS[0])
-
-    class GeneratedPageClient(PackageClient):
-        def outcome_pages(
-            self, uuid: UUIDType | str, configuration_index: int | None = None
-        ) -> Iterator[list[OutcomeAnswer]]:
+def _memory_peak(chunks: int) -> int:
+    class GeneratedClient(PackageClient):
+        def csv(self, uuid: UUIDType | str, data: str) -> Iterator[bytes]:
             del uuid
-            for page_number in range(pages):
-                self.page_requests.append(
-                    -1 if configuration_index is None else configuration_index
-                )
-                yield [
-                    _outcome(0, page_number * 2000 + row)
-                    for row in range(2000)
-                ]
+            for number in range(chunks):
+                yield "".join(
+                    f"0,{number},{row},{row * 7919 % 100003}\n" for row in range(2000)
+                ).encode()
 
-    generated = GeneratedPageClient(
-        definition,
-        [_configuration(0, {"equity_allocation": "0.4"}, pages * 2000)],
-    )
+    generated = _client_of(_STUDY_YAMLS[0], GeneratedClient)
     tracemalloc.start()
     tracemalloc.reset_peak()
     for _chunk in open_package(generated, UUID):
@@ -702,30 +592,24 @@ def _memory_peak(pages: int) -> int:
     return peak
 
 
-def test_stream_memory_does_not_scale_with_number_of_outcome_pages() -> None:
-    ten_page_peak = _memory_peak(10)
-    forty_page_peak = _memory_peak(40)
+def test_stream_memory_does_not_scale_with_the_size_of_the_csv() -> None:
+    ten_chunk_peak = _memory_peak(10)
+    forty_chunk_peak = _memory_peak(40)
 
-    assert forty_page_peak < ten_page_peak * 1.5
+    assert forty_chunk_peak < ten_chunk_peak * 1.5
 
 
-@pytest.mark.parametrize("failure", ["second_page", "wrong_count"])
-def test_page_errors_and_wrong_outcome_counts_never_finish_zip(
-    failure: str,
-) -> None:
-    definition = _definition(_STUDY_YAMLS[0])
-    pages = [[_outcome(0, 0)]]
-    page_error = RuntimeError("second page unavailable") if failure == "second_page" else None
-    client = PackageClient(
-        definition,
-        [_configuration(0, {"equity_allocation": "0.4"}, 2)],
-        pages,
-        page_error=page_error,
-    )
-    stream = open_package(client, UUID)
+def test_an_error_halfway_through_the_csv_never_finishes_the_zip() -> None:
+    class FailingClient(PackageClient):
+        def csv(self, uuid: UUIDType | str, data: str) -> Iterator[bytes]:
+            yield from super().csv(uuid, data)
+            if data == "outcomes":
+                raise RuntimeError("the rest is unavailable")
+
+    stream = open_package(_client_of(_STUDY_YAMLS[0], FailingClient), UUID)
     partial: list[bytes] = []
 
-    with pytest.raises(RuntimeError, match=r"second page|1 arrived"):
+    with pytest.raises(RuntimeError, match="the rest"):
         for chunk in stream:
             partial.append(chunk)
 
@@ -733,16 +617,39 @@ def test_page_errors_and_wrong_outcome_counts_never_finish_zip(
         zipfile.ZipFile(io.BytesIO(b"".join(partial)))
 
 
+def test_a_csv_is_asked_again_while_the_service_is_busy(
+    service: FakeService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr("fbf.ui.orchestration.api_client.time.sleep", waits.append)
+    service.headers["Retry-After"] = "5"
+    path = f"/runs/{UUID}/outcomes.csv"
+    service.refuse("GET", path, 503, "too many exports are running")
+    service.answer("GET", path, b"a\n1\n")
+
+    assert b"".join(ApiClient(service.url).csv(UUID, "outcomes")) == b"a\n1\n"
+    assert waits == [5]
+
+
+@pytest.mark.parametrize("answer", [Cut(b"a\n"), {"not": "a CSV"}])
+def test_a_csv_that_is_not_whole_or_not_a_csv_is_an_error(
+    service: FakeService, answer: object
+) -> None:
+    path = f"/runs/{UUID}/summary.csv"
+    # A 201 has no content type of CSV in the fake service.
+    service.answer("GET", path, answer, 200 if isinstance(answer, Cut) else 201)
+
+    with pytest.raises(ServiceError):
+        list(ApiClient(service.url).csv(UUID, "summary"))
+
+
 def test_browser_sees_that_a_download_was_cut(service: FakeService) -> None:
     """Over a real server, because the test client raises the error of the application."""
     definition = _definition(_STUDY_YAMLS[0])
     service.answer("GET", f"/runs/{UUID}", run_answer(state="completed"))
-    results = {"complete": True, "configurations": [_configuration(0, {"a": "1"}, 2)]}
-    service.answer("GET", f"/runs/{UUID}/results", results)
     service.answer("GET", f"/runs/{UUID}/definition", definition)
-    page = {"complete": True, "outcomes": [_outcome(0, 0)], "next": "0,0"}
-    service.answer("GET", f"/runs/{UUID}/outcomes", page)
-    service.refuse("GET", f"/runs/{UUID}/outcomes", 503, "The database does not answer.")
+    service.answer("GET", f"/runs/{UUID}/summary.csv", _SUMMARY_CSV)
+    service.answer("GET", f"/runs/{UUID}/outcomes.csv", Cut(_OUTCOMES_CSV[0]))
     server = uvicorn.Server(
         uvicorn.Config(create_app(Settings(service.url)), port=0, log_level="critical")
     )

@@ -343,6 +343,10 @@ def _identity_row(
     return row
 
 
+_PACKAGE_SUMMARY = b"configuration_index,successes\n0,1\n"
+_PACKAGE_OUTCOMES = b"configuration_index,success\n0,true\n"
+
+
 def _run_package_answers(fake: FakeService) -> None:
     run = _run()
     outcome = {
@@ -377,6 +381,8 @@ def _run_package_answers(fake: FakeService) -> None:
     fake.answers[("GET", f"/runs/{RUN_A}/outcomes")] = [(
         200, {"complete": True, "outcomes": [outcome], "next": None},
     )]
+    fake.answers[("GET", f"/runs/{RUN_A}/summary.csv")] = [(200, _PACKAGE_SUMMARY)]
+    fake.answers[("GET", f"/runs/{RUN_A}/outcomes.csv")] = [(200, _PACKAGE_OUTCOMES)]
 
 
 def test_wealth_chart_csv_and_filename(
@@ -696,9 +702,9 @@ def test_package_download_matches_service_data(
         request.path for request in fake_service.requests
     } >= {
         f"/runs/{RUN_A}",
-        f"/runs/{RUN_A}/results",
         f"/runs/{RUN_A}/definition",
-        f"/runs/{RUN_A}/outcomes",
+        f"/runs/{RUN_A}/summary.csv",
+        f"/runs/{RUN_A}/outcomes.csv",
     }
     with zipfile.ZipFile(io.BytesIO(downloaded)) as archive:
         assert archive.namelist() == [
@@ -708,11 +714,8 @@ def test_package_download_matches_service_data(
         assert archive.read("definition.json") == json.dumps(
             _definition(), sort_keys=True, indent=2
         ).encode()
-        assert archive.read("outcomes.csv").decode() == (
-            "configuration_index,equity_allocation,cohort_index,cohort_date,success,"
-            "failure_month,failure_state,final_wealth,max_drawdown,months_simulated\n"
-            "0,0.6,0,2000-01-01,true,,,1000000,0.1,361\n"
-        )
+        assert archive.read("summary.csv") == _PACKAGE_SUMMARY
+        assert archive.read("outcomes.csv") == _PACKAGE_OUTCOMES
 
 
 def test_package_service_failure_keeps_run_page(
@@ -736,8 +739,8 @@ def test_package_service_failure_keeps_run_page(
 def test_package_refused_after_the_check_keeps_the_page(
     page: Page, app_server: SimpleNamespace, fake_service: FakeService
 ) -> None:
-    fake_service.answers[("GET", f"/runs/{RUN_A}/results")] = []
-    fake_service.refuse("GET", f"/runs/{RUN_A}/results", 503, "The database does not answer.")
+    fake_service.answers[("GET", f"/runs/{RUN_A}/definition")] = []
+    fake_service.refuse("GET", f"/runs/{RUN_A}/definition", 503, "The database does not answer.")
     page.goto(f"{app_server.url}/runs/{RUN_A}")
     page.locator("#export-package-btn").click()
     expect(page.locator("#export-package-error")).to_have_text("The database does not answer.")

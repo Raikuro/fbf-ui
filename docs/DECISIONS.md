@@ -229,8 +229,8 @@ two runs can start in different months.
 
 ## D016. Export a Run with What Repeats It
 
-**Decision:** `/runs/{uuid}/package` gives a completed run as a ZIP: `study.yaml`, `summary.csv` and `outcomes.csv`, equal to those of
-`fbf export`, and `manifest.json`, with the run, `definition_hash`, `data_hash`, the versions, the initial capital, and the SHA-256 of each
+**Decision:** `/runs/{uuid}/package` gives a completed run as a ZIP: `study.yaml`, `summary.csv` and `outcomes.csv`, the bytes that `fbf-api` writes and
+`fbf export` saves, and `manifest.json`, with the run, `definition_hash`, `data_hash`, the versions, the initial capital, and the SHA-256 of each
 file. Each chart is saved as an image or as its figures in CSV, and both name the run, the configuration or the parameters
 shown, the versions, and the hashes.
 
@@ -238,7 +238,7 @@ The service keeps the definition as JSON, and `study_yaml` writes its YAML. The 
 `definition_hash` with that of the run. If they differ, `study_repeats_run` is false, `study_note` says why, and the package adds `definition.json`, the
 exact text that the service hashed. It happens with a run of `fbf run --initial-capital`, because a study YAML has no capital.
 
-The ZIP is written while the outcomes are read, one page at a time. An error halfway cuts the download, so that the browser reports it as failed.
+The ZIP is written while the CSV arrive from the service, in chunks. An error halfway cuts the download, so that the browser reports it as failed.
 
 **Why:** A saved result is useful only if it says what produced it. The largest article study has 6.6 million outcomes, which do not fit in memory.
 

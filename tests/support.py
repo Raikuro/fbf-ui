@@ -21,6 +21,10 @@ class ReceivedRequest:
     body: bytes
 
 
+class Cut(bytes):
+    """The first bytes of an answer that is not sent whole."""
+
+
 class FakeService(ThreadingHTTPServer):
     """Give the answers of a test, and keep the requests received."""
 
@@ -38,7 +42,11 @@ class FakeService(ThreadingHTTPServer):
         ] = {}
 
     def answer(self, method: str, path: str, body: Any, status: int = 200) -> None:
-        """Add an answer to a route. The last one is repeated."""
+        """Add an answer to a route. The last one is repeated.
+
+        The ``bytes`` of a ``.csv`` route are a CSV, and ``Cut`` ones are the start of a chunked
+        body that never ends.
+        """
         self.answers.setdefault((method, path), []).append((status, body))
 
     def answer_query(
@@ -99,8 +107,18 @@ class _Handler(BaseHTTPRequestHandler):
             raw = answer
         else:
             raw = json.dumps(answer).encode()
+        chunked = isinstance(answer, Cut)
+        if chunked:
+            self.protocol_version = "HTTP/1.1"  # chunks do not exist in 1.0
+            self.close_connection = True
         self.send_response(status)
-        self.send_header("Content-Length", str(len(raw)))
+        if urlsplit(self.path).path.endswith(".csv") and status == 200:
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+        if chunked:
+            self.send_header("Transfer-Encoding", "chunked")
+            raw = f"{len(raw):x}\r\n".encode() + raw + b"\r\n"
+        else:
+            self.send_header("Content-Length", str(len(raw)))
         for name, value in self.server.headers.items():
             self.send_header(name, value)
         self.end_headers()

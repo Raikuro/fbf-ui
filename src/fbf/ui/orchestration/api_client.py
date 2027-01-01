@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterator
 from decimal import Decimal
-from http.client import HTTPException
+from http.client import HTTPException, HTTPResponse, IncompleteRead
 from socket import gaierror
 from typing import Any, TypedDict, cast
 from urllib.error import HTTPError, URLError
@@ -16,6 +17,9 @@ from uuid import UUID
 from fbf.ui.errors import RequestError
 
 _TIMEOUT_SECONDS = 120
+# How many times to ask again for a CSV when the service is busy and says how long to wait.
+_BUSY_ATTEMPTS = 60
+_CHUNK_BYTES = 64 * 1024
 _HOW_TO_START = """\
 To start it, in the checkout of fbf-api:
   fbf-api work    # in one terminal
@@ -144,6 +148,14 @@ class ServiceError(RequestError):
     """The service did not answer, or refused the request."""
 
 
+class _Busy(ServiceError):
+    """The service refused the request for now, and said when to ask again."""
+
+    def __init__(self, status: int, code: str, message: str, seconds: int) -> None:
+        super().__init__(status, code, message)
+        self.seconds = seconds
+
+
 class ApiClient:
     """The routes of fbf-api that the UI uses."""
 
@@ -159,15 +171,31 @@ class ApiClient:
         )
 
     def _request(self, method: str, path: str, definition_text: str | None = None) -> Any:
+        try:
+            with self._open(method, path, definition_text) as response:
+                status = response.status
+                raw = response.read()
+        except (HTTPException, OSError) as error:  # the request was already sent
+            raise self._no_answer(method, path, error) from error
+        if status == 204 and not raw:
+            return None
+        try:
+            parsed = json.loads(raw)
+        except ValueError as error:
+            raise self._not_the_service(self._base_url, status) from error
+        if not isinstance(parsed, dict):
+            raise self._not_the_service(self._base_url, status)
+        return parsed
+
+    def _open(self, method: str, path: str, definition_text: str | None = None) -> HTTPResponse:
+        """Send a request, and return the answer before its body is read."""
         url = self._base_url + path
         body = None if definition_text is None else definition_text.encode()
         request = Request(url, data=body, method=method)
         if body is not None:
             request.add_header("Content-Type", "application/json")
         try:
-            with self._opener.open(request, timeout=_TIMEOUT_SECONDS) as response:
-                status = response.status
-                raw = response.read()
+            response = self._opener.open(request, timeout=_TIMEOUT_SECONDS)
         except HTTPError as error:
             try:
                 raw_error = error.read()
@@ -179,25 +207,52 @@ class ApiClient:
                     raise TypeError
             except (HTTPException, OSError, ValueError, LookupError, TypeError) as parse_error:
                 raise self._not_the_service(self._base_url, error.code) from parse_error
+            wait = error.headers.get("Retry-After", "")
+            if error.code == 503 and wait.isdecimal():
+                raise _Busy(error.code, code, message, int(wait)) from error
             raise ServiceError(error.code, code, message) from error
         except (HTTPException, OSError) as error:
-            reason = error.reason if isinstance(error, URLError) else error
-            message = f"fbf-api does not answer at {self._base_url}. {reason}\n{_HOW_TO_START}"
-            never_connected = isinstance(reason, ConnectionRefusedError | gaierror)
-            if (method, path) == ("POST", "/runs") and not never_connected:
-                message += "\nThe run may exist."
-            if method == "DELETE" and not never_connected:
-                message += "\nThe run may have been deleted."
-            raise ServiceError(503, "service_unavailable", message) from error
-        if status == 204 and not raw:
-            return None
-        try:
-            parsed = json.loads(raw)
-        except ValueError as error:
-            raise self._not_the_service(self._base_url, status) from error
-        if not isinstance(parsed, dict):
-            raise self._not_the_service(self._base_url, status)
-        return parsed
+            raise self._no_answer(method, path, error) from error
+        return cast(HTTPResponse, response)
+
+    def _no_answer(self, method: str, path: str, error: Exception) -> ServiceError:
+        """Return the error for a request that got no whole answer."""
+        reason = error.reason if isinstance(error, URLError) else error
+        message = f"fbf-api does not answer at {self._base_url}. {reason}\n{_HOW_TO_START}"
+        never_connected = isinstance(reason, ConnectionRefusedError | gaierror)
+        if (method, path) == ("POST", "/runs") and not never_connected:
+            message += "\nThe run may exist."
+        if method == "DELETE" and not never_connected:
+            message += "\nThe run may have been deleted."
+        return ServiceError(503, "service_unavailable", message)
+
+    def _open_when_free(self, path: str) -> HTTPResponse:
+        """Ask again while the service says that it is busy, and how long to wait."""
+        for _ in range(_BUSY_ATTEMPTS):
+            try:
+                return self._open("GET", path)
+            except _Busy as busy:
+                time.sleep(busy.seconds)
+        return self._open("GET", path)
+
+    def csv(self, uuid: UUID | str, data: str) -> Iterator[bytes]:
+        """Yield in chunks the CSV of the ``summary`` or the ``outcomes`` of a completed run.
+
+        Nothing is asked before the first chunk is. Raises ``ServiceError``, also after some
+        chunks, if the file does not arrive whole.
+        """
+        path = f"/runs/{uuid}/{data}.csv"
+        with self._open_when_free(path) as response:
+            if response.headers.get_content_type() != "text/csv":
+                raise self._not_the_service(self._base_url, response.status)
+            try:
+                while chunk := response.read(_CHUNK_BYTES):
+                    yield chunk
+                # A body with a length ends without an error when it is cut.
+                if response.length:
+                    raise IncompleteRead(b"", response.length)
+            except (HTTPException, OSError) as error:
+                raise self._no_answer("GET", path, error) from error
 
     def supervisor_running(self) -> bool | None:
         """Say whether something runs the studies of the service, or None if it does not say."""
