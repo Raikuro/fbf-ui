@@ -37,7 +37,7 @@ of deleted decisions are not reused.
 **FastAPI**, **Uvicorn**, and **Pydantic v2** for the backend, with server-rendered Jinja2 templates and client-side Chart.js charts.
 
 ### Rationale
-1. Python 3.13 with strict typing.
+1. Python 3.14 with strict typing.
 2. An explicit REST API (Pydantic DTOs) keeps the frontend decoupled. A React or Svelte SPA could replace the pages without changing the API.
 
 ### Rejected Alternatives
@@ -123,7 +123,7 @@ checks the built package. The FBF packages stay at `0.1.0.dev0` until the owner 
 **Why:** The shared way of working (H003 in `superagente-web`) runs CI only for releases,
 because the local gate already checks each change.
 
-**Consequence:** Between releases nothing checks Python 3.13, the oldest supported version, or a clean environment
+**Consequence:** Between releases nothing checks a clean environment
 automatically. Start the workflow by hand after a risky dependency or packaging change.
 
 ---

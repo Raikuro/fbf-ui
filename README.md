@@ -21,7 +21,7 @@ as `fbf-cli` is. It does not need `fbf-core`. See [ARCHITECTURE.md](ARCHITECTURE
 
 | Needs | For |
 |---|---|
-| Python 3.13 or later | |
+| Python 3.14 or later | |
 | PyYAML | Reading and writing the studies |
 | FastAPI, Uvicorn, Pydantic, Jinja2 | The server and its pages |
 | A running [`fbf-api`](https://github.com/Raikuro/fbf-core/tree/main/api#readme) | Loading, checking, running, and storing the studies |
