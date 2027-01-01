@@ -3,8 +3,8 @@
 Where things stand now. The coordinator rewrites this file at the end of each block and
 always before stopping. It holds one current state, not a log: Git keeps earlier ones.
 
-- **Done last:** runs can be deleted, the charts need no internet, the server has no development mode, and the boundary
-  with Core is checked.
+- **Done last:** every statement of the documents was checked (card 055 of `fbf-core`), the UI works without Core, and the CSV
+  of a rate search has its portfolio and horizon.
 - **In progress:** nothing.
 - **Waiting for the owner:** card 013, a look at the UI in real use, which
   the owner deferred.
