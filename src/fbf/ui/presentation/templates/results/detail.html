@@ -42,6 +42,23 @@
     <div class="summary-grid" id="summary-grid"></div>
 </div>
 
+<div class="card" id="market-card" style="display:none;">
+    <h2 class="card-title">Results by the Market at the Start</h2>
+    <div class="p11-controls">
+        <label for="market-group-select" class="p11-label">Group by</label>
+        <select id="market-group-select" class="p11-select">
+            <option value="">Select a grouping</option>
+            <option value="cape-20">CAPE up to 20, and above</option>
+            <option value="cape-bands">CAPE in four bands</option>
+            <option value="drawdown">Distance from the peak</option>
+        </select>
+    </div>
+    <div id="market-loading" class="p11-loading" style="display:none;">Loading market groups...</div>
+    <div id="market-error" class="error-box" role="alert" style="display:none;"></div>
+    <div id="market-table-wrap" class="data-table-wrap" style="display:none;"></div>
+    <p class="text-muted" style="margin-top:0.75rem;">CAPE and the distance from the peak are those of the month in which the cohort starts. The distance is that of the real equity index.</p>
+</div>
+
 <div class="card" id="export-card" style="display:none;">
     <h2 class="card-title">Export Package</h2>
     <button type="button" id="export-package-btn" class="swr-button swr-button-secondary">Export package (ZIP)</button>
@@ -115,6 +132,11 @@ const P11_SELECT = document.getElementById('p11-param-select');
 const COMPARE_CONFIGURATION_LINK = document.getElementById('compare-configuration-link');
 const SUMMARY_CARD = document.getElementById('summary-card');
 const SUMMARY_GRID = document.getElementById('summary-grid');
+const MARKET_CARD = document.getElementById('market-card');
+const MARKET_GROUP_SELECT = document.getElementById('market-group-select');
+const MARKET_LOADING = document.getElementById('market-loading');
+const MARKET_ERROR = document.getElementById('market-error');
+const MARKET_TABLE_WRAP = document.getElementById('market-table-wrap');
 const STATISTICS_ERROR = document.getElementById('statistics-error');
 const WEALTH_CARD = document.getElementById('wealth-card');
 const FAILURE_CARD = document.getElementById('failure-card');
@@ -138,6 +160,31 @@ let selectedConfiguration = null;
 let currentStatistics = null;
 let generation = 0;
 let activeController = null;
+
+const MARKET_GROUPINGS = {
+    'cape-20': [
+        { key: 'cape<=20', name: 'CAPE up to 20', conditions: ['cape<=20'] },
+        { key: 'cape>20', name: 'CAPE above 20', conditions: ['cape>20'] },
+        { key: 'cape=none', name: 'No CAPE', conditions: ['cape=none'], hideWhenEmpty: true },
+    ],
+    'cape-bands': [
+        { key: 'cape<15', name: 'Below 15', conditions: ['cape<15'] },
+        { key: 'cape>=15&cape<20', name: '15 to below 20', conditions: ['cape>=15', 'cape<20'] },
+        { key: 'cape>=20&cape<30', name: '20 to below 30', conditions: ['cape>=20', 'cape<30'] },
+        { key: 'cape>=30', name: '30 and above', conditions: ['cape>=30'] },
+        { key: 'cape=none', name: 'No CAPE', conditions: ['cape=none'], hideWhenEmpty: true },
+    ],
+    'drawdown': [
+        { key: 'drawdown=0', name: 'At the peak', conditions: ['drawdown=0'] },
+        { key: 'drawdown>0&drawdown<=0.1', name: 'Up to 10 % below', conditions: ['drawdown>0', 'drawdown<=0.1'] },
+        { key: 'drawdown>0.1&drawdown<=0.2', name: '10 to 20 % below', conditions: ['drawdown>0.1', 'drawdown<=0.2'] },
+        { key: 'drawdown>0.2&drawdown<=0.3', name: '20 to 30 % below', conditions: ['drawdown>0.2', 'drawdown<=0.3'] },
+        { key: 'drawdown>0.3', name: 'More than 30 % below', conditions: ['drawdown>0.3'] },
+    ],
+};
+const marketAnswers = new Map();
+let marketGeneration = 0;
+let marketController = null;
 
 let notableTrajectories = [];
 let trajectoryBaseErrors = [];
@@ -191,6 +238,10 @@ function renderRunState(run) {
     hideAllChartCards();
     show(CONFIGURATION_CARD, false);
     show(SUMMARY_CARD, false);
+    show(MARKET_CARD, false);
+    show(MARKET_LOADING, false);
+    show(MARKET_TABLE_WRAP, false);
+    show(MARKET_ERROR, false);
     show(STATISTICS_ERROR, false);
     show(CHART_NOTICE, false);
     RESULT_TITLE.textContent = 'Results';
@@ -253,6 +304,7 @@ function addSummaryEntry(dl, label, value) {
 
 function renderSummary(config) {
     show(SUMMARY_CARD, true);
+    show(MARKET_CARD, true);
     const dl = document.createElement('dl');
     dl.className = 'metadata-list';
     const simulations = Number(config.simulations) || 0;
@@ -715,6 +767,128 @@ async function loadNotableTrajectories(gen, configurationIndex, statistics, sign
     updateTrajectoryError();
 }
 
+function marketRow(name, cohorts, config) {
+    const row = document.createElement('tr');
+    const header = document.createElement('th');
+    header.scope = 'row';
+    header.textContent = name;
+    row.appendChild(header);
+    const cells = config ? [
+        config.success_rate == null ? '-' : formatPercentRounded(config.success_rate, 1),
+        formatMoney(config.lowest_final_wealth, currency),
+        formatMoney(config.median_final_wealth, currency),
+        formatMoney(config.highest_final_wealth, currency),
+        formatDrawdown(config.worst_drawdown),
+    ] : ['-', '-', '-', '-', '-'];
+    [cohorts, ...cells].forEach(text => row.appendChild(makeCell(text)));
+    return row;
+}
+
+function renderMarketTable(groups) {
+    const index = selectedConfiguration.configuration_index;
+    const table = document.createElement('table');
+    table.className = 'data-table';
+    table.setAttribute('aria-label', 'Results by the market at the start');
+    const header = table.createTHead().insertRow();
+    [
+        'Group', 'Cohorts', 'Success rate', 'Lowest final wealth', 'Median final wealth',
+        'Highest final wealth', 'Worst drawdown',
+    ].forEach(label => {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        th.textContent = label;
+        header.appendChild(th);
+    });
+    const tbody = table.createTBody();
+    groups.forEach(group => {
+        const answer = marketAnswers.get(group.key);  // null: no cohort is in the group
+        if (answer) {
+            const config = answer.configurations.find(item => item.configuration_index === index);
+            tbody.appendChild(marketRow(group.name, answer.cohorts, config));
+        } else if (!group.hideWhenEmpty) {
+            tbody.appendChild(marketRow(group.name, 0, null));
+        }
+    });
+    tbody.appendChild(marketRow('All cohorts', selectedConfiguration.simulations, selectedConfiguration));
+    MARKET_TABLE_WRAP.replaceChildren(table);
+    show(MARKET_TABLE_WRAP, true);
+}
+
+function redrawMarketTable() {
+    const groupingKey = MARKET_GROUP_SELECT.value;
+    if (!groupingKey) return;
+    const groups = MARKET_GROUPINGS[groupingKey] || [];
+    if (groups.length && groups.every(group => marketAnswers.has(group.key))) {
+        renderMarketTable(groups);
+    }
+}
+
+async function loadMarketGroup(group, signal) {
+    const params = new URLSearchParams();
+    group.conditions.forEach(condition => params.append('start', condition));
+    try {
+        const answer = await fetchJson(
+            '/api/v1/runs/' + encodeURIComponent(RUN_ID) + '/results?' + params.toString(),
+            { signal: signal }
+        );
+        marketAnswers.set(group.key, answer);
+        return { aborted: false, error: null };
+    } catch (error) {
+        if (error && error.name === 'AbortError') return { aborted: true, error: null };
+        if (error && error.code === 'no_matching_cohorts') {
+            marketAnswers.set(group.key, null);
+            return { aborted: false, error: null };
+        }
+        return {
+            aborted: false,
+            error: error && error.message
+                ? error.message
+                : 'Failed to load results by the market at the start',
+        };
+    }
+}
+
+async function loadMarketGrouping() {
+    marketGeneration += 1;
+    const gen = marketGeneration;
+    if (marketController) marketController.abort();
+    marketController = null;
+    MARKET_ERROR.textContent = '';
+    show(MARKET_ERROR, false);
+    const groupingKey = MARKET_GROUP_SELECT.value;
+    if (!groupingKey || !selectedConfiguration) {
+        show(MARKET_LOADING, false);
+        show(MARKET_TABLE_WRAP, false);
+        return;
+    }
+    const groups = MARKET_GROUPINGS[groupingKey] || [];
+    const missing = groups.filter(group => !marketAnswers.has(group.key));
+    if (missing.length) {
+        marketController = new AbortController();
+        show(MARKET_LOADING, true);
+        show(MARKET_TABLE_WRAP, false);
+        const results = await Promise.all(
+            missing.map(group => loadMarketGroup(group, marketController.signal))
+        );
+        if (gen !== marketGeneration) return;
+        show(MARKET_LOADING, false);
+        const errors = [];
+        results.forEach(result => {
+            if (result.error && !errors.includes(result.error)) errors.push(result.error);
+        });
+        if (errors.length) {
+            MARKET_ERROR.textContent = errors.join(' ');
+            show(MARKET_ERROR, true);
+            show(MARKET_TABLE_WRAP, false);
+            return;
+        }
+    }
+    if (gen !== marketGeneration) return;
+    show(MARKET_LOADING, false);
+    show(MARKET_ERROR, false);
+    renderMarketTable(groups);
+}
+
 function loadConfiguration(config) {
     if (!config) return;
     selectedConfiguration = config;
@@ -742,6 +916,7 @@ function loadConfiguration(config) {
 
     show(STATISTICS_ERROR, false);
     renderSummary(config);
+    redrawMarketTable();
 
     if (hasChart()) {
         show(WEALTH_CARD, false);
@@ -863,6 +1038,10 @@ P11_SELECT.addEventListener('change', () => {
 
 TRAJECTORY_SELECT.addEventListener('change', () => {
     loadStartMonth();
+});
+
+MARKET_GROUP_SELECT.addEventListener('change', () => {
+    loadMarketGrouping();
 });
 
 FbfExport.chartButtons(document.getElementById('wealth-chart'), function () {

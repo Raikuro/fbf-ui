@@ -69,7 +69,11 @@ def _configuration(index: int, allocation: str, rate: str, horizon: int = 30) ->
 
 
 def _results(configurations: list[dict[str, Any]]) -> dict[str, Any]:
-    return {"complete": True, "configurations": configurations}
+    return {
+        "complete": True,
+        "cohorts": configurations[0]["simulations"],
+        "configurations": configurations,
+    }
 
 
 def _outcomes(index: int, count: int = 3) -> list[dict[str, Any]]:

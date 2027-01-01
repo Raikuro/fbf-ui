@@ -45,6 +45,7 @@ def _configuration(**changes: object) -> dict[str, object]:
 def _results_payload(**changes: object) -> dict[str, object]:
     return {
         "complete": True,
+        "cohorts": 2,
         "configurations": [_configuration()],
     } | changes
 
@@ -146,7 +147,57 @@ def test_results_endpoint(client: TestClient, service: FakeService) -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["currency"] == "EUR"
+    assert data["cohorts"] == 2
     assert data["configurations"][0]["success_rate"] == 0.5
+
+
+def test_results_start_conditions_keep_their_order(
+    client: TestClient, service: FakeService
+) -> None:
+    service.answer("GET", f"/runs/{UUID}/results", _results_payload(cohorts=1))
+    response = client.get(
+        f"/api/v1/runs/{UUID}/results",
+        params=[
+            ("start", "cape>20"),
+            ("start", "cape<30"),
+            ("start", "drawdown<=0.1"),
+        ],
+    )
+    assert response.status_code == 200
+    assert response.json()["cohorts"] == 1
+    assert service.requests[-1].query_items == (
+        ("start", "cape>20"),
+        ("start", "cape<30"),
+        ("start", "drawdown<=0.1"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "message"),
+    [
+        (422, "no_matching_cohorts", "No cohorts start in that state of the market"),
+        (422, "validation_error", "Unsupported condition"),
+        (409, "no_start_states", "The run has no start states"),
+    ],
+)
+def test_results_start_errors_keep_code_and_message(
+    client: TestClient,
+    service: FakeService,
+    status: int,
+    code: str,
+    message: str,
+) -> None:
+    service.answer(
+        "GET",
+        f"/runs/{UUID}/results",
+        {"error": {"code": code, "message": message}},
+        status,
+    )
+    response = client.get(
+        f"/api/v1/runs/{UUID}/results", params={"start": "cape>20"}
+    )
+    assert response.status_code == status
+    assert response.json()["detail"]["error"] == {"code": code, "message": message}
 
 
 def test_statistics_endpoint(client: TestClient, service: FakeService) -> None:

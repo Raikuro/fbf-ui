@@ -264,7 +264,11 @@ def _install_complete(fake: FakeService) -> None:
     fake.answer(
         "GET",
         f"/runs/{UUID}/results",
-        {"complete": True, "configurations": CONFIGURATIONS},
+        {
+            "complete": True,
+            "cohorts": CONFIGURATIONS[0]["simulations"],
+            "configurations": CONFIGURATIONS,
+        },
     )
     fake.answer("GET", f"/runs/{UUID}/definition", {"initial_wealth": "1000000"})
     for target, answer in HIGHEST_RATES.items():
@@ -815,7 +819,11 @@ def test_success_rate_rounds_three_of_two_thousand_half_up(
                 }
             )
     fake_service.answers[("GET", f"/runs/{UUID}/results")] = [
-        (200, {"complete": True, "configurations": configurations})
+        (200, {
+            "complete": True,
+            "cohorts": configurations[0]["simulations"],
+            "configurations": configurations,
+        })
     ]
     fake_service.query_answers[
         (
@@ -1015,7 +1023,11 @@ def test_none_summary(
         fake_service,
         "GET",
         f"/runs/{UUID}/results",
-        {"complete": True, "configurations": configs},
+        {
+            "complete": True,
+            "cohorts": configs[0]["simulations"],
+            "configurations": configs,
+        },
     )
     _set_query_answer(
         fake_service,
@@ -1682,7 +1694,11 @@ def test_run_not_a_rate_search_shows_results_link(
         fake_service,
         "GET",
         f"/runs/{UUID}/results",
-        {"complete": True, "configurations": configurations},
+        {
+            "complete": True,
+            "cohorts": configurations[0]["simulations"],
+            "configurations": configurations,
+        },
     )
     page.goto(_result_url(app_server))
     alert = page.locator("#swr-alert")

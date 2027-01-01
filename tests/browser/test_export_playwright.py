@@ -229,6 +229,7 @@ def _install_results(fake: FakeService, run_id: str = RUN_A) -> None:
     fake.answer("GET", f"/runs/{run_id}", run)
     fake.answer("GET", f"/runs/{run_id}/results", {
         "complete": True,
+        "cohorts": public_configs[0]["simulations"],
         "configurations": public_configs,
     })
     fake.answer("GET", f"/runs/{run_id}/definition", {"initial_wealth": "1000000"})
@@ -375,7 +376,7 @@ def _run_package_answers(fake: FakeService) -> None:
     }
     fake.answers[("GET", f"/runs/{RUN_A}")] = [(200, run)]
     fake.answers[("GET", f"/runs/{RUN_A}/results")] = [(
-        200, {"complete": True, "configurations": [config]},
+        200, {"complete": True, "cohorts": 2, "configurations": [config]},
     )]
     fake.answers[("GET", f"/runs/{RUN_A}/definition")] = [(200, _definition())]
     fake.answers[("GET", f"/runs/{RUN_A}/outcomes")] = [(
@@ -797,7 +798,11 @@ def _install_optimize(fake: FakeService) -> None:
                 (("configuration_index", str(index)), ("limit", "10000")),
             )] = [(200, {"complete": True, "outcomes": outcomes, "next": None})]
     fake.answers[("GET", f"/runs/{RUN_A}/results")] = [(
-        200, {"complete": True, "configurations": configurations},
+        200, {
+            "complete": True,
+            "cohorts": configurations[0]["simulations"],
+            "configurations": configurations,
+        },
     )]
     fake.answer_query("GET", f"/runs/{RUN_A}/highest-rates", {"target": "0.95"}, {
         "target": "0.95",

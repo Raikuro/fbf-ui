@@ -88,6 +88,10 @@ def test_a_study_from_its_yaml_to_its_charts(ui: TestClient) -> None:
     filled = sum(cell is not None for row in grid["grid"]["success"] for cell in row)
     assert filled == grid["total_units"]
 
+    full = _get(ui, f"/runs/{uuid}/results")
+    with_cape = _get(ui, f"/runs/{uuid}/results?start=cape>0")
+    assert with_cape == full
+
 
 def test_an_exported_study_repeats_its_run(ui: TestClient) -> None:
     form = _post(ui, "/study/parse-text", {"yaml_content": _STUDY + "expense_ratio: 0.0005\n"})

@@ -17,8 +17,11 @@ One configuration at a time ([D012](DECISIONS.md#d012-show-one-configuration-at-
 | Failure timeline (bars) | When do failing cohorts run out? | month of failure; number of cohorts | `/statistics` |
 | Trajectories (lines) | How does the portfolio evolve? | month; wealth of the cohorts with the lowest, median, and highest final wealth, and of a chosen one | `/trajectories/{cohort}` |
 | Cohort × horizon heatmap | Which start months fail, and for how long a retirement? | start cohort and horizon; success or failure, with final wealth and failure month in the tooltip | `/cohort-grid` |
+| Results by the market at the start (table) | How do the cohorts that start in each CAPE or drawdown range do? | group; cohorts; success rate; lowest, median, and highest final wealth; worst drawdown | `/results?start=...`, one condition per `start` |
 
-A summary card shows the totals and the success rate.
+A summary card shows the totals and the success rate. The results by the market at the start card groups the
+cohorts of the selected configuration by CAPE or by the distance of the real equity index from its peak, with a
+last row for all cohorts. Both market values are those of the start month.
 
 ### SWR optimization, `/optimize`
 
