@@ -15,7 +15,7 @@ jobs:
           path: fbf-ui
 
       # The packages are not on PyPI yet, so CI uses their main branches. The integration test starts
-      # fbf-api, and the service reads the data of Core.
+      # fbf-api, which needs Core and its data. The UI does not.
       - uses: actions/checkout@v4
         with:
           repository: Raikuro/fbf-core
@@ -32,10 +32,10 @@ jobs:
 
       - name: Install
         run: |
-          for repository in fbf-ui fbf-api; do
-            python -m venv "$repository/.venv"
-            "$repository/.venv/bin/pip" install -e "fbf-core" -e "./$repository[dev]"
-          done
+          python -m venv fbf-ui/.venv
+          fbf-ui/.venv/bin/pip install -e "./fbf-ui[dev]"
+          python -m venv fbf-api/.venv
+          fbf-api/.venv/bin/pip install -e "fbf-core" -e "./fbf-api[dev]"
 
       - name: Install the browser of the tests
         run: fbf-ui/.venv/bin/playwright install --with-deps chromium
@@ -83,7 +83,6 @@ jobs:
       - name: Install the built wheel in a fresh environment
         run: |
           python -m venv /tmp/smoke-test
-          /tmp/smoke-test/bin/pip install "fbf-core @ git+https://github.com/Raikuro/fbf-core@main"
           /tmp/smoke-test/bin/pip install dist/*.whl
 
       - name: Check that the installed server gives its pages and its static files

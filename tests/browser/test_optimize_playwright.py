@@ -249,6 +249,7 @@ OUTCOMES = {
 def _clear_fake(fake: FakeService) -> None:
     fake.answers.clear()
     fake.query_answers.clear()
+    fake.read_studies()
     fake.requests.clear()
     fake.headers.clear()
 

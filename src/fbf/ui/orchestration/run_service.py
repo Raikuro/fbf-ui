@@ -17,7 +17,8 @@ from fbf.ui.orchestration.api_client import (
     RunAnswer,
     RunPageAnswer,
 )
-from fbf.ui.orchestration.study_service import CORE_ERRORS, StudyConfigDTO, StudyService
+from fbf.ui.orchestration.study_file import STUDY_ERRORS
+from fbf.ui.orchestration.study_service import StudyConfigDTO, StudyService
 from fbf.ui.percentiles import linear_percentile
 
 RunState = Literal["queued", "running", "paused", "completed", "failed", "cancelled"]
@@ -193,8 +194,8 @@ def run_dto(answer: RunAnswer) -> RunDTO:
 def create_run(client: ApiClient, config_dto: StudyConfigDTO) -> RunDTO:
     """Build a study definition from the form and submit it to the service."""
     try:
-        text = StudyService().definition_text(config_dto)
-    except CORE_ERRORS as err:
+        text = StudyService().definition_text(config_dto, client)
+    except STUDY_ERRORS as err:
         raise RequestError(
             status.HTTP_400_BAD_REQUEST, "INVALID_STUDY", str(err)
         ) from err

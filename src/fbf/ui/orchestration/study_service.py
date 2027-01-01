@@ -7,14 +7,10 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from fbf.core import StudyConfiguration, StudyDefinition, count_configurations
-from fbf.core.domain import Currency, Money
 from pydantic import BaseModel, ConfigDict, Field
 
 from fbf.ui.orchestration.api_client import ApiClient, ServiceError
-
-CORE_ERRORS = (ValueError, TypeError, ArithmeticError, LookupError, yaml.YAMLError)
-DEFAULT_INITIAL_WEALTH = Decimal(1000000)
+from fbf.ui.orchestration.study_file import DEFAULT_INITIAL_WEALTH, STUDY_ERRORS, define, load_yaml
 
 _FORM_FIELDS = (
     "name",
@@ -27,16 +23,6 @@ _FORM_FIELDS = (
     "horizon_years",
     "final_value_target_values",
 )
-
-
-def _parse_yaml_mapping(raw_text: str) -> dict[str, Any]:
-    """Parse YAML text and require a mapping at the document root."""
-    if not raw_text or not raw_text.strip():
-        raise ValueError("YAML content must not be empty.")
-    raw_data = yaml.safe_load(raw_text)
-    if not isinstance(raw_data, dict):
-        raise ValueError("Expected YAML mapping at document root.")
-    return raw_data
 
 
 def _keep_source_values(
@@ -131,23 +117,31 @@ class StudyPlanPreviewDTO(BaseModel):
     )
 
 
-def study_configuration_to_dto(config: StudyConfiguration) -> StudyConfigDTO:
-    """Convert canonical fbf-core StudyConfiguration into StudyConfigDTO."""
-    targets = (
-        [float(v) for v in config.final_value_target_values]
-        if config.final_value_target_values is not None
-        else None
-    )
+def _numbers(values: list[str] | None) -> list[float]:
+    return [float(value) for value in values or ()]
+
+
+def _withdrawal_rates(study: dict[str, Any]) -> list[float]:
+    """Return the rates of the study. With experiments, each has its own."""
+    if "experiments" not in study:
+        return _numbers(study["withdrawal_policy"].get("withdrawal_rate"))
+    rates = dict.fromkeys(Decimal(item["withdrawal_rate"]) for item in study["experiments"])
+    return [float(rate) for rate in rates]
+
+
+def _study_dto(study: dict[str, Any]) -> StudyConfigDTO:
+    """Make the DTO from the study as the service gives it, with decimals as texts."""
+    targets = study.get("final_value_target")
     return StudyConfigDTO(
-        name=config.name,
-        description=config.description,
-        version=config.version,
-        allocation_policy_type=config.allocation_policy_type,
-        allocation_policy_values=[float(v) for v in config.allocation_policy_values],
-        withdrawal_policy_type=config.withdrawal_policy_type,
-        withdrawal_policy_values=[float(v) for v in config.withdrawal_policy_values],
-        horizon_years=list(config.horizon_years),
-        final_value_target_values=targets,
+        name=study["metadata"]["name"],
+        description=study["metadata"]["description"],
+        version=study["metadata"]["version"],
+        allocation_policy_type=study["allocation_policy"]["type"],
+        allocation_policy_values=_numbers(study["allocation_policy"].get("equity_allocation")),
+        withdrawal_policy_type=study["withdrawal_policy"]["type"],
+        withdrawal_policy_values=_withdrawal_rates(study),
+        horizon_years=study["cohorts"]["horizon_years"],
+        final_value_target_values=None if targets is None else _numbers(targets),
     )
 
 
@@ -162,11 +156,9 @@ class StudyService:
         """Return resolved allowed workspace root path."""
         return self._workspace_root
 
-    def parse_yaml_text(self, raw_text: str) -> StudyConfigDTO:
-        """Parse raw YAML text payload into StudyConfigDTO via Core."""
-        raw_data = _parse_yaml_mapping(raw_text)
-        config = StudyConfiguration.from_mapping(raw_data)
-        dto = study_configuration_to_dto(config)
+    def parse_yaml_text(self, raw_text: str, client: ApiClient) -> StudyConfigDTO:
+        """Parse raw YAML text payload into StudyConfigDTO, as the service reads it."""
+        dto = _study_dto(define(client, load_yaml(raw_text))["study"])
         return dto.model_copy(update={"source_yaml": raw_text})
 
     def resolve_permitted_path(self, target_path: str | Path) -> Path:
@@ -186,7 +178,7 @@ class StudyService:
 
         return resolved
 
-    def parse_server_file(self, target_path: str | Path) -> StudyConfigDTO:
+    def parse_server_file(self, target_path: str | Path, client: ApiClient) -> StudyConfigDTO:
         """Parse a server filesystem file into StudyConfigDTO following workspace path security."""
         resolved = self.resolve_permitted_path(target_path)
 
@@ -195,16 +187,17 @@ class StudyService:
         if resolved.is_dir():
             raise IsADirectoryError(f"Requested path is a directory: {resolved.name}")
 
-        return self.parse_yaml_text(resolved.read_text(encoding="utf-8"))
+        return self.parse_yaml_text(resolved.read_text(encoding="utf-8"), client)
 
-    def config_dto_to_canonical_dict(self, config_dto: StudyConfigDTO) -> dict[str, Any]:
-        """Convert StudyConfigDTO to Core config while retaining unedited source settings."""
+    def config_dto_to_canonical_dict(
+        self, config_dto: StudyConfigDTO, client: ApiClient
+    ) -> dict[str, Any]:
+        """Convert StudyConfigDTO to a study mapping, retaining unedited source settings."""
         if config_dto.source_yaml is None:
             return self._new_canonical_dict(config_dto)
 
-        source = _parse_yaml_mapping(config_dto.source_yaml)
-        baseline_config = StudyConfiguration.from_mapping(source)
-        baseline = study_configuration_to_dto(baseline_config)
+        source = load_yaml(config_dto.source_yaml)
+        baseline = _study_dto(define(client, source)["study"])
         canonical = dict(source)
 
         self._apply_metadata_edits(canonical, config_dto, baseline)
@@ -213,8 +206,7 @@ class StudyService:
         self._apply_cohort_edits(canonical, config_dto, baseline)
         self._apply_target_edits(canonical, config_dto, baseline)
 
-        result_config = StudyConfiguration.from_mapping(canonical)
-        result = study_configuration_to_dto(result_config)
+        result = _study_dto(define(client, canonical)["study"])
         mismatches = [
             field
             for field in _FORM_FIELDS
@@ -222,7 +214,7 @@ class StudyService:
         ]
         if mismatches:
             raise ValueError(
-                "The form cannot edit fields that Core does not preserve: "
+                "The form cannot edit fields that the study does not preserve: "
                 + ", ".join(mismatches)
             )
         return canonical
@@ -359,38 +351,29 @@ class StudyService:
                 submitted.final_value_target_values,
             )
 
-    def export_yaml(self, config_dto: StudyConfigDTO) -> str:
-        """Export a validated canonical study configuration as YAML text."""
-        canonical = self.config_dto_to_canonical_dict(config_dto)
-        StudyConfiguration.from_mapping(canonical)
+    def export_yaml(self, config_dto: StudyConfigDTO, client: ApiClient) -> str:
+        """Export a study configuration that the service accepts as YAML text."""
+        canonical = self.config_dto_to_canonical_dict(config_dto, client)
+        define(client, canonical)
         return yaml.safe_dump(canonical, sort_keys=False, allow_unicode=True)
 
     def definition_text(
         self,
         config_dto: StudyConfigDTO,
+        client: ApiClient,
         initial_wealth: Decimal = DEFAULT_INITIAL_WEALTH,
     ) -> str:
-        """Build the canonical definition text that fbf-api expects."""
-        canonical = self.config_dto_to_canonical_dict(config_dto)
-        config = StudyConfiguration.from_mapping(canonical)
-        return self._definition_text_from_config(config, initial_wealth)
-
-    @staticmethod
-    def _definition_text_from_config(
-        config: StudyConfiguration, initial_wealth: Decimal
-    ) -> str:
-        definition = StudyDefinition(
-            config, Money(initial_wealth, Currency.EUR)
-        )
-        return definition.to_text()
+        """Return the definition text of the form, which the service makes."""
+        canonical = self.config_dto_to_canonical_dict(config_dto, client)
+        return define(client, canonical, initial_wealth)["definition"]
 
     def validate_config_dto(
         self, config_dto: StudyConfigDTO, client: ApiClient
     ) -> ValidationResultDTO:
         """Validate StudyConfigDTO fields by asking the service to estimate it."""
         try:
-            text = self.definition_text(config_dto)
-        except CORE_ERRORS as err:
+            text = self.definition_text(config_dto, client)
+        except STUDY_ERRORS as err:
             return ValidationResultDTO(is_valid=False, errors=[str(err)])
         try:
             estimate = client.estimate(text)
@@ -406,44 +389,34 @@ class StudyService:
         self, config_dto: StudyConfigDTO, client: ApiClient
     ) -> StudyPlanPreviewDTO:
         """Estimate the study and return detailed preview information."""
-        canonical = self.config_dto_to_canonical_dict(config_dto)
-        config = StudyConfiguration.from_mapping(canonical)
-        text = self._definition_text_from_config(config, DEFAULT_INITIAL_WEALTH)
-        estimate = client.estimate(text)
+        canonical = self.config_dto_to_canonical_dict(config_dto, client)
+        answer = define(client, canonical)
+        study = _study_dto(answer["study"])
+        estimate = client.estimate(answer["definition"])
 
+        axes: dict[str, list[float] | list[int] | None] = {
+            "equity_allocation": study.allocation_policy_values,
+            "withdrawal_rate": study.withdrawal_policy_values,
+            "horizon_years": study.horizon_years,
+            "final_value_target": study.final_value_target_values,
+        }
         parameter_axes = [
-            ParameterAxisDTO(
-                name="equity_allocation",
-                values=[float(v) for v in config.allocation_policy_values],
-            ),
-            ParameterAxisDTO(
-                name="withdrawal_rate",
-                values=[float(v) for v in config.withdrawal_policy_values],
-            ),
-            ParameterAxisDTO(
-                name="horizon_years",
-                values=[float(v) for v in config.horizon_years],
-            ),
+            ParameterAxisDTO(name=name, values=[float(value) for value in values])
+            for name, values in axes.items()
+            if values is not None
         ]
-        if config.final_value_target_values is not None:
-            parameter_axes.append(
-                ParameterAxisDTO(
-                    name="final_value_target",
-                    values=[float(v) for v in config.final_value_target_values],
-                )
-            )
 
         return StudyPlanPreviewDTO(
-            study_name=config.name,
-            description=config.description,
-            version=config.version,
+            study_name=study.name,
+            description=study.description,
+            version=study.version,
             allocation_policy_type=config_dto.allocation_policy_type,
             allocation_values=config_dto.allocation_policy_values,
             withdrawal_policy_type=config_dto.withdrawal_policy_type,
             withdrawal_values=config_dto.withdrawal_policy_values,
             horizon_years=config_dto.horizon_years,
             final_value_target_values=config_dto.final_value_target_values,
-            num_parameter_configs=count_configurations(config),
+            num_parameter_configs=answer["configurations"],
             total_simulation_units=estimate["simulations"],
             batches=estimate["batches"],
             workers=min(estimate["workers"], estimate["batches"]),

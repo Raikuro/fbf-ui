@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
-from fbf.core import __version__ as core_version
 from pydantic import BaseModel
 
 from fbf.ui import __version__ as ui_version
 from fbf.ui.api.dependencies import Client
+from fbf.ui.orchestration.api_client import ServiceError
 
 
 class HealthResponse(BaseModel):
@@ -15,7 +15,7 @@ class HealthResponse(BaseModel):
 
     status: str
     version: str
-    core_version: str
+    core_version: str | None
 
 
 class SupervisorResponse(BaseModel):
@@ -28,8 +28,12 @@ router = APIRouter()
 
 
 @router.get("/health", response_model=HealthResponse)
-def get_health() -> HealthResponse:
-    """Return application health status and installed fbf-core version."""
+def get_health(client: Client) -> HealthResponse:
+    """Return the health of the UI, and the fbf-core version of the service, if it says it."""
+    try:
+        core_version = client.core_version()
+    except ServiceError:
+        core_version = None
     return HealthResponse(
         status="ok",
         version=ui_version,

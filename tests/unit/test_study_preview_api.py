@@ -30,9 +30,8 @@ def _estimate(simulations: int = 800) -> dict[str, object]:
     }
 
 
-def test_preview_returns_estimate(
-    client: TestClient, service: FakeService
-) -> None:
+def test_preview_returns_estimate(client: TestClient, service: FakeService) -> None:
+    service.read_studies(configurations=8)
     service.answer("POST", "/estimates", _estimate(800))
     response = client.post("/api/v1/study/preview", json=PAYLOAD)
     assert response.status_code == 200
@@ -43,12 +42,11 @@ def test_preview_returns_estimate(
     assert data["initial_wealth"] == "1000000.00"
     assert len(data["parameter_axes"]) == 3
     assert "data_dir" not in data
-    assert service.requests[0].path == "/estimates"
+    assert service.requests[-1].path == "/estimates"
 
 
-def test_preview_with_optional_targets(
-    client: TestClient, service: FakeService
-) -> None:
+def test_preview_with_optional_targets(client: TestClient, service: FakeService) -> None:
+    service.read_studies()
     service.answer("POST", "/estimates", _estimate(4))
     response = client.post(
         "/api/v1/study/preview",
@@ -67,15 +65,14 @@ def test_preview_with_optional_targets(
         (2, 5, 3072, 2, 6144),
     ],
 )
-def test_preview_caps_workers_to_batches_for_memory_estimate(
-    client: TestClient,
+def test_preview_caps_workers_to_batches_for_memory_estimate(client: TestClient,
     service: FakeService,
     workers: int,
     batches: int,
     batch_bytes: int,
     expected_workers: int,
-    expected_memory: int,
-) -> None:
+    expected_memory: int) -> None:
+    service.read_studies()
     service.answer(
         "POST",
         "/estimates",
@@ -91,7 +88,8 @@ def test_preview_caps_workers_to_batches_for_memory_estimate(
     assert response.json()["memory_bytes"] == expected_memory
 
 
-def test_preview_core_error_is_400(client: TestClient) -> None:
+def test_preview_core_error_is_400(client: TestClient, service: FakeService) -> None:
+    service.refuse("POST", "/definitions", 400, "unknown allocation policy")
     response = client.post(
         "/api/v1/study/preview",
         json={**PAYLOAD, "allocation_policy_type": "INVALID_TYPE"},
@@ -100,9 +98,8 @@ def test_preview_core_error_is_400(client: TestClient) -> None:
     assert response.json()["detail"]["error"]["code"] == "PLAN_BUILD_FAILED"
 
 
-def test_preview_service_error_keeps_envelope(
-    client: TestClient, service: FakeService
-) -> None:
+def test_preview_service_error_keeps_envelope(client: TestClient, service: FakeService) -> None:
+    service.read_studies()
     service.refuse("POST", "/estimates", 422, "the study cannot run")
     response = client.post("/api/v1/study/preview", json=PAYLOAD)
     assert response.status_code == 422

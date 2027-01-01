@@ -2,7 +2,7 @@
 # Run test files in parallel with a limit, one log per file, retrying failures once.
 #   tools/run-tests.sh [-j N] [test-file-or-directory ...]
 # Defaults: -j 2, the whole tests/ tree. Logs: build/test-logs/.
-# FBF_CORE_SRC=<fbf-core worktree>/src tests against another Core checkout.
+# FBF_CORE_SRC=<fbf-core worktree>/src runs the service of the integration tests with that Core.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,7 +28,7 @@ if [[ ! -x "$venv/bin/python" ]]; then
 fi
 
 # This checkout's src/ must win over the editable install in the shared .venv.
-export PYTHONPATH="$root/src${FBF_CORE_SRC:+:$FBF_CORE_SRC}"
+export PYTHONPATH="$root/src"
 export PATH="$venv/bin:$PATH"
 export LOGS="$root/build/test-logs"
 

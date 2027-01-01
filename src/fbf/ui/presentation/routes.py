@@ -8,14 +8,24 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fbf.core import __version__ as core_version
 
 from fbf.ui import __version__ as ui_version
+from fbf.ui.orchestration.api_client import ApiClient, ServiceError
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 presentation_router = APIRouter()
+
+
+def _core_engine(client: ApiClient) -> str:
+    """Say which fbf-core runs the studies: that of the service."""
+    try:
+        return f"v{client.core_version()}"
+    except ServiceError as error:
+        if error.code == "service_unavailable":
+            return "unknown, because fbf-api does not answer"
+        return f"unknown, because fbf-api says: {error.message}"
 
 
 def _common_context(request: Request, page_title: str, active_section: str) -> dict[str, object]:
@@ -24,7 +34,7 @@ def _common_context(request: Request, page_title: str, active_section: str) -> d
         "request": request,
         "page_title": page_title,
         "active_section": active_section,
-        "core_version": core_version,
+        "core_engine": _core_engine(request.app.state.api),
         "ui_version": ui_version,
     }
 

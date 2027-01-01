@@ -51,13 +51,15 @@ of deleted decisions are not reused.
 ### Decision
 `fbf-ui` depends on the service `fbf-api` to validate, run, and store studies, and to read their results. It talks to it only over HTTP, with a client of the standard library (`ApiClient`). It has no local mode: without the service, the pages say how to start it.
 
-From `fbf-core` it uses only what reads, edits, and writes a study, and the version of Core. It runs nothing, plans nothing, and opens no database.
+It does not import or install `fbf-core`, so it does not interpret studies. It turns the YAML into JSON (`study_file`), and `POST /definitions` of the service checks it and gives its definition, what Core understood, and the number of configurations (D014 of `fbf-api`). Every action on a study needs the service. The Core version that the pages and `/health` show is that of the service, which runs the studies.
 
 `fbf-cli` is a client of the same service, so each sees the runs of the other.
 
 The server keeps no state: every answer comes from requests to the service made at that moment. The address of the service is `api.url` in `fbf-ui.toml`, at the root of the repository, or in the file that `FBF_UI_CONFIG` names. An unknown setting or a file that cannot be used stops the start.
 
 ### Rationale
+A UI with its own Core could read a study differently from the Core that runs it, and had to install NumPy and Numba, which it did not use.
+
 Runs in the threads of the web server were lost when it restarted, finished results stayed in its memory, and its database was not the one of the CLI. One service gives one queue, one memory limit, and one place for the results.
 
 ### Rejected Alternatives
@@ -82,7 +84,7 @@ The UI writes no file in the server. Studies and results that last are in `fbf-a
 ## ADR 004: Canonical Configuration Model & UI DTO Boundary
 
 ### Decision
-`fbf-core`'s `StudyConfiguration` remains the single canonical source of truth for backtest configuration. `fbf-ui` exposes Pydantic DTOs (`StudyConfigDTO`) at the API layer, adapting to/from `StudyConfiguration` via `StudyService`.
+`fbf-core`'s `StudyConfiguration` is the single canonical source of truth for backtest configuration, and the UI reads it only through the study that `fbf-api` gives. `fbf-ui` exposes Pydantic DTOs (`StudyConfigDTO`) at the API layer, adapting to/from that study mapping via `StudyService`.
 
 The form of `/study/edit` shows only part of a study. `StudyConfigDTO.source_yaml` carries the YAML text it was loaded from, and `StudyService` applies to it only the fields that the user changed. An edit that Core would ignore, or that the form cannot express, is refused with the field named, and the DTO refuses unknown fields. The text travels instead of the parsed YAML because JSON alters dates and numbers.
 
@@ -233,7 +235,7 @@ two runs can start in different months.
 file. Each chart is saved as an image or as its figures in CSV, and both name the run, the configuration or the parameters
 shown, the versions, and the hashes.
 
-The service keeps the definition as JSON, and `study_yaml` writes its YAML with `StudyConfiguration.to_mapping` of Core. The server reads that YAML again and compares its
+`GET /runs/{uuid}/study` of `fbf-api` gives the study of the run and its capital, and `study_yaml` writes it as YAML. The server asks the service to read that YAML again and compares its
 `definition_hash` with that of the run. If they differ, `study_repeats_run` is false, `study_note` says why, and the package adds `definition.json`, the
 exact text that the service hashed. It happens with a run of `fbf run --initial-capital`, because a study YAML has no capital.
 
@@ -244,6 +246,7 @@ The ZIP is written while the CSV arrive from the service, in chunks. An error ha
 **Alternatives rejected:** Only `definition.json`, because neither the editor nor the CLI loads it. A file in the server that is
 downloaded when it is ready, because the server keeps no state (ADR 002). Hashes only in the name of a chart file, because names change.
 
-**Consequence:** A new setting of `StudyConfiguration` needs no line in `study_yaml`, and a definition that the Core of the UI cannot read has no YAML.
+**Consequence:** The service writes decimals as texts, so `study_yaml` writes as numbers those that are not free texts, such as names and experiment ids. A new
+setting of a study needs no line in it. A run whose study the service cannot read has no YAML.
 
 **Tests:** `tests/unit/test_export_package.py`, `tests/browser/test_export_playwright.py`, `tests/integration/test_real_service.py`.

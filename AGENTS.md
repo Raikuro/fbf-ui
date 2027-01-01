@@ -1,7 +1,7 @@
 # AGENTS.md — fbf-ui Agent Guide
 
 This is the standalone `fbf-ui` repository.
-It contains the web pages of the FIRE Backtesting Framework, their API routes, and their charts. It is a client of the service `fbf-api`, which runs and stores the studies.
+It contains the web pages of the FIRE Backtesting Framework, their API routes, and their charts. It is a client of the service `fbf-api`, which reads, runs, and stores the studies.
 
 ---
 
@@ -11,7 +11,7 @@ It contains the web pages of the FIRE Backtesting Framework, their API routes, a
 |----------|-------|
 | Package name | `fbf-ui` |
 | Root namespace | `fbf.ui` |
-| Runtime dependencies | `fbf-core`, `pyyaml>=6.0`, `fastapi>=0.110.0`, `uvicorn>=0.28.0`, `pydantic>=2.6.0`, `jinja2>=3.1.0` |
+| Runtime dependencies | `pyyaml>=6.0`, `fastapi>=0.110.0`, `uvicorn>=0.28.0`, `pydantic>=2.6.0`, `jinja2>=3.1.0` |
 | Python requirement | ≥ 3.13 |
 | Console entry point | `fbf-ui` |
 
@@ -20,8 +20,8 @@ It contains the web pages of the FIRE Backtesting Framework, their API routes, a
 ## Absolute Rules
 
 1. **Never import `fbf.cli` or invoke CLI subprocesses.** `fbf-ui` is a parallel peer delivery component to `fbf-cli`. Never import `fbf.api` either: talk to the service over HTTP.
-2. **Never import Core Tier 3 internals.** UI production code may only import Core via Tier 1 facade (`fbf.core`) or documented Tier 2 modules (`fbf.core.study`, `fbf.core.domain`), and only to read, edit, and write studies.
-3. **Never duplicate financial or simulation logic.** All financial arithmetic, SWR solving, portfolio calculations, and policy execution belong strictly in `fbf-core`.
+2. **Never import Core** (`fbf.core`), in the code or in the tests. The service reads, checks, and runs the studies, and gives the version of Core.
+3. **Never duplicate financial or simulation logic.** All financial arithmetic, SWR solving, portfolio calculations, and policy execution belong strictly in `fbf-core`, and `fbf-api` gives their results.
 4. **Never run a study, open a database, or keep runs or results in the server.** They belong to `fbf-api` (ADR 002).
 5. **Modification Gate:** The agent must **immediately stop and request explicit user authorization** if completing a UI task requires modifying any code, API, dependency, or configuration in `fbf-core` or `fbf-api`. Never introduce a UI workaround to bypass a capability that they lack.
 6. **No machine-specific absolute paths** (`/tmp/`, `/home/`, `/Users/`, `C:\`) in `src/` or `tests/`.
@@ -48,7 +48,8 @@ checkout instead.
 
 `tests/integration/test_real_service.py` and `tests/integration/test_real_browser.py` start `fbf-api` and an empty
 PostgreSQL in Docker through `tests/real_service.py`, from the installed checkout `../fbf-api` or the one in
-`FBF_API_DIR`, and are skipped without the checkouts of `fbf-api` and `fbf-core`. The browser file also runs Chromium
+`FBF_API_DIR`, and are skipped without an installed checkout of `fbf-api` and the data of `fbf-core`, next to
+this repository. The browser file also runs Chromium
 against the UI under uvicorn. The other tests use the fake service of `tests/support.py`.
 
 For interface changes, also check in the running application:
@@ -90,8 +91,8 @@ document the task needs. This file wins where they differ. Read
   consumer against it.
 * The version is in `pyproject.toml` and in the package's `__version__`; change
   both together.
-* Consumers test against the primary Core checkout by default. To test against
-  a Core worktree, set `FBF_CORE_SRC=../fbf-core_wt_<task>/src`.
+* The integration tests run the service with the primary Core checkout by default. To test it
+  with a Core worktree, set `FBF_CORE_SRC=../fbf-core_wt_<task>/src`.
 
 ### Language
 

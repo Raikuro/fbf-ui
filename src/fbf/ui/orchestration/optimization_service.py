@@ -9,8 +9,6 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import status
-from fbf.core import StudyConfiguration, StudyDefinition
-from fbf.core.domain import Currency, Money
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fbf.ui.errors import RequestError
@@ -24,7 +22,7 @@ from fbf.ui.orchestration.run_service import (
     ResultsConfigurationDTO,
     RunDTO,
 )
-from fbf.ui.orchestration.study_service import CORE_ERRORS
+from fbf.ui.orchestration.study_file import STUDY_ERRORS, define
 
 _MAX_DECIMAL_STRING_LENGTH = 32
 _MAX_DECIMAL_DIGITS = 24
@@ -131,11 +129,8 @@ class SwrCurveResultDTO(BaseModel):
     solutions: list[SwrSolutionDTO]
 
 
-def _search_configuration(request: SwrCurveRequest) -> StudyConfiguration:
-    rates = [
-        str(Decimal(index) / Decimal(1000)) for index in range(101)
-    ]
-    data: dict[str, Any] = {
+def _search_study(request: SwrCurveRequest) -> dict[str, Any]:
+    return {
         "metadata": {"name": "SWR Optimization", "version": "1.0"},
         "allocation_policy": {
             "type": "ConstantAllocationPolicy",
@@ -143,22 +138,21 @@ def _search_configuration(request: SwrCurveRequest) -> StudyConfiguration:
         },
         "withdrawal_policy": {
             "type": "FixedRealWithdrawalPolicy",
-            "withdrawal_rate": rates,
+            # The service replaces it by the rates of a search.
+            "withdrawal_rate": ["0"],
         },
         "cohorts": {"horizon_years": [request.horizon_years]},
         "final_value_target": ["0", "1"],
     }
-    return StudyConfiguration.from_mapping(data)
 
 
 def submit_search(client: ApiClient, request: SwrCurveRequest) -> RunDTO:
     """Submit the standard SWR search study to the service."""
     try:
-        config = _search_configuration(request)
-        text = StudyDefinition(
-            config, Money(request.initial_wealth, Currency.EUR)
-        ).to_text()
-    except CORE_ERRORS as err:
+        text = define(
+            client, _search_study(request), request.initial_wealth, search_rates=True
+        )["definition"]
+    except STUDY_ERRORS as err:
         raise RequestError(
             status.HTTP_400_BAD_REQUEST, "INVALID_STUDY", str(err)
         ) from err

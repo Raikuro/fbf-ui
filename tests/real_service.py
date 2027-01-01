@@ -15,14 +15,20 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-import fbf.core
 import httpx2
 import pytest
 
 _SERVICE = Path(
     os.environ.get("FBF_API_DIR") or Path(__file__).resolve().parents[2] / "fbf-api"
 ).resolve()
-_DATA_DIR = Path(fbf.core.__file__).resolve().parents[3] / "data" / "inputs" / "ern"
+# The checkout of Core that the service runs, whose data the tests copy.
+_CORE = (
+    Path(os.environ["FBF_CORE_SRC"]).resolve().parent
+    if os.environ.get("FBF_CORE_SRC")
+    else Path(__file__).resolve().parents[2] / "fbf-core"
+)
+_DATA_DIR = _CORE / "data" / "inputs" / "ern"
+STUDY_FILES = sorted((_CORE / "examples" / "studies").glob("*.yaml"))
 _DEADLINE_SECONDS = 60
 
 if not (_SERVICE / ".venv" / "bin" / "fbf-api").exists() or not _DATA_DIR.is_dir():

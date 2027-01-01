@@ -47,6 +47,7 @@ def _reset_fake(fake_service: FakeService) -> None:
     fake_service.query_answers.clear()
     fake_service.requests.clear()
     fake_service.headers.clear()
+    fake_service.read_studies()
 
 
 @pytest.fixture(scope="module")

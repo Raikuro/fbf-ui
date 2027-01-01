@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 from typing import Any
 
@@ -36,6 +37,12 @@ final_value_target: [100000]
 """
 
 
+@pytest.fixture
+def api(service: FakeService) -> ApiClient:
+    service.read_studies()
+    return ApiClient(service.url)
+
+
 def _config(**changes: Any) -> StudyConfigDTO:
     values: dict[str, Any] = {
         "name": "Test Study",
@@ -63,8 +70,8 @@ def _estimate(simulations: int = 10) -> dict[str, object]:
     }
 
 
-def test_config_dto_to_canonical_dict_minimal() -> None:
-    canonical = StudyService().config_dto_to_canonical_dict(_config())
+def test_config_dto_to_canonical_dict_minimal(api: ApiClient) -> None:
+    canonical = StudyService().config_dto_to_canonical_dict(_config(), api)
     assert canonical["metadata"]["name"] == "Test Study"
     assert "dataset" not in canonical
     assert canonical["allocation_policy"] == {
@@ -76,20 +83,20 @@ def test_config_dto_to_canonical_dict_minimal() -> None:
     assert "final_value_target" not in canonical
 
 
-def test_source_settings_are_preserved() -> None:
+def test_source_settings_are_preserved(api: ApiClient) -> None:
     service = StudyService()
-    dto = service.parse_yaml_text(BASE_YAML)
-    canonical = service.config_dto_to_canonical_dict(dto)
+    dto = service.parse_yaml_text(BASE_YAML, api)
+    canonical = service.config_dto_to_canonical_dict(dto, api)
     assert canonical["dataset"] == {"identifier": "sample"}
     assert canonical["final_value_target"] == [100000]
 
 
-def test_editing_one_field_keeps_the_others() -> None:
+def test_editing_one_field_keeps_the_others(api: ApiClient) -> None:
     service = StudyService()
-    dto = service.parse_yaml_text(BASE_YAML).model_copy(
+    dto = service.parse_yaml_text(BASE_YAML, api).model_copy(
         update={"withdrawal_policy_values": [0.05]}
     )
-    canonical = service.config_dto_to_canonical_dict(dto)
+    canonical = service.config_dto_to_canonical_dict(dto, api)
     assert canonical["withdrawal_policy"]["withdrawal_rate"] == [0.05]
     assert canonical["allocation_policy"]["equity_allocation"] == [0.6, 0.8]
 
@@ -100,6 +107,7 @@ def test_unknown_dto_field_is_rejected() -> None:
 
 
 def test_validate_config_dto_uses_service_estimate(service: FakeService) -> None:
+    service.read_studies()
     service.answer("POST", "/estimates", _estimate(10))
     result = StudyService().validate_config_dto(
         _config(), ApiClient(service.url)
@@ -107,21 +115,24 @@ def test_validate_config_dto_uses_service_estimate(service: FakeService) -> None
     assert result.is_valid is True
     assert result.unit_count == 10
     assert result.errors == []
-    assert service.requests[0].path == "/estimates"
+    assert [request.path for request in service.requests] == ["/definitions", "/estimates"]
 
 
-def test_validate_config_dto_core_error_is_invalid() -> None:
+def test_validate_config_dto_core_error_is_invalid(service: FakeService) -> None:
+    service.refuse("POST", "/definitions", 400, "unknown allocation policy")
     result = StudyService().validate_config_dto(
         _config(allocation_policy_type="INVALID_TYPE"),
-        ApiClient("http://127.0.0.1:1"),
+        ApiClient(service.url),
     )
     assert result.is_valid is False
-    assert result.errors
+    assert result.errors == ["unknown allocation policy"]
+    assert [request.path for request in service.requests] == ["/definitions"]
 
 
 def test_validate_config_dto_service_refusal_is_invalid(
     service: FakeService,
 ) -> None:
+    service.read_studies()
     service.refuse("POST", "/estimates", 422, "the study cannot run")
     result = StudyService().validate_config_dto(
         _config(), ApiClient(service.url)
@@ -137,6 +148,7 @@ def test_validate_config_dto_service_outage_is_not_invalid() -> None:
 
 
 def test_preview_study_plan_uses_service_estimate(service: FakeService) -> None:
+    service.read_studies()
     service.answer("POST", "/estimates", _estimate(12))
     preview = StudyService().preview_study_plan(
         _config(
@@ -156,11 +168,11 @@ def test_preview_study_plan_uses_service_estimate(service: FakeService) -> None:
     ]
 
 
-def test_preview_study_plan_keeps_other_settings() -> None:
+def test_preview_study_plan_keeps_other_settings(api: ApiClient) -> None:
     service = StudyService()
-    dto = service.parse_yaml_text(BASE_YAML)
+    dto = service.parse_yaml_text(BASE_YAML, api)
     assert _settings_not_in_form(
-        service.config_dto_to_canonical_dict(dto)
+        service.config_dto_to_canonical_dict(dto, api)
     ) is not None
 
 
@@ -169,14 +181,14 @@ def test_path_forbidden() -> None:
         StudyService().resolve_permitted_path("../outside")
 
 
-def test_definition_text_uses_initial_wealth() -> None:
-    text = StudyService().definition_text(_config(), Decimal("1234.50"))
-    assert "1234.5" in text
+def test_definition_text_uses_initial_wealth(api: ApiClient) -> None:
+    text = StudyService().definition_text(_config(), api, Decimal("1234.50"))
+    assert json.loads(text)["initial_wealth"] == "1234.50"
 
 
-def test_config_dto_to_canonical_dict_with_optional_targets() -> None:
+def test_config_dto_to_canonical_dict_with_optional_targets(api: ApiClient) -> None:
     canonical = StudyService().config_dto_to_canonical_dict(
-        _config(final_value_target_values=[100000.0])
+        _config(final_value_target_values=[100000.0]), api
     )
     assert canonical["final_value_target"] == [100000.0]
 
@@ -188,17 +200,19 @@ def test_config_dto_to_canonical_dict_with_optional_targets() -> None:
         {"horizon_years": [0]},
     ],
 )
-def test_invalid_config_is_rejected_by_core(changes: dict[str, Any]) -> None:
-    service = StudyService()
-    result = service.validate_config_dto(
+def test_invalid_config_is_rejected_by_core(
+    service: FakeService, changes: dict[str, Any]
+) -> None:
+    service.refuse("POST", "/definitions", 400, "refused by Core")
+    result = StudyService().validate_config_dto(
         _config(**changes),
-        ApiClient("http://127.0.0.1:1"),
+        ApiClient(service.url),
     )
     assert result.is_valid is False
-    assert result.errors
+    assert result.errors == ["refused by Core"]
 
 
-def test_canonical_dict_is_reversible() -> None:
+def test_canonical_dict_is_reversible(api: ApiClient) -> None:
     dto = StudyConfigDTO(
         name="Test Study",
         description="Test description",
@@ -210,7 +224,7 @@ def test_canonical_dict_is_reversible() -> None:
         horizon_years=[30, 40],
         final_value_target_values=[100000.0],
     )
-    canonical = StudyService().config_dto_to_canonical_dict(dto)
+    canonical = StudyService().config_dto_to_canonical_dict(dto, api)
     assert canonical["metadata"]["name"] == dto.name
     assert canonical["metadata"]["description"] == dto.description
     assert canonical["allocation_policy"]["equity_allocation"] == dto.allocation_policy_values

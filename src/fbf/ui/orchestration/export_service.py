@@ -6,18 +6,18 @@ import hashlib
 import json
 import zipfile
 from collections.abc import Iterable, Iterator
-from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
 
-import yaml
-from fbf.core import StudyConfiguration, StudyDefinition
-from fbf.core.domain import Currency, Money
-
 from fbf.ui import __version__ as ui_version
 from fbf.ui.errors import RequestError
-from fbf.ui.orchestration.api_client import ApiClient, RunAnswer
-from fbf.ui.orchestration.study_service import CORE_ERRORS, DEFAULT_INITIAL_WEALTH
+from fbf.ui.orchestration.api_client import ApiClient, RunAnswer, ServiceError
+from fbf.ui.orchestration.study_file import (
+    DEFAULT_INITIAL_WEALTH,
+    STUDY_ERRORS,
+    define,
+    load_yaml,
+)
 from fbf.ui.orchestration.study_yaml import study_yaml
 
 
@@ -82,32 +82,40 @@ def _package(
 
 
 def _study_texts(
-    run: RunAnswer, definition: dict[str, Any]
-) -> tuple[dict[str, str], str | None]:
-    """Return the files of the study, and why its YAML does not repeat the run, if so."""
+    client: ApiClient, run: RunAnswer
+) -> tuple[dict[str, str], str | None, dict[str, str]]:
+    """Return the files of the study, why its YAML does not repeat the run, and its capital."""
     texts: dict[str, str] = {}
+    capital: dict[str, str] | None = None
+    unwritable = "This version of the UI cannot write this study as YAML"
     try:
-        text = study_yaml(definition)
-        config = StudyConfiguration.from_mapping(yaml.safe_load(text))
+        answer = client.study(run["uuid"])
+        amount = answer["initial_wealth"]
+        capital = {"amount": amount, "currency": "EUR"}  # the only one of the studies
+        text = study_yaml(answer["study"])
+        study = load_yaml(text)
+        digest = define(client, study)["definition_hash"]
         texts["study.yaml"] = text
-        default = Money(DEFAULT_INITIAL_WEALTH, Currency.EUR)
-        if StudyDefinition(config, default).definition_hash == run["definition_hash"]:
-            return texts, None
-        wealth = definition["initial_wealth"]
-        capital = Money(Decimal(wealth["amount"]), Currency(wealth["currency"]))
-        if StudyDefinition(config, capital).definition_hash == run["definition_hash"]:
+        if digest == run["definition_hash"]:
+            return texts, None, capital
+        if define(client, study, amount)["definition_hash"] == run["definition_hash"]:
             note = (
-                f"The initial capital of this run is {wealth['amount']} {wealth['currency']}, "
+                f"The initial capital of this run is {amount} EUR, "
                 f"and the UI runs a study with {DEFAULT_INITIAL_WEALTH} EUR. To repeat the run: "
-                f"fbf run --initial-capital {wealth['amount']} study.yaml"
+                f"fbf run --initial-capital {amount} study.yaml"
             )
         else:
             note = "study.yaml cannot express every setting of this study."
-    except CORE_ERRORS as error:
-        note = f"This version of the UI cannot write this study as YAML: {error}"
+    except ServiceError as error:
+        if error.code != "study_unreadable":
+            raise
+        note = f"{unwritable}: {error.message}"
+    except STUDY_ERRORS as error:
+        note = f"{unwritable}: {error}"
     # The text that the service hashed.
+    definition = client.definition(run["uuid"])
     texts["definition.json"] = json.dumps(definition, sort_keys=True, indent=2)
-    return texts, note
+    return texts, note, capital or definition["initial_wealth"]
 
 
 def open_package(client: ApiClient, uuid: UUID | str) -> Iterator[bytes]:
@@ -119,8 +127,7 @@ def open_package(client: ApiClient, uuid: UUID | str) -> Iterator[bytes]:
             "RUN_NOT_COMPLETED",
             f"Run {uuid} cannot be exported: it is {run['state']}. Only a completed run can be.",
         )
-    definition = client.definition(uuid)
-    texts, note = _study_texts(run, definition)
+    texts, note, capital = _study_texts(client, run)
     manifest = {
         "format_version": 1,
         "run": {
@@ -131,7 +138,7 @@ def open_package(client: ApiClient, uuid: UUID | str) -> Iterator[bytes]:
         "data_hash": run["data_hash"],
         "core_version": run["core_version"],
         "ui_version": ui_version,
-        "initial_wealth": definition["initial_wealth"],
+        "initial_wealth": capital,
         "study_repeats_run": note is None,
         "study_note": note,
     }
