@@ -68,6 +68,8 @@ def test_dates_are_sent_as_iso_texts(client: TestClient, service: FakeService) -
         ("metadata: {name: !!set {a: null}}", "metadata.name is a set, which JSON cannot hold"),
         ("metadata: {name: !!binary aGk=}", "metadata.name is binary data"),
         ("metadata: {1: a}", "metadata has a key that is not text: 1"),
+        ("experiments: [{id: 2020-01-01}]", "experiments[0].id must be a text, not a date"),
+        ("dataset: {identifier: 2020-01-01}", "dataset.identifier must be a text"),
         ("expense_ratio: .nan", "expense_ratio must be a finite number"),
         ("cohorts: {horizon_years: [30, .inf]}", "cohorts.horizon_years[1] must be a finite"),
         ("a: &a [*a]", "nested too deeply"),
@@ -79,7 +81,7 @@ def test_dates_are_sent_as_iso_texts(client: TestClient, service: FakeService) -
         (_merge_bomb(), "the study is too large"),
     ],
     ids=[
-        "datetime", "set", "binary", "key", "nan", "inf", "self", "deep", "long",
+        "datetime", "set", "binary", "key", "date-id", "date-identifier", "nan", "inf", "self", "deep", "long",
         "bomb", "empty-bomb", "key-bomb", "merge-bomb",
     ],
 )

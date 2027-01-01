@@ -73,6 +73,9 @@ class _Converter:
         if isinstance(value, datetime):
             raise ValueError(f"{name} must be a date without a time component")
         if isinstance(value, date):
+            # Core refuses a date in these, and would take its text.
+            if setting == "dataset.identifier" or setting.endswith("].id"):
+                raise ValueError(f"{name} must be a text, not a date")
             value = value.isoformat()
         if isinstance(value, float) and not math.isfinite(value):
             raise ValueError(f"{name} must be a finite number")
